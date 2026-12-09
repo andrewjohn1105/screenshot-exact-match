@@ -1,202 +1,241 @@
-import { RotateCcw } from "lucide-react";
-import { useEffect, useState } from "react";
+import {
+  ArrowUpRight,
+  Compass,
+  Eye,
+  Layers,
+  MoveHorizontal,
+  Pause,
+  Play,
+  RotateCcw,
+  Video,
+} from "lucide-react";
+import { useEffect, useState, type ComponentType } from "react";
 
-import { parseList } from "@/lib/railkural/announcements";
-import { localizeName } from "@/lib/railkural/sample-data";
-import { statusFor } from "@/lib/railkural/status";
+import { TONE_TEXT, statusFor } from "@/lib/railkural/status";
 import type { AnnouncementForm } from "@/lib/railkural/types";
+import { cn } from "@/lib/utils";
 
-const COACH_X = [186, 344, 502, 660, 818];
-const PILLARS = [130, 410, 690];
-const PASSENGERS = [
-  { x: 215, tone: "fill-primary" },
-  { x: 250, tone: "fill-coach" },
-  { x: 345, tone: "fill-go" },
-  { x: 470, tone: "fill-cream" },
-  { x: 530, tone: "fill-steel" },
-];
+import {
+  CAMERA_ANGLES,
+  cameraForAnnouncement,
+  cameraMeta,
+  type CameraAngleId,
+} from "./scene/camera";
+import { BirdsEyeView } from "./scene/views/BirdsEyeView";
+import { FrontThreeQuarterView } from "./scene/views/FrontThreeQuarterView";
+import { PassengerPerspectiveView } from "./scene/views/PassengerPerspectiveView";
+import { RearDepartureView } from "./scene/views/RearDepartureView";
+import { SideTrackingView } from "./scene/views/SideTrackingView";
 
-function Clock() {
-  const [now, setNow] = useState<Date | null>(null);
-  useEffect(() => {
-    setNow(new Date());
-    const timer = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  const hours = now ? now.getHours() % 12 : 10;
-  const minutes = now ? now.getMinutes() : 10;
-  const seconds = now ? now.getSeconds() : 0;
-  const hand = (angle: number, length: number, width: number, cls: string) => (
-    <line x1="270" y1="114" x2="270" y2={114 - length} strokeWidth={width} strokeLinecap="round" className={cls} transform={`rotate(${angle} 270 114)`} />
-  );
-  return (
-    <g>
-      <line x1="270" y1="78" x2="270" y2="92" strokeWidth="3" className="stroke-steel" />
-      <circle cx="270" cy="114" r="22" strokeWidth="3" className="fill-cream stroke-steel" />
-      {hand((hours + minutes / 60) * 30, 11, 3, "stroke-board-ink")}
-      {hand(minutes * 6, 16, 2, "stroke-board-ink")}
-      {hand(seconds * 6, 18, 1, "stroke-primary")}
-    </g>
-  );
-}
+const CAMERA_ICONS: Record<CameraAngleId, ComponentType<{ className?: string }>> = {
+  front_3q: Compass,
+  side_tracking: MoveHorizontal,
+  birds_eye: Layers,
+  rear_departure: ArrowUpRight,
+  passenger_pov: Eye,
+};
 
 export function StationScene({ form }: { form: AnnouncementForm }) {
+  const [autoCamera, setAutoCamera] = useState(true);
+  const [camera, setCamera] = useState<CameraAngleId>(() => cameraForAnnouncement(form.type));
+  const [paused, setPaused] = useState(false);
   const [replay, setReplay] = useState(0);
+
+  useEffect(() => {
+    if (autoCamera) {
+      setCamera(cameraForAnnouncement(form.type));
+    }
+  }, [autoCamera, form.type]);
+
   const status = statusFor(form);
-  const coaches = parseList(form.coaches);
-  const motion = form.type === "arriving" ? "train-arrive" : form.type === "departing" ? "train-depart" : "train-idle";
-  const station = form.station.trim() || "Station";
-  const tamil = localizeName(station, "ta");
-  const hindi = localizeName(station, "hi");
-  const lamp = (tone: string) => (status.tone === tone ? 1 : 0.15);
+  const activeCamera = autoCamera ? cameraForAnnouncement(form.type) : camera;
+  const meta = cameraMeta(activeCamera);
+  const platformText =
+    form.platform !== null && form.type !== "cancelled" ? String(form.platform) : "--";
+
+  const selectCamera = (id: CameraAngleId) => {
+    setAutoCamera(false);
+    setCamera(id);
+  };
+
+  const toggleAuto = () => {
+    setAutoCamera((current) => {
+      const next = !current;
+      if (next) setCamera(cameraForAnnouncement(form.type));
+      return next;
+    });
+  };
+
+  const triggerReplay = () => {
+    setPaused(false);
+    setReplay((n) => n + 1);
+  };
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border bg-card">
-      <svg viewBox="0 0 800 420" role="img" aria-label={`Illustration of ${station} station, train status ${status.text.toLowerCase()}`} className="block w-full">
-        <defs>
-          <linearGradient id="rk-sky" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" style={{ stopColor: "var(--sky)" }} />
-            <stop offset="1" style={{ stopColor: "var(--sky-low)" }} />
-          </linearGradient>
-        </defs>
-        <rect width="800" height="420" fill="url(#rk-sky)" />
-        <circle cx="700" cy="118" r="16" className="fill-cream" opacity="0.85" />
-        <path d="M0 240 Q120 180 240 222 T480 208 T800 226 V300 H0Z" className="fill-hill" />
-
-        {[60, 330, 600].map((x) => (
-          <g key={x} className="fill-steel">
-            <rect x={x} y="128" width="5" height="172" />
-            <rect x={x} y="136" width="42" height="3" />
-          </g>
-        ))}
-        <path d="M-20 142 Q195 172 330 142 Q465 172 600 142 Q735 172 870 142" fill="none" strokeWidth="1" className="stroke-steel" />
-        <line x1="0" y1="174" x2="800" y2="174" strokeWidth="1.5" className="stroke-steel" />
-
-        <g>
-          <rect x="775" y="190" width="4" height="110" className="fill-steel" />
-          <rect x="767" y="150" width="20" height="46" rx="5" strokeWidth="1.5" className="fill-background stroke-steel" />
-          <circle cx="777" cy="161" r="5" className={`fill-stop ${status.tone === "stop" ? "lamp-pulse" : ""}`} opacity={lamp("stop")} />
-          <circle cx="777" cy="173" r="5" className="fill-led" opacity={lamp("caution")} />
-          <circle cx="777" cy="185" r="5" className="fill-go" opacity={lamp("go")} />
-        </g>
-
-        <rect x="0" y="296" width="800" height="3" className="fill-rail" />
-
-        {status.trainPresent ? (
-          <g key={`${form.type}-${replay}`} className={motion} data-testid="train">
-            <polygon points="42,262 -50,238 -50,292" className="fill-lamp" opacity="0.12" />
-            <path d="M38 282 V226 Q38 207 60 205 H180 V282 Z" className="fill-loco" />
-            <rect x="38" y="250" width="142" height="9" className="fill-cream" />
-            <path d="M48 224 Q50 214 62 213 H86 V238 H46 Z" className="fill-lamp" opacity="0.85" />
-            {[104, 128, 152].map((x) => (
-              <rect key={x} x={x} y="216" width="16" height="14" rx="2" className="fill-background" opacity="0.7" />
-            ))}
-            <rect x="70" y="200" width="92" height="5" rx="2" className="fill-steel" />
-            <path d="M104 200 L120 188 L108 175 M98 175 H134" fill="none" strokeWidth="2" className="stroke-steel" />
-            <circle cx="42" cy="262" r="4" className="fill-lamp" />
-            <text x="112" y="275" textAnchor="middle" className="fill-cream font-mono text-[9px] font-semibold">RK 26001</text>
-            {[60, 84, 136, 160].map((x) => (
-              <circle key={x} cx={x} cy="289" r="7" strokeWidth="2" className="fill-ballast stroke-steel" />
-            ))}
-            {COACH_X.map((x, index) => (
-              <g key={x}>
-                <rect x={x - 6} y="262" width="6" height="5" className="fill-steel" />
-                <rect x={x + 4} y="203" width="144" height="6" rx="3" className="fill-steel" />
-                <rect x={x} y="208" width="152" height="74" rx="6" className="fill-coach" />
-                <rect x={x} y="248" width="152" height="5" className="fill-cream" />
-                {[0, 1, 2, 3, 4, 5].map((n) => (
-                  <rect key={n} x={x + 26 + n * 17} y="221" width="12" height="18" rx="2" className="fill-lamp" opacity="0.9" />
-                ))}
-                <rect x={x + 6} y="216" width="12" height="62" rx="2" className="fill-background" opacity="0.4" />
-                <rect x={x + 134} y="216" width="12" height="62" rx="2" className="fill-background" opacity="0.4" />
-                <text x={x + 76} y="272" textAnchor="middle" className="fill-cream font-mono text-[11px] font-semibold">
-                  {coaches[index] ?? ""}
-                </text>
-                {form.type === "coach_position" && coaches[index] ? (
-                  <g>
-                    <rect x={x + 50} y="180" width="52" height="18" rx="3" strokeWidth="1" className="fill-led-bg stroke-led" />
-                    <text x={x + 76} y="193" textAnchor="middle" className="fill-led font-mono text-[11px] font-semibold">
-                      {index + 1}·{coaches[index]}
-                    </text>
-                  </g>
-                ) : null}
-                {[24, 44, 108, 128].map((w) => (
-                  <circle key={w} cx={x + w} cy="289" r="7" strokeWidth="2" className="fill-ballast stroke-steel" />
-                ))}
-              </g>
-            ))}
-          </g>
-        ) : null}
-
-        <rect x="0" y="300" width="800" height="52" className="fill-platform" />
-        <rect x="0" y="304" width="800" height="4" className="fill-board" opacity="0.9" />
-        <rect x="0" y="352" width="800" height="22" className="fill-platform-edge" />
-        <rect x="0" y="374" width="800" height="46" className="fill-ballast" />
-        {Array.from({ length: 29 }, (_, i) => (
-          <rect key={i} x={i * 28 + 4} y="388" width="14" height="22" className="fill-hill" />
-        ))}
-        <rect x="0" y="390" width="800" height="4" className="fill-rail" />
-        <rect x="0" y="406" width="800" height="4" className="fill-rail" />
-
-        <g>
-          <rect x="585" y="292" width="5" height="50" className="fill-steel" />
-          <rect x="730" y="292" width="5" height="50" className="fill-steel" />
-          <rect x="566" y="236" width="188" height="62" rx="4" strokeWidth="2.5" className="fill-board stroke-board-ink" />
-          {tamil !== station ? (
-            <>
-              <text x="660" y="254" textAnchor="middle" className="fill-board-ink text-[12px] font-semibold">{tamil}</text>
-              <text x="660" y="270" textAnchor="middle" className="fill-board-ink text-[12px] font-semibold">{hindi}</text>
-              <text x="660" y="288" textAnchor="middle" className="fill-board-ink font-display text-[13px] font-bold uppercase">{station.slice(0, 22)}</text>
-            </>
-          ) : (
-            <text x="660" y="273" textAnchor="middle" className="fill-board-ink font-display text-[16px] font-bold uppercase">{station.slice(0, 18)}</text>
+    <section
+      aria-label="2.5D station simulation viewport and camera controls"
+      className="overflow-hidden rounded-2xl border bg-card shadow-lg shadow-background/40"
+    >
+      {/* 2.5D Simulation Viewport */}
+      <div
+        className={cn(
+          "rk-stage relative aspect-[960/504] w-full overflow-hidden bg-sky",
+          paused && "rk-paused",
+        )}
+      >
+        <div
+          key={activeCamera}
+          className={cn(
+            "rk-cam-frame h-full w-full",
+            activeCamera === "birds_eye" && "rk-cam-birds",
           )}
-        </g>
+        >
+          {activeCamera === "front_3q" ? (
+            <FrontThreeQuarterView form={form} replayKey={replay} />
+          ) : null}
+          {activeCamera === "side_tracking" ? (
+            <SideTrackingView form={form} replayKey={replay} />
+          ) : null}
+          {activeCamera === "birds_eye" ? <BirdsEyeView form={form} replayKey={replay} /> : null}
+          {activeCamera === "rear_departure" ? (
+            <RearDepartureView form={form} replayKey={replay} />
+          ) : null}
+          {activeCamera === "passenger_pov" ? (
+            <PassengerPerspectiveView form={form} replayKey={replay} />
+          ) : null}
+        </div>
 
-        <rect x="290" y="322" width="76" height="5" rx="2" className="fill-steel" />
-        <rect x="296" y="327" width="4" height="16" className="fill-steel" />
-        <rect x="356" y="327" width="4" height="16" className="fill-steel" />
-        {PASSENGERS.map((p) => (
-          <g key={p.x}>
-            <rect x={p.x - 5} y="322" width="10" height="22" rx="2" className="fill-board-ink" />
-            <rect x={p.x - 8} y="296" width="16" height="30" rx="6" className={p.tone} />
-            <circle cx={p.x} cy="288" r="7" className="fill-cream" />
-            <rect x={p.x + 10} y="330" width="12" height="14" rx="2" className="fill-hill" />
-          </g>
-        ))}
+        {/* Top-left & top-right clean scrim readouts */}
+        <div className="pointer-events-none absolute inset-x-3 top-3 flex items-start justify-between gap-2">
+          <div className="rounded-lg bg-background/80 px-2.5 py-1.5 text-xs backdrop-blur-xs">
+            <span className="font-display font-semibold tracking-wide text-foreground">
+              {meta.label}
+            </span>
+            <span className="mx-1.5 text-muted-foreground" aria-hidden="true">
+              ·
+            </span>
+            <span className={cn("font-mono font-semibold", TONE_TEXT[status.tone])}>
+              {status.text}
+            </span>
+          </div>
 
-        {PILLARS.map((x) => (
-          <g key={x} className="fill-steel">
-            <rect x={x - 4} y="70" width="8" height="232" />
-            <rect x={x - 9} y="296" width="18" height="8" />
-          </g>
-        ))}
-        <polygon points="20,44 780,44 800,70 0,70" className="fill-platform-edge" />
-        <rect x="0" y="70" width="800" height="8" className="fill-steel" />
-        {[190, 470, 610].map((x) => (
-          <rect key={x} x={x} y="78" width="40" height="4" rx="2" className="fill-lamp" />
-        ))}
-        <Clock />
-        <g>
-          <line x1="560" y1="78" x2="560" y2="92" strokeWidth="3" className="stroke-steel" />
-          <rect x="516" y="92" width="88" height="32" rx="4" strokeWidth="2" className="fill-led-bg stroke-steel" />
-          <text x="560" y="114" textAnchor="middle" className="fill-led font-mono text-[15px] font-semibold">
-            PF {form.platform !== null && form.type !== "cancelled" ? form.platform : "--"}
-          </text>
-        </g>
-      </svg>
-      <div className="absolute right-3 bottom-3 left-3 flex items-center justify-between gap-2">
-        <span className="rounded-full bg-background/80 px-2.5 py-1 text-[11px] text-muted-foreground">Illustration · not a live feed</span>
-        {status.trainPresent ? (
-          <button
-            type="button"
-            onClick={() => setReplay((n) => n + 1)}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-background/80 px-2.5 py-1 text-[11px] text-foreground hover:text-primary"
-          >
-            <RotateCcw className="size-3" aria-hidden="true" /> Replay movement
-          </button>
-        ) : null}
+          <div className="hidden rounded-lg bg-background/80 px-2.5 py-1.5 font-mono text-xs tabular-nums backdrop-blur-xs sm:block">
+            <span className="text-muted-foreground">TRN</span>{" "}
+            <span className="font-semibold text-foreground">{form.trainNumber || "-----"}</span>
+            <span className="mx-1.5 text-muted-foreground" aria-hidden="true">
+              ·
+            </span>
+            <span className="text-muted-foreground">PF</span>{" "}
+            <span className="font-semibold text-led">{platformText}</span>
+          </div>
+        </div>
+
+        {/* Quiet bottom caption inside viewport */}
+        <div className="pointer-events-none absolute inset-x-3 bottom-2.5 flex items-center justify-between gap-2">
+          <span className="rounded-md bg-background/75 px-2 py-0.5 text-[11px] text-muted-foreground backdrop-blur-xs">
+            Illustration · not a live feed
+          </span>
+          <span className="hidden rounded-md bg-background/75 px-2 py-0.5 text-[11px] text-muted-foreground backdrop-blur-xs md:inline">
+            {meta.description}
+          </span>
+        </div>
       </div>
-    </div>
+
+      {/* Manual Camera Controls & Playback Deck */}
+      <div className="border-t bg-panel/75 p-3 sm:px-4 sm:py-3">
+        <div className="flex flex-col gap-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-display text-[11px] font-semibold tracking-[0.18em] text-muted-foreground uppercase">
+              Camera angle
+              <span className="ml-2 font-sans text-[11px] font-normal tracking-normal text-muted-foreground/90 normal-case">
+                {autoCamera ? "Synced with announcement" : "Manual lock"}
+              </span>
+            </p>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                aria-pressed={autoCamera}
+                onClick={toggleAuto}
+                className={cn(
+                  "inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden",
+                  autoCamera
+                    ? "border-primary bg-primary/15 text-primary"
+                    : "border-border bg-secondary/60 text-muted-foreground hover:border-primary/60 hover:text-foreground",
+                )}
+              >
+                <Video className="size-3.5 shrink-0" aria-hidden="true" />
+                Auto
+              </button>
+
+              {status.trainPresent ? (
+                <>
+                  <button
+                    type="button"
+                    aria-pressed={paused}
+                    aria-label={paused ? "Resume animation" : "Pause animation"}
+                    onClick={() => setPaused((p) => !p)}
+                    className={cn(
+                      "inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden",
+                      paused
+                        ? "border-primary bg-primary/15 text-primary"
+                        : "border-border bg-secondary/60 text-foreground hover:border-primary/60 hover:bg-secondary",
+                    )}
+                  >
+                    {paused ? (
+                      <>
+                        <Play className="size-3.5 shrink-0" aria-hidden="true" /> Resume
+                      </>
+                    ) : (
+                      <>
+                        <Pause className="size-3.5 shrink-0" aria-hidden="true" /> Pause
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={triggerReplay}
+                    className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-secondary/60 px-2.5 py-1 text-xs font-medium whitespace-nowrap text-foreground transition-colors hover:border-primary/60 hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+                  >
+                    <RotateCcw className="size-3.5 shrink-0" aria-hidden="true" /> Replay
+                  </button>
+                </>
+              ) : null}
+            </div>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Camera angles"
+            className="grid grid-cols-2 gap-1.5 sm:grid-cols-5"
+          >
+            {CAMERA_ANGLES.map((angle, index) => {
+              const Icon = CAMERA_ICONS[angle.id];
+              const selected = activeCamera === angle.id;
+              return (
+                <button
+                  key={angle.id}
+                  type="button"
+                  aria-pressed={selected}
+                  title={angle.description}
+                  onClick={() => selectCamera(angle.id)}
+                  className={cn(
+                    "inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden",
+                    index === 4 && "col-span-2 sm:col-span-1",
+                    selected
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-secondary/50 text-foreground hover:border-primary/60 hover:bg-secondary",
+                  )}
+                >
+                  <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{angle.shortLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }
