@@ -1,0 +1,211 @@
+import { localizeName } from "./sample-data";
+import type {
+  AnnouncementForm,
+  AnnouncementType,
+  FormErrors,
+  GeneratedScript,
+  Language,
+  ScriptSection,
+} from "./types";
+
+export interface AnnouncementTypeInfo {
+  id: AnnouncementType;
+  label: string;
+  hint: string;
+  needsPlatform: boolean;
+}
+
+export const ANNOUNCEMENT_TYPES: AnnouncementTypeInfo[] = [
+  { id: "on_platform", label: "On Platform", hint: "Train is standing at the platform", needsPlatform: true },
+  { id: "arriving", label: "Arriving", hint: "Train is about to arrive", needsPlatform: true },
+  { id: "departing", label: "Departing", hint: "Train is ready to leave", needsPlatform: true },
+  { id: "late", label: "Running Late", hint: "Train is delayed", needsPlatform: false },
+  { id: "cancelled", label: "Cancelled", hint: "Train will not run today", needsPlatform: false },
+  { id: "coach_position", label: "Coach Position", hint: "Order of coaches from the engine", needsPlatform: true },
+];
+
+export const LANGUAGES: { id: Language; label: string; native: string }[] = [
+  { id: "ta", label: "Tamil", native: "தமிழ்" },
+  { id: "en", label: "English", native: "English" },
+  { id: "hi", label: "Hindi", native: "हिन्दी" },
+];
+
+export function typeInfo(type: AnnouncementType): AnnouncementTypeInfo {
+  return ANNOUNCEMENT_TYPES.find((item) => item.id === type) ?? { id: type, label: type, hint: "", needsPlatform: true };
+}
+
+/** Sample script templates. Placeholders in braces are filled from the form. */
+export const SCRIPT_TEMPLATES: Record<Language, Record<AnnouncementType, string>> = {
+  en: {
+    on_platform:
+      "May I have your attention please. Train number {number}, {name}, {route}, is on platform number {platform}.",
+    arriving:
+      "May I have your attention please. Train number {number}, {name}, {route}, is arriving shortly at {station} on platform number {platform}.",
+    departing:
+      "May I have your attention please. Train number {number}, {name}, {route}, is ready to depart from platform number {platform}. Passengers are requested to take their seats.",
+    late: "May I have your attention please. Train number {number}, {name}, {route}, is running late by {delay} minutes. The inconvenience caused is deeply regretted.",
+    cancelled:
+      "May I have your attention please. Train number {number}, {name}, {route}, scheduled to leave {station} today, has been cancelled. The inconvenience caused is deeply regretted.",
+    coach_position:
+      "May I have your attention please. The coach position of train number {number}, {name}, {route}, on platform number {platform}, counted from the engine, is: {coaches}.",
+  },
+  hi: {
+    on_platform:
+      "यात्रीगण कृपया ध्यान दें। गाड़ी संख्या {number}, {name}, {route}, प्लेटफ़ॉर्म क्रमांक {platform} पर खड़ी है।",
+    arriving:
+      "यात्रीगण कृपया ध्यान दें। गाड़ी संख्या {number}, {name}, {route}, थोड़ी ही देर में {station} के प्लेटफ़ॉर्म क्रमांक {platform} पर आ रही है।",
+    departing:
+      "यात्रीगण कृपया ध्यान दें। गाड़ी संख्या {number}, {name}, {route}, प्लेटफ़ॉर्म क्रमांक {platform} से रवाना होने के लिए तैयार है। यात्रियों से अनुरोध है कि वे अपना स्थान ग्रहण करें।",
+    late: "यात्रीगण कृपया ध्यान दें। गाड़ी संख्या {number}, {name}, {route}, अपने निर्धारित समय से {delay} मिनट की देरी से चल रही है। आपको हुई असुविधा के लिए हमें खेद है।",
+    cancelled:
+      "यात्रीगण कृपया ध्यान दें। गाड़ी संख्या {number}, {name}, {route}, जो आज {station} से जाने वाली थी, रद्द कर दी गई है। आपको हुई असुविधा के लिए हमें खेद है।",
+    coach_position:
+      "यात्रीगण कृपया ध्यान दें। प्लेटफ़ॉर्म क्रमांक {platform} पर गाड़ी संख्या {number}, {name}, {route} गाड़ी के डिब्बों की स्थिति, इंजन से, इस प्रकार है: {coaches}।",
+  },
+  ta: {
+    on_platform:
+      "பயணிகளின் கனிவான கவனத்திற்கு. வண்டி எண் {number}, {name}, {route} வண்டி, {platform} நடைமேடையில் நிற்கிறது.",
+    arriving:
+      "பயணிகளின் கனிவான கவனத்திற்கு. வண்டி எண் {number}, {name}, {route} வண்டி, இன்னும் சற்று நேரத்தில் {station} நிலையத்தின் {platform} நடைமேடைக்கு வந்து சேரும்.",
+    departing:
+      "பயணிகளின் கனிவான கவனத்திற்கு. வண்டி எண் {number}, {name}, {route} வண்டி, {platform} நடைமேடையிலிருந்து புறப்படத் தயாராக உள்ளது. பயணிகள் தங்கள் இருக்கைகளில் அமருமாறு கேட்டுக்கொள்ளப்படுகிறார்கள்.",
+    late: "பயணிகளின் கனிவான கவனத்திற்கு. வண்டி எண் {number}, {name}, {route} வண்டி, {delay} நிமிடங்கள் தாமதமாக இயங்குகிறது. ஏற்பட்ட சிரமத்திற்கு வருந்துகிறோம்.",
+    cancelled:
+      "பயணிகளின் கனிவான கவனத்திற்கு. வண்டி எண் {number}, {name}, {route} வண்டி, இன்று {station} நிலையத்திலிருந்து புறப்படவிருந்த நிலையில், ரத்து செய்யப்பட்டுள்ளது. ஏற்பட்ட சிரமத்திற்கு வருந்துகிறோம்.",
+    coach_position:
+      "பயணிகளின் கனிவான கவனத்திற்கு. {platform} நடைமேடையில் உள்ள வண்டி எண் {number}, {name}, {route} வண்டியின் பெட்டிகளின் வரிசை, இன்ஜினிலிருந்து: {coaches}.",
+  },
+};
+
+export const DEMO_ADVERTISEMENT =
+  "Demonstration advertisement: Keep your station clean, and carry a valid ticket for a pleasant journey.";
+
+const DIGITS: Record<Language, readonly string[]> = {
+  en: ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"],
+  hi: ["शून्य", "एक", "दो", "तीन", "चार", "पांच", "छह", "सात", "आठ", "नौ"],
+  ta: ["பூஜ்ஜியம்", "ஒன்று", "இரண்டு", "மூன்று", "நான்கு", "ஐந்து", "ஆறு", "ஏழு", "எட்டு", "ஒன்பது"],
+};
+
+// Index 0 is platform 1. Tamil uses ordinals ("ஐந்தாவது நடைமேடை").
+const PLATFORM_WORDS: Record<Language, readonly string[]> = {
+  en: ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"],
+  hi: ["एक", "दो", "तीन", "चार", "पांच", "छह", "सात", "आठ", "नौ", "दस", "ग्यारह", "बारह"],
+  ta: [
+    "முதலாவது",
+    "இரண்டாவது",
+    "மூன்றாவது",
+    "நான்காவது",
+    "ஐந்தாவது",
+    "ஆறாவது",
+    "ஏழாவது",
+    "எட்டாவது",
+    "ஒன்பதாவது",
+    "பத்தாவது",
+    "பதினொன்றாவது",
+    "பன்னிரண்டாவது",
+  ],
+};
+
+/** Splits a comma-separated field into trimmed, non-empty items. */
+export function parseList(text: string): string[] {
+  return text
+    .split(",")
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+}
+
+/** Train numbers are read out digit by digit on station announcements. */
+export function spellDigits(value: string, lang: Language): string {
+  return [...value.trim()].map((char) => DIGITS[lang][Number(char)] ?? char).join(" ");
+}
+
+function platformWord(platform: number | null, lang: Language): string {
+  if (platform === null) return "";
+  return PLATFORM_WORDS[lang][platform - 1] ?? String(platform);
+}
+
+function joinList(items: string[], lang: Language): string {
+  if (items.length <= 1 || lang === "ta") return items.join(", ");
+  const last = items[items.length - 1] ?? "";
+  const joiner = lang === "hi" ? " और " : " and ";
+  return `${items.slice(0, -1).join(", ")}${joiner}${last}`;
+}
+
+function routePhrase(form: AnnouncementForm, lang: Language): string {
+  const destination = localizeName(form.destination, lang);
+  const via = joinList(
+    parseList(form.via).map((stop) => localizeName(stop, lang)),
+    lang,
+  );
+  if (lang === "en") return via ? `to ${destination} via ${via}` : `to ${destination}`;
+  if (lang === "hi") return via ? `${via} के रास्ते ${destination} को जाने वाली` : `${destination} को जाने वाली`;
+  return via ? `${via} வழியாக ${destination} வரை செல்லும்` : `${destination} வரை செல்லும்`;
+}
+
+function fillTemplate(template: string, values: Record<string, string>): string {
+  return template.replace(/\{(\w+)\}/g, (match, key: string) => values[key] ?? match);
+}
+
+export function validateForm(form: AnnouncementForm): FormErrors {
+  const errors: FormErrors = {};
+  const info = typeInfo(form.type);
+
+  if (!/^\d{5}$/.test(form.trainNumber.trim())) errors.trainNumber = "Enter a 5-digit train number.";
+
+  const name = form.trainName.trim();
+  if (name.length < 2) errors.trainName = "Enter the train name.";
+  else if (name.length > 60) errors.trainName = "Keep the train name under 60 characters.";
+
+  const station = form.station.trim();
+  if (station.length < 2) errors.station = "Enter the station where this is announced.";
+
+  const destination = form.destination.trim();
+  if (destination.length < 2) errors.destination = "Enter the destination station.";
+  else if (destination.toLowerCase() === station.toLowerCase())
+    errors.destination = "The destination must differ from the station.";
+
+  if (parseList(form.via).length > 10) errors.via = "List at most 10 intermediate stations.";
+
+  if (info.needsPlatform && form.platform === null) errors.platform = "Choose a platform number.";
+
+  if (form.languages.length === 0) errors.languages = "Choose at least one language.";
+
+  if (form.type === "late") {
+    const minutes = Number(form.delayMinutes);
+    if (!/^\d+$/.test(form.delayMinutes.trim()) || minutes < 1 || minutes > 1440)
+      errors.delayMinutes = "Enter the delay in minutes, from 1 to 1440.";
+  }
+
+  if (form.type === "coach_position" && parseList(form.coaches).length < 2)
+    errors.coaches = "List at least two coaches, separated by commas.";
+
+  return errors;
+}
+
+export function isValid(form: AnnouncementForm): boolean {
+  return Object.keys(validateForm(form)).length === 0;
+}
+
+const LANGUAGE_ORDER: Language[] = ["ta", "en", "hi"];
+
+export function generateAnnouncement(form: AnnouncementForm): GeneratedScript {
+  const sections: ScriptSection[] = [];
+  if (form.playAd) sections.push({ id: "ad", label: "Advertisement (demo)", text: DEMO_ADVERTISEMENT });
+
+  for (const lang of LANGUAGE_ORDER) {
+    if (!form.languages.includes(lang)) continue;
+    const text = fillTemplate(SCRIPT_TEMPLATES[lang][form.type], {
+      number: spellDigits(form.trainNumber, lang),
+      name: localizeName(form.trainName, lang),
+      route: routePhrase(form, lang),
+      station: localizeName(form.station, lang),
+      platform: platformWord(form.platform, lang),
+      delay: String(Number(form.delayMinutes) || 0),
+      coaches: parseList(form.coaches).join(", "),
+    });
+    const label = LANGUAGES.find((item) => item.id === lang)?.label ?? lang;
+    sections.push({ id: lang, label, text });
+  }
+
+  return { sections, fullText: sections.map((section) => section.text).join("\n\n") };
+}
