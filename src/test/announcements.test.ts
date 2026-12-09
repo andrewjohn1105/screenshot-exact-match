@@ -46,6 +46,20 @@ describe("form validation", () => {
     expect(validateForm({ ...base, type: "arriving" })).toEqual({});
   });
 
+  it("accepts custom train numbers with four to six digits and reads every digit separately", () => {
+    for (const number of ["1234", "12345", "123456"]) {
+      expect(validateForm({ ...base, trainNumber: number })).toEqual({});
+      expect(generateAnnouncement({ ...base, trainNumber: number }).fullText).toContain(
+        [...number].map((digit) => ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"][Number(digit)]).join(" "),
+      );
+    }
+  });
+
+  it("rejects train numbers outside the four-to-six digit range", () => {
+    expect(validateForm({ ...base, trainNumber: "123" })).toHaveProperty("trainNumber");
+    expect(validateForm({ ...base, trainNumber: "1234567" })).toHaveProperty("trainNumber");
+  });
+
   it("rejects a bad train number, a missing platform and no language", () => {
     const errors = validateForm({ ...base, type: "arriving", trainNumber: "126", platform: null, languages: [] });
     expect(Object.keys(errors).sort()).toEqual(["languages", "platform", "trainNumber"]);
