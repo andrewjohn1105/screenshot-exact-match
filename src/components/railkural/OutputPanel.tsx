@@ -114,7 +114,7 @@ export function OutputPanel() {
         </Button>
         <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
           No audio is produced yet. Playback and MP3 download switch on when real voice generation is added in Phase
-          2; your volume setting is kept for then.
+          4; your volume setting is kept for then.
         </p>
       </Panel>
     </div>
