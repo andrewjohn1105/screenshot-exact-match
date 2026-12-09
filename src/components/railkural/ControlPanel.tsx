@@ -104,7 +104,7 @@ export function ControlPanel() {
             <Input
               id="train-number"
               inputMode="numeric"
-              maxLength={5}
+              maxLength={6}
               className={`font-mono ${invalidClass}`}
               aria-invalid={Boolean(errors.trainNumber)}
               value={form.trainNumber}

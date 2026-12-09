@@ -17,7 +17,7 @@ export function OutputPanel() {
     ? { dot: "bg-steel", text: "Waiting for details", detail: "Fill in the controls and generate an announcement." }
     : isStale
       ? { dot: "bg-led", text: "Details changed", detail: "Generate again to refresh the script." }
-      : { dot: "bg-go", text: "Script ready", detail: "Voice generation is pending — it arrives in Phase 2." };
+      : { dot: "bg-go", text: "Script ready", detail: "Voice generation is planned for Phase 4." };
 
   const copy = async () => {
     if (!generated) return;
@@ -110,11 +110,11 @@ export function OutputPanel() {
         </div>
 
         <Button type="button" variant="outline" disabled className="mt-4 w-full">
-          <Download aria-hidden="true" /> Download MP3 · coming in Phase 2
+          <Download aria-hidden="true" /> Download MP3 · coming in Phase 4
         </Button>
         <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
           No audio is produced yet. Playback and MP3 download switch on when real voice generation is added in Phase
-          2; your volume setting is kept for then.
+          4; your volume setting is kept for then.
         </p>
       </Panel>
     </div>
