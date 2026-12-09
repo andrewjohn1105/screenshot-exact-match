@@ -150,7 +150,7 @@ export function validateForm(form: AnnouncementForm): FormErrors {
   const errors: FormErrors = {};
   const info = typeInfo(form.type);
 
-  if (!/^\d{5}$/.test(form.trainNumber.trim())) errors.trainNumber = "Enter a 5-digit train number.";
+  if (!/^\d{4,6}$/.test(form.trainNumber.trim())) errors.trainNumber = "Enter a train number with 4 to 6 digits.";
 
   const name = form.trainName.trim();
   if (name.length < 2) errors.trainName = "Enter the train name.";
