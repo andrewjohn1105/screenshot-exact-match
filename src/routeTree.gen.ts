@@ -10,33 +10,128 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AboutRouteImport } from './routes/about'
+import { Route as DisclaimerRouteImport } from './routes/disclaimer'
+import { Route as HistoryRouteImport } from './routes/history'
+import { Route as QuickPicksRouteImport } from './routes/quick-picks'
+import { Route as RequestsRouteImport } from './routes/requests'
+import { Route as TemplatesRouteImport } from './routes/templates'
+import { Route as TrainFinderRouteImport } from './routes/train-finder'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AboutRoute = AboutRouteImport.update({
+  id: '/about',
+  path: '/about',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DisclaimerRoute = DisclaimerRouteImport.update({
+  id: '/disclaimer',
+  path: '/disclaimer',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HistoryRoute = HistoryRouteImport.update({
+  id: '/history',
+  path: '/history',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const QuickPicksRoute = QuickPicksRouteImport.update({
+  id: '/quick-picks',
+  path: '/quick-picks',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RequestsRoute = RequestsRouteImport.update({
+  id: '/requests',
+  path: '/requests',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TemplatesRoute = TemplatesRouteImport.update({
+  id: '/templates',
+  path: '/templates',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TrainFinderRoute = TrainFinderRouteImport.update({
+  id: '/train-finder',
+  path: '/train-finder',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
+  '/disclaimer': typeof DisclaimerRoute
+  '/history': typeof HistoryRoute
+  '/quick-picks': typeof QuickPicksRoute
+  '/requests': typeof RequestsRoute
+  '/templates': typeof TemplatesRoute
+  '/train-finder': typeof TrainFinderRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
+  '/disclaimer': typeof DisclaimerRoute
+  '/history': typeof HistoryRoute
+  '/quick-picks': typeof QuickPicksRoute
+  '/requests': typeof RequestsRoute
+  '/templates': typeof TemplatesRoute
+  '/train-finder': typeof TrainFinderRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
+  '/disclaimer': typeof DisclaimerRoute
+  '/history': typeof HistoryRoute
+  '/quick-picks': typeof QuickPicksRoute
+  '/requests': typeof RequestsRoute
+  '/templates': typeof TemplatesRoute
+  '/train-finder': typeof TrainFinderRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/about'
+    | '/disclaimer'
+    | '/history'
+    | '/quick-picks'
+    | '/requests'
+    | '/templates'
+    | '/train-finder'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/about'
+    | '/disclaimer'
+    | '/history'
+    | '/quick-picks'
+    | '/requests'
+    | '/templates'
+    | '/train-finder'
+  id:
+    | '__root__'
+    | '/'
+    | '/about'
+    | '/disclaimer'
+    | '/history'
+    | '/quick-picks'
+    | '/requests'
+    | '/templates'
+    | '/train-finder'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AboutRoute: typeof AboutRoute
+  DisclaimerRoute: typeof DisclaimerRoute
+  HistoryRoute: typeof HistoryRoute
+  QuickPicksRoute: typeof QuickPicksRoute
+  RequestsRoute: typeof RequestsRoute
+  TemplatesRoute: typeof TemplatesRoute
+  TrainFinderRoute: typeof TrainFinderRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +143,67 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/about': {
+      id: '/about'
+      path: '/about'
+      fullPath: '/about'
+      preLoaderRoute: typeof AboutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/disclaimer': {
+      id: '/disclaimer'
+      path: '/disclaimer'
+      fullPath: '/disclaimer'
+      preLoaderRoute: typeof DisclaimerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/history': {
+      id: '/history'
+      path: '/history'
+      fullPath: '/history'
+      preLoaderRoute: typeof HistoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/quick-picks': {
+      id: '/quick-picks'
+      path: '/quick-picks'
+      fullPath: '/quick-picks'
+      preLoaderRoute: typeof QuickPicksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/requests': {
+      id: '/requests'
+      path: '/requests'
+      fullPath: '/requests'
+      preLoaderRoute: typeof RequestsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/templates': {
+      id: '/templates'
+      path: '/templates'
+      fullPath: '/templates'
+      preLoaderRoute: typeof TemplatesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/train-finder': {
+      id: '/train-finder'
+      path: '/train-finder'
+      fullPath: '/train-finder'
+      preLoaderRoute: typeof TrainFinderRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AboutRoute: AboutRoute,
+  DisclaimerRoute: DisclaimerRoute,
+  HistoryRoute: HistoryRoute,
+  QuickPicksRoute: QuickPicksRoute,
+  RequestsRoute: RequestsRoute,
+  TemplatesRoute: TemplatesRoute,
+  TrainFinderRoute: TrainFinderRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

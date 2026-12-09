@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## RailKural architecture
+- Announcement wording, validation and demo data live in `src/lib/railkural/` as plain functions with no React; UI imports them. Why: text-to-speech and a backend can reuse them later.
+- Shared app state goes through `useRailKural()` in `src/lib/railkural/store.tsx` (in-memory). Why: one place to swap for a backend in a later phase.
+- Simulator UI pieces live in `src/components/railkural/`; scene and LED colours are tokens in `src/styles.css`.
