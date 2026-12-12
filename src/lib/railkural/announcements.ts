@@ -16,12 +16,22 @@ export interface AnnouncementTypeInfo {
 }
 
 export const ANNOUNCEMENT_TYPES: AnnouncementTypeInfo[] = [
-  { id: "on_platform", label: "On Platform", hint: "Train is standing at the platform", needsPlatform: true },
+  {
+    id: "on_platform",
+    label: "On Platform",
+    hint: "Train is standing at the platform",
+    needsPlatform: true,
+  },
   { id: "arriving", label: "Arriving", hint: "Train is about to arrive", needsPlatform: true },
   { id: "departing", label: "Departing", hint: "Train is ready to leave", needsPlatform: true },
   { id: "late", label: "Running Late", hint: "Train is delayed", needsPlatform: false },
   { id: "cancelled", label: "Cancelled", hint: "Train will not run today", needsPlatform: false },
-  { id: "coach_position", label: "Coach Position", hint: "Order of coaches from the engine", needsPlatform: true },
+  {
+    id: "coach_position",
+    label: "Coach Position",
+    hint: "Order of coaches from the engine",
+    needsPlatform: true,
+  },
 ];
 
 export const LANGUAGES: { id: Language; label: string; native: string }[] = [
@@ -31,7 +41,14 @@ export const LANGUAGES: { id: Language; label: string; native: string }[] = [
 ];
 
 export function typeInfo(type: AnnouncementType): AnnouncementTypeInfo {
-  return ANNOUNCEMENT_TYPES.find((item) => item.id === type) ?? { id: type, label: type, hint: "", needsPlatform: true };
+  return (
+    ANNOUNCEMENT_TYPES.find((item) => item.id === type) ?? {
+      id: type,
+      label: type,
+      hint: "",
+      needsPlatform: true,
+    }
+  );
 }
 
 /** Sample script templates. Placeholders in braces are filled from the form. */
@@ -88,7 +105,20 @@ const DIGITS: Record<Language, readonly string[]> = {
 
 // Index 0 is platform 1. Tamil uses ordinals ("ஐந்தாவது நடைமேடை").
 const PLATFORM_WORDS: Record<Language, readonly string[]> = {
-  en: ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"],
+  en: [
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+  ],
   hi: ["एक", "दो", "तीन", "चार", "पांच", "छह", "सात", "आठ", "नौ", "दस", "ग्यारह", "बारह"],
   ta: [
     "முதலாவது",
@@ -138,7 +168,8 @@ function routePhrase(form: AnnouncementForm, lang: Language): string {
     lang,
   );
   if (lang === "en") return via ? `to ${destination} via ${via}` : `to ${destination}`;
-  if (lang === "hi") return via ? `${via} के रास्ते ${destination} को जाने वाली` : `${destination} को जाने वाली`;
+  if (lang === "hi")
+    return via ? `${via} के रास्ते ${destination} को जाने वाली` : `${destination} को जाने वाली`;
   return via ? `${via} வழியாக ${destination} வரை செல்லும்` : `${destination} வரை செல்லும்`;
 }
 
@@ -150,7 +181,8 @@ export function validateForm(form: AnnouncementForm): FormErrors {
   const errors: FormErrors = {};
   const info = typeInfo(form.type);
 
-  if (!/^\d{5}$/.test(form.trainNumber.trim())) errors.trainNumber = "Enter a 5-digit train number.";
+  if (!/^\d{4,6}$/.test(form.trainNumber.trim()))
+    errors.trainNumber = "Enter a train number with 4 to 6 digits.";
 
   const name = form.trainName.trim();
   if (name.length < 2) errors.trainName = "Enter the train name.";
@@ -190,7 +222,8 @@ const LANGUAGE_ORDER: Language[] = ["ta", "en", "hi"];
 
 export function generateAnnouncement(form: AnnouncementForm): GeneratedScript {
   const sections: ScriptSection[] = [];
-  if (form.playAd) sections.push({ id: "ad", label: "Advertisement (demo)", text: DEMO_ADVERTISEMENT });
+  if (form.playAd)
+    sections.push({ id: "ad", label: "Advertisement (demo)", text: DEMO_ADVERTISEMENT });
 
   for (const lang of LANGUAGE_ORDER) {
     if (!form.languages.includes(lang)) continue;

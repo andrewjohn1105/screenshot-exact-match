@@ -29,7 +29,9 @@ function Field({
     <div className="min-w-0">
       <label htmlFor={id} id={`${id}-label`} className="mb-1.5 block text-sm font-medium">
         {label}
-        {hint ? <span className="ml-2 text-xs font-normal text-muted-foreground">{hint}</span> : null}
+        {hint ? (
+          <span className="ml-2 text-xs font-normal text-muted-foreground">{hint}</span>
+        ) : null}
       </label>
       {children}
       {error ? (
@@ -80,7 +82,9 @@ export function ControlPanel() {
         }}
       >
         <div>
-          <p className="mb-2 text-xs text-muted-foreground">Start from a demo train, then edit anything:</p>
+          <p className="mb-2 text-xs text-muted-foreground">
+            Start from a demo train, then edit anything:
+          </p>
           <div className="flex flex-wrap gap-2">
             {SAMPLE_TRAINS.map((train) => (
               <button
@@ -90,7 +94,9 @@ export function ControlPanel() {
                 title={`${train.name} · ${train.origin} to ${train.destination}`}
                 onClick={() => replaceForm(applySampleTrain(form, train))}
                 className={`cursor-pointer rounded-md border px-2.5 py-1 font-mono text-xs transition-colors hover:border-primary hover:text-primary ${
-                  form.trainNumber === train.number ? "border-primary text-primary" : "text-muted-foreground"
+                  form.trainNumber === train.number
+                    ? "border-primary text-primary"
+                    : "text-muted-foreground"
                 }`}
               >
                 {train.number}
@@ -104,11 +110,13 @@ export function ControlPanel() {
             <Input
               id="train-number"
               inputMode="numeric"
-              maxLength={5}
+              maxLength={6}
               className={`font-mono ${invalidClass}`}
               aria-invalid={Boolean(errors.trainNumber)}
               value={form.trainNumber}
-              onChange={(event) => updateForm({ trainNumber: event.target.value.replace(/\D/g, "") })}
+              onChange={(event) =>
+                updateForm({ trainNumber: event.target.value.replace(/\D/g, "") })
+              }
             />
           </Field>
           <Field id="train-name" label="Train name" error={errors.trainName}>
@@ -126,7 +134,11 @@ export function ControlPanel() {
           <p id="type-label" className="mb-1.5 text-sm font-medium">
             Announcement type
           </p>
-          <div role="radiogroup" aria-labelledby="type-label" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <div
+            role="radiogroup"
+            aria-labelledby="type-label"
+            className="grid grid-cols-2 gap-2 sm:grid-cols-3"
+          >
             {ANNOUNCEMENT_TYPES.map((item) => (
               <ChoiceButton
                 key={item.id}
@@ -149,13 +161,20 @@ export function ControlPanel() {
               className={`max-w-32 font-mono ${invalidClass}`}
               aria-invalid={Boolean(errors.delayMinutes)}
               value={form.delayMinutes}
-              onChange={(event) => updateForm({ delayMinutes: event.target.value.replace(/\D/g, "") })}
+              onChange={(event) =>
+                updateForm({ delayMinutes: event.target.value.replace(/\D/g, "") })
+              }
             />
           </Field>
         ) : null}
 
         {form.type === "coach_position" ? (
-          <Field id="coaches" label="Coaches from the engine" hint="comma-separated" error={errors.coaches}>
+          <Field
+            id="coaches"
+            label="Coaches from the engine"
+            hint="comma-separated"
+            error={errors.coaches}
+          >
             <Input
               id="coaches"
               className={`font-mono ${invalidClass}`}
@@ -170,10 +189,16 @@ export function ControlPanel() {
           <p id="platform-label" className="mb-1.5 text-sm font-medium">
             Platform number
             {info.needsPlatform ? null : (
-              <span className="ml-2 text-xs font-normal text-muted-foreground">not read out for this type</span>
+              <span className="ml-2 text-xs font-normal text-muted-foreground">
+                not read out for this type
+              </span>
             )}
           </p>
-          <div role="radiogroup" aria-labelledby="platform-label" className="grid grid-cols-6 gap-2">
+          <div
+            role="radiogroup"
+            aria-labelledby="platform-label"
+            className="grid grid-cols-6 gap-2"
+          >
             {PLATFORM_NUMBERS.map((number) => (
               <ChoiceButton
                 key={number}
@@ -215,7 +240,12 @@ export function ControlPanel() {
           </Field>
         </div>
 
-        <Field id="via" label="Intermediate stations" hint="comma-separated, optional" error={errors.via}>
+        <Field
+          id="via"
+          label="Intermediate stations"
+          hint="comma-separated, optional"
+          error={errors.via}
+        >
           <Input
             id="via"
             className={invalidClass}
@@ -255,7 +285,11 @@ export function ControlPanel() {
               Voice
             </p>
             <div role="radiogroup" aria-labelledby="voice-label" className="grid grid-cols-2 gap-2">
-              <ChoiceButton mode="radio" selected={form.voice === "male"} onClick={() => updateForm({ voice: "male" })}>
+              <ChoiceButton
+                mode="radio"
+                selected={form.voice === "male"}
+                onClick={() => updateForm({ voice: "male" })}
+              >
                 Male
               </ChoiceButton>
               <ChoiceButton
@@ -272,9 +306,15 @@ export function ControlPanel() {
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border bg-secondary/40 p-3">
           <label htmlFor="play-ad" className="min-w-0 text-sm">
             <span className="font-medium">Play an advertisement first</span>
-            <span className="block text-xs text-muted-foreground">Adds a demo sponsor message before the script.</span>
+            <span className="block text-xs text-muted-foreground">
+              Adds a demo sponsor message before the script.
+            </span>
           </label>
-          <Switch id="play-ad" checked={form.playAd} onCheckedChange={(checked) => updateForm({ playAd: checked })} />
+          <Switch
+            id="play-ad"
+            checked={form.playAd}
+            onCheckedChange={(checked) => updateForm({ playAd: checked })}
+          />
         </div>
 
         <div className="grid gap-2">
