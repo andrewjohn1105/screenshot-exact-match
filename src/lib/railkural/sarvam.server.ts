@@ -1,18 +1,35 @@
 import { z } from "zod";
 
-import type { Voice } from "./types";
+import {
+  BULBUL_V3_FEMALE_SPEAKERS,
+  BULBUL_V3_MALE_SPEAKERS,
+  FEMALE_AUDITION_CATALOG,
+  type SarvamModelId,
+} from "./speech-engine";
+import type { Language, Voice } from "./types";
 
 export const SARVAM_TTS_ENDPOINT = "https://api.sarvam.ai/text-to-speech";
-export const SARVAM_TTS_MODEL = "bulbul:v4-flash";
+export const SARVAM_TTS_MODEL: SarvamModelId = "bulbul:v4-flash";
+export const SARVAM_AUDITION_MODEL: SarvamModelId = "bulbul:v3";
+export const SARVAM_AUDITION_PACE = 0.9;
+export const SARVAM_AUDITION_TEMPERATURE = 0.4;
 
 export const ttsRequestSchema = z.object({
   text: z.string().trim().min(1, "Text is required.").max(2500, "Text exceeds 2500 characters."),
   languageCode: z.enum(["ta-IN", "en-IN", "hi-IN"]),
   voice: z.enum(["male", "female"]),
+  model: z.enum(["bulbul:v4-flash", "bulbul:v3"]).optional(),
+  speaker: z.string().trim().min(1, "Speaker ID cannot be empty.").max(64).optional(),
 });
 
 export type TtsLanguageCode = z.infer<typeof ttsRequestSchema>["languageCode"];
 export type TtsRequestPayload = z.infer<typeof ttsRequestSchema>;
+
+const LANGUAGE_SHORT_MAP: Record<TtsLanguageCode, Language> = {
+  "ta-IN": "ta",
+  "en-IN": "en",
+  "hi-IN": "hi",
+};
 
 const DEFAULT_SPEAKERS: Record<TtsLanguageCode, Record<Voice, string>> = {
   "ta-IN": {
@@ -29,15 +46,111 @@ const DEFAULT_SPEAKERS: Record<TtsLanguageCode, Record<Voice, string>> = {
   },
 };
 
+const BULBUL_V3_DEFAULT_SPEAKERS: Record<TtsLanguageCode, Record<Voice, string>> = {
+  "ta-IN": {
+    male: "vijay",
+    female: "simran",
+  },
+  "en-IN": {
+    male: "rohan",
+    female: "simran",
+  },
+  "hi-IN": {
+    male: "shubh",
+    female: "simran",
+  },
+};
+
+const BULBUL_V4_KNOWN_MALE_SPEAKERS = new Set([
+  "aravind_ta_ads",
+  "aravind_ta_suspense",
+  "gokul_ta_narration",
+  "vijay_ta_narration",
+  "shubh_en_recovery",
+  "rohan_en_recovery",
+  "shubh_hi_ecomm",
+  "shubh_enhi_ads",
+  "shubh_enhi_customer",
+  "shubh_enhi_banking",
+]);
+
+const BULBUL_V4_KNOWN_FEMALE_SPEAKERS = new Set([
+  "simran_en_customer",
+  "aparna_hi_customer",
+  "ishita_hi_devotional",
+  "simran_hi_conversation",
+  "ritu_hi_customer",
+  "shalini_enhi_customer",
+  "shalini_enhi_companion",
+  "simran_enhi_companion",
+  "sanchita_enhi_companion",
+]);
+
+export function getSpeakerEnvOverride(
+  languageCode: TtsLanguageCode,
+  voice: Voice,
+  env: Record<string, string | undefined> = process.env,
+): string | undefined {
+  const shortLang = languageCode === "ta-IN" ? "TA" : languageCode === "hi-IN" ? "HI" : "EN";
+  const envKey = `SARVAM_SPEAKER_${shortLang}_${voice.toUpperCase()}`;
+  const override = env[envKey]?.trim();
+  return override ? override : undefined;
+}
+
 export function resolveSarvamSpeaker(
   languageCode: TtsLanguageCode,
   voice: Voice,
   env: Record<string, string | undefined> = process.env,
 ): string {
-  const shortLang = languageCode === "ta-IN" ? "TA" : languageCode === "hi-IN" ? "HI" : "EN";
-  const envKey = `SARVAM_SPEAKER_${shortLang}_${voice.toUpperCase()}`;
-  const override = env[envKey]?.trim();
-  return override || DEFAULT_SPEAKERS[languageCode][voice];
+  const override = getSpeakerEnvOverride(languageCode, voice, env);
+  if (voice === "female") {
+    if (
+      override &&
+      isSpeakerSupportedForModel(override, SARVAM_AUDITION_MODEL, languageCode, "female", {
+        allowExtendedV3Female: true,
+      })
+    ) {
+      return override.toLowerCase();
+    }
+    return BULBUL_V3_DEFAULT_SPEAKERS[languageCode].female;
+  }
+  return override || DEFAULT_SPEAKERS[languageCode].male;
+}
+
+export function isSpeakerSupportedForModel(
+  speaker: string,
+  model: SarvamModelId,
+  languageCode: TtsLanguageCode,
+  voice: Voice,
+  options: { allowExtendedV3Female?: boolean } = {},
+): boolean {
+  const normalized = speaker.trim().toLowerCase();
+  if (!normalized) return false;
+
+  if (model === "bulbul:v3") {
+    if (voice === "male") {
+      return (BULBUL_V3_MALE_SPEAKERS as readonly string[]).includes(normalized);
+    }
+    const shortLang = LANGUAGE_SHORT_MAP[languageCode];
+    const auditionIds = FEMALE_AUDITION_CATALOG[shortLang].map((item) => item.id);
+    if (auditionIds.includes(normalized)) return true;
+    if (options.allowExtendedV3Female) {
+      return (BULBUL_V3_FEMALE_SPEAKERS as readonly string[]).includes(normalized);
+    }
+    return false;
+  }
+
+  // bulbul:v4-flash requires <name>_<lang>_<style> persona IDs
+  if (!/^[a-z]+_[a-z]+_[a-z]+$/.test(normalized)) {
+    return false;
+  }
+  if (voice === "female" && BULBUL_V4_KNOWN_MALE_SPEAKERS.has(normalized)) {
+    return false;
+  }
+  if (voice === "male" && BULBUL_V4_KNOWN_FEMALE_SPEAKERS.has(normalized)) {
+    return false;
+  }
+  return true;
 }
 
 export class SarvamConfigError extends Error {
@@ -49,6 +162,16 @@ export class SarvamConfigError extends Error {
   ) {
     super(message);
     this.name = "SarvamConfigError";
+  }
+}
+
+export class SarvamSpeakerError extends Error {
+  readonly status = 400;
+  readonly code = "UNSUPPORTED_SPEAKER";
+
+  constructor(message: string) {
+    super(message);
+    this.name = "SarvamSpeakerError";
   }
 }
 
@@ -68,7 +191,7 @@ export interface SarvamSynthesisResult {
   audio: Uint8Array;
   contentType: string;
   speaker: string;
-  model: string;
+  model: SarvamModelId;
   requestId?: string;
 }
 
@@ -76,6 +199,50 @@ export interface SynthesizeOptions {
   env?: Record<string, string | undefined>;
   fetchImpl?: typeof fetch;
   signal?: AbortSignal;
+}
+
+function resolveModelAndSpeaker(
+  input: TtsRequestPayload,
+  env: Record<string, string | undefined>,
+): { model: SarvamModelId; speaker: string } {
+  const model: SarvamModelId =
+    input.model ?? (input.voice === "female" ? SARVAM_AUDITION_MODEL : SARVAM_TTS_MODEL);
+
+  if (input.speaker) {
+    const requestedSpeaker = input.speaker.trim().toLowerCase();
+    if (!isSpeakerSupportedForModel(requestedSpeaker, model, input.languageCode, input.voice)) {
+      throw new SarvamSpeakerError(
+        `Speaker "${input.speaker}" is not supported for model "${model}" (${input.languageCode}, ${input.voice}).`,
+      );
+    }
+    return { model, speaker: requestedSpeaker };
+  }
+
+  if (model === "bulbul:v3") {
+    const envOverride = getSpeakerEnvOverride(input.languageCode, input.voice, env);
+    if (
+      envOverride &&
+      isSpeakerSupportedForModel(envOverride, model, input.languageCode, input.voice, {
+        allowExtendedV3Female: true,
+      })
+    ) {
+      return { model, speaker: envOverride.toLowerCase() };
+    }
+    return { model, speaker: BULBUL_V3_DEFAULT_SPEAKERS[input.languageCode][input.voice] };
+  }
+
+  // bulbul:v4-flash explicit alternative (or default male)
+  const v4Override = getSpeakerEnvOverride(input.languageCode, input.voice, env);
+  if (
+    v4Override &&
+    isSpeakerSupportedForModel(v4Override, model, input.languageCode, input.voice)
+  ) {
+    return { model, speaker: v4Override.toLowerCase() };
+  }
+  return {
+    model,
+    speaker: DEFAULT_SPEAKERS[input.languageCode][input.voice],
+  };
 }
 
 function decodeBase64Audio(base64: string): Uint8Array {
@@ -119,9 +286,24 @@ export async function synthesizeSarvamSpeech(
   }
 
   const fetchImpl = options.fetchImpl ?? fetch;
-  const speaker = resolveSarvamSpeaker(input.languageCode, input.voice, env);
+  const { model, speaker } = resolveModelAndSpeaker(input, env);
   const timeoutSignal = AbortSignal.timeout(15000);
   const signal = options.signal ? AbortSignal.any([options.signal, timeoutSignal]) : timeoutSignal;
+
+  const requestBody: Record<string, unknown> = {
+    text: input.text,
+    target_language_code: input.languageCode,
+    model,
+    speaker,
+    pace: model === SARVAM_AUDITION_MODEL ? SARVAM_AUDITION_PACE : 0.94,
+    speech_sample_rate: 24000,
+    output_audio_codec: "wav",
+    enable_preprocessing: true,
+  };
+
+  if (model === SARVAM_AUDITION_MODEL) {
+    requestBody["temperature"] = SARVAM_AUDITION_TEMPERATURE;
+  }
 
   const response = await fetchImpl(SARVAM_TTS_ENDPOINT, {
     method: "POST",
@@ -129,23 +311,13 @@ export async function synthesizeSarvamSpeech(
       "Content-Type": "application/json",
       "api-subscription-key": apiKey,
     },
-    body: JSON.stringify({
-      text: input.text,
-      target_language_code: input.languageCode,
-      model: SARVAM_TTS_MODEL,
-      speaker,
-      pace: 0.94,
-      speech_sample_rate: 24000,
-      output_audio_codec: "wav",
-      enable_preprocessing: true,
-    }),
+    body: JSON.stringify(requestBody),
     signal,
   });
 
   if (!response.ok) {
     const message = await extractUpstreamErrorMessage(response);
-    const mappedStatus = response.status === 401 || response.status === 403 ? 502 : 502;
-    throw new SarvamUpstreamError(message, mappedStatus);
+    throw new SarvamUpstreamError(message, 502);
   }
 
   const payload = (await response.json()) as {
@@ -170,7 +342,7 @@ export async function synthesizeSarvamSpeech(
     audio,
     contentType: "audio/wav",
     speaker,
-    model: SARVAM_TTS_MODEL,
+    model,
   };
   if (typeof payload.request_id === "string" && payload.request_id.length > 0) {
     result.requestId = payload.request_id;
@@ -220,6 +392,12 @@ export async function handleTtsPostRequest(
     return new Response(body, { status: 200, headers });
   } catch (error) {
     if (error instanceof SarvamConfigError) {
+      return Response.json(
+        { error: error.message, code: error.code },
+        { status: error.status, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    if (error instanceof SarvamSpeakerError) {
       return Response.json(
         { error: error.message, code: error.code },
         { status: error.status, headers: { "Cache-Control": "no-store" } },

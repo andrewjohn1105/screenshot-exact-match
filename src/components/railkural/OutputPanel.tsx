@@ -4,7 +4,12 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
-import { typeInfo } from "@/lib/railkural/announcements";
+import {
+  getOrderedLanguages,
+  LANGUAGE_ORDER,
+  LANGUAGES,
+  typeInfo,
+} from "@/lib/railkural/announcements";
 import { StationAudioEngine } from "@/lib/railkural/audio-engine";
 import {
   chooseVoice,
@@ -14,12 +19,14 @@ import {
   TAMIL_UNAVAILABLE_MESSAGE,
 } from "@/lib/railkural/speech";
 import {
+  FEMALE_AUDITION_CATALOG,
   fetchSarvamSpeech,
   SarvamClientError,
+  type SarvamModelId,
   type VoiceEngineMode,
 } from "@/lib/railkural/speech-engine";
 import { useRailKural } from "@/lib/railkural/store";
-import type { HistoryEntry } from "@/lib/railkural/types";
+import type { HistoryEntry, Language } from "@/lib/railkural/types";
 
 import { Panel } from "./ui-bits";
 
@@ -40,13 +47,19 @@ function getSpeechSynthesis(): SpeechSynthesis | null {
 }
 
 export function OutputPanel() {
-  const { form, generated, isStale, volume, setVolume } = useRailKural();
+  const { form, generated, isStale, volume, setVolume, setPlaybackState } = useRailKural();
   const [playback, setPlayback] = useState<PlaybackState>("idle");
   const [engineMode, setEngineMode] = useState<VoiceEngineMode>("idle");
+  const [activeProvider, setActiveProvider] = useState<SarvamModelId | null>(null);
   const [engineDetail, setEngineDetail] = useState<string | null>(null);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [currentSection, setCurrentSection] = useState(-1);
   const [speechError, setSpeechError] = useState<string | null>(null);
+  const [auditionVoices, setAuditionVoices] = useState<Record<Language, string>>({
+    ta: "simran",
+    en: "simran",
+    hi: "simran",
+  });
 
   const audioEngineRef = useRef<StationAudioEngine | null>(null);
   const queueRef = useRef<QueuedUtterance[]>([]);
@@ -105,8 +118,30 @@ export function OutputPanel() {
     cancelPlayback(true);
   }, [generated, isStale, languagesKey, form.voice, cancelPlayback]);
 
+  const activeSectionId =
+    playback === "playing" || playback === "paused"
+      ? (generated?.script.sections[currentSection]?.id ?? null)
+      : null;
+
+  useEffect(() => {
+    setPlaybackState((prev) => ({
+      status: playback,
+      activeSectionId,
+      sectionIndex: currentSection,
+      sessionCounter:
+        playback === "starting" && prev.status !== "starting"
+          ? prev.sessionCounter + 1
+          : prev.sessionCounter,
+    }));
+  }, [playback, currentSection, activeSectionId, setPlaybackState]);
+
   const stop = () => {
     cancelPlayback(true);
+  };
+
+  const selectAuditionVoice = (lang: Language, speakerId: string) => {
+    cancelPlayback(true);
+    setAuditionVoices((prev) => (prev[lang] === speakerId ? prev : { ...prev, [lang]: speakerId }));
   };
 
   const refreshVoices = () => {
@@ -326,10 +361,37 @@ export function OutputPanel() {
       }
 
       try {
+        const sectionLang: Language = section.id === "ad" ? "en" : section.id;
+        const requestedPersona =
+          entry.form.voice === "female" ? auditionVoices[sectionLang] : "male-default";
+        const useBulbulV4Alternative =
+          entry.form.voice === "female" && requestedPersona === "default";
+        const useBulbulV3Female = entry.form.voice === "female" && requestedPersona !== "default";
+
+        if (useBulbulV3Female) {
+          const isValidForLanguage = FEMALE_AUDITION_CATALOG[sectionLang].some(
+            (opt) => opt.id === requestedPersona,
+          );
+          if (!isValidForLanguage) {
+            const invalidMsg = `Speaker "${requestedPersona}" is not valid for ${languageTag(section.id)} on bulbul:v3.`;
+            setSpeechError(invalidMsg);
+            toast.error(invalidMsg);
+            engine.stopAll();
+            setCurrentSection(-1);
+            setPlayback("idle");
+            return;
+          }
+        }
+
         const sarvamResult = await fetchSarvamSpeech({
           text: section.text,
           languageCode: languageTag(section.id),
           voice: entry.form.voice,
+          ...(useBulbulV3Female
+            ? { model: "bulbul:v3" as const, speaker: requestedPersona }
+            : useBulbulV4Alternative
+              ? { model: "bulbul:v4-flash" as const }
+              : {}),
           signal: abortController.signal,
         });
 
@@ -342,9 +404,16 @@ export function OutputPanel() {
           return;
         }
 
+        const providerModel: SarvamModelId =
+          sarvamResult.provider === "bulbul:v3" ? "bulbul:v3" : "bulbul:v4-flash";
         engineModeRef.current = "sarvam";
         setEngineMode("sarvam");
-        setEngineDetail(`Sarvam Bulbul V4 Flash (${sarvamResult.speaker}) · Classic Railway PA`);
+        setActiveProvider(providerModel);
+        setEngineDetail(
+          providerModel === "bulbul:v3"
+            ? `Sarvam Bulbul v3 · ${languageTag(section.id)} · speaker: ${sarvamResult.speaker} · pace 0.90 · temp 0.40 · Classic Railway PA`
+            : `Sarvam Bulbul V4 Flash · ${languageTag(section.id)} · speaker: ${sarvamResult.speaker} · Classic Railway PA`,
+        );
         setCurrentSection(sectionIndex);
 
         await engine.playVoiceBuffer(audioBuffer, {
@@ -359,6 +428,17 @@ export function OutputPanel() {
         if (isAbortError(error) || sessionIdRef.current !== sessionId) {
           return;
         }
+        if (
+          error instanceof SarvamClientError &&
+          (error.code === "UNSUPPORTED_SPEAKER" || error.status === 400)
+        ) {
+          setSpeechError(error.message);
+          toast.error(error.message);
+          engine.stopAll();
+          setCurrentSection(-1);
+          setPlayback("idle");
+          return;
+        }
         const reason =
           error instanceof SarvamClientError
             ? error.message
@@ -366,6 +446,12 @@ export function OutputPanel() {
               ? error.message
               : "Sarvam TTS unavailable";
 
+        if (!(error instanceof SarvamClientError && error.code === "SARVAM_UNCONFIGURED")) {
+          setSpeechError(reason);
+          toast.error(reason);
+        }
+
+        setActiveProvider(null);
         await startBrowserFallback(entry, sessionId, abortController.signal, sectionIndex, reason);
         return;
       }
@@ -416,6 +502,32 @@ export function OutputPanel() {
 
   const tamilVoices = getTamilVoices(voices);
   const active = generated?.script.sections[currentSection];
+  const effectiveVoice = generated && !isStale ? generated.form.voice : form.voice;
+  const activeLanguages = new Set<Language>(
+    generated && !isStale
+      ? generated.script.sections
+          .map((section) => section.id)
+          .filter((id): id is Language => id === "ta" || id === "en" || id === "hi")
+      : form.languages,
+  );
+  const orderedLanguages = getOrderedLanguages(Array.from(activeLanguages));
+  const sequenceDisplay =
+    orderedLanguages.length > 0
+      ? orderedLanguages
+          .map((lang) => (LANGUAGES.find((item) => item.id === lang)?.label ?? lang).toUpperCase())
+          .join(" → ")
+      : "No language selected";
+  const allFemaleSimranDefault =
+    effectiveVoice === "female" &&
+    auditionVoices.ta === "simran" &&
+    auditionVoices.en === "simran" &&
+    auditionVoices.hi === "simran";
+  const hasAnyBulbulV4Selected =
+    effectiveVoice === "female" &&
+    (auditionVoices.ta === "default" ||
+      auditionVoices.en === "default" ||
+      auditionVoices.hi === "default");
+
   const status = !generated
     ? {
         dot: "bg-steel",
@@ -441,15 +553,37 @@ export function OutputPanel() {
             : {
                 dot: "bg-go",
                 text: "Ready to speak",
-                detail: "Press Play for Sarvam Bulbul V4 Flash PA audio or browser voice fallback.",
+                detail:
+                  effectiveVoice === "female"
+                    ? "Press Play for Sarvam Bulbul v3 (Simran) PA audio or browser voice fallback."
+                    : "Press Play for Sarvam Bulbul V4 Flash PA audio or browser voice fallback.",
               };
 
   const engineModeLabel =
     engineMode === "sarvam"
-      ? "Active engine: Sarvam Bulbul V4 Flash · Railway PA"
+      ? activeProvider === "bulbul:v3"
+        ? "Active engine: Sarvam Bulbul v3 · Railway PA"
+        : "Active engine: Sarvam Bulbul V4 Flash · Railway PA"
       : engineMode === "browser-fallback"
         ? "Active engine: Browser SpeechSynthesis fallback"
-        : "Primary: Sarvam Bulbul V4 Flash · Browser fallback ready";
+        : effectiveVoice === "female"
+          ? allFemaleSimranDefault
+            ? "Primary: Sarvam Bulbul v3 (Simran) · Browser fallback ready"
+            : "Primary: Sarvam Bulbul v3 / v4 Flash · Browser fallback ready"
+          : "Primary: Sarvam Bulbul V4 Flash · Browser fallback ready";
+
+  const configuredSpeakerSummary =
+    effectiveVoice === "female"
+      ? LANGUAGE_ORDER.filter((lang) => activeLanguages.size === 0 || activeLanguages.has(lang))
+          .map((lang) => {
+            const persona = auditionVoices[lang];
+            const langCode = languageTag(lang);
+            return persona === "default"
+              ? `${langCode}: default (bulbul:v4-flash)`
+              : `${langCode}: ${persona} (bulbul:v3)`;
+          })
+          .join(" · ")
+      : "Male profile (bulbul:v4-flash)";
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:gap-6">
@@ -466,7 +600,7 @@ export function OutputPanel() {
             <p className="text-xs text-muted-foreground">
               {typeInfo(generated.form.type).label} · {generated.form.trainNumber}{" "}
               {generated.form.trainName} · {generated.form.voice === "male" ? "Male" : "Female"}{" "}
-              voice preference
+              voice preference · {sequenceDisplay}
             </p>
             {generated.script.sections.map((section, sectionIndex) => {
               const isActive = playback === "playing" && currentSection === sectionIndex;
@@ -520,6 +654,18 @@ export function OutputPanel() {
           </div>
         </div>
 
+        <div
+          data-testid="language-sequence"
+          className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-secondary/30 px-3 py-2"
+        >
+          <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+            Language sequence
+          </span>
+          <span className="font-display text-xs font-semibold tracking-wider text-primary">
+            {sequenceDisplay}
+          </span>
+        </div>
+
         {speechError ? (
           <div
             role="alert"
@@ -553,6 +699,12 @@ export function OutputPanel() {
               {engineDetail}
             </p>
           ) : null}
+          <p
+            className="mt-1 font-mono text-[11px] text-muted-foreground"
+            data-testid="active-speaker-diagnostics"
+          >
+            {configuredSpeakerSummary}
+          </p>
           <p className="mt-2 text-xs text-muted-foreground">
             {voices.length
               ? `${voices.length} browser fallback voices available`
@@ -591,6 +743,93 @@ export function OutputPanel() {
             {generated?.form.voice === "female" ? "Female" : "Male"} is a preference; browser
             fallback gender depends on installed voice metadata.
           </p>
+        </div>
+
+        <div
+          className="mt-3 rounded-xl border bg-secondary/30 p-3"
+          data-testid="female-voice-audition"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-medium text-muted-foreground">
+              SIMRAN – DEFAULT FEMALE VOICE
+            </p>
+            <span className="font-mono text-[11px] text-muted-foreground">
+              {hasAnyBulbulV4Selected
+                ? "Alternative · includes Default (v4)"
+                : "Bulbul v3 · pace 0.90 · temp 0.40"}
+            </span>
+          </div>
+          {effectiveVoice === "male" ? (
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              Male voice is active — existing Sarvam male configuration is preserved. Switch Voice
+              to Female in the console to use Simran or audition other female personas.
+            </p>
+          ) : (
+            <div className="mt-2 space-y-2">
+              {(
+                [
+                  { lang: "ta", title: "Tamil (ta-IN)" },
+                  { lang: "hi", title: "Hindi (hi-IN)" },
+                  { lang: "en", title: "English (en-IN)" },
+                ] as const
+              ).map(({ lang, title }) => {
+                const selected = auditionVoices[lang];
+                const isEnabled = activeLanguages.has(lang);
+                return (
+                  <div
+                    key={lang}
+                    className={`flex flex-wrap items-center justify-between gap-1.5 ${
+                      isEnabled ? "" : "opacity-60"
+                    }`}
+                  >
+                    <span className="text-xs font-medium text-muted-foreground">{title}</span>
+                    <div className="flex flex-wrap gap-1">
+                      {FEMALE_AUDITION_CATALOG[lang].map((option) => {
+                        const isSelected = selected === option.id;
+                        const isDefault = option.id === "simran";
+                        return (
+                          <button
+                            key={option.id}
+                            type="button"
+                            title={`${option.label} — ${option.styleHint} (Bulbul v3)`}
+                            aria-pressed={isSelected}
+                            aria-label={`${title} female voice ${option.label}`}
+                            data-testid={`audition-${lang}-${option.id}`}
+                            onClick={() => selectAuditionVoice(lang, option.id)}
+                            className={`rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                              isSelected
+                                ? "border-primary bg-primary/15 text-primary"
+                                : "border-border bg-background/60 text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            {isDefault ? `${option.label} (Default)` : option.label}
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        aria-pressed={selected === "default"}
+                        data-testid={`audition-${lang}-default`}
+                        onClick={() => selectAuditionVoice(lang, "default")}
+                        className={`rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                          selected === "default"
+                            ? "border-primary bg-primary/15 text-primary"
+                            : "border-border bg-background/60 text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        Default (v4)
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+              <p className="text-[11px] text-muted-foreground">
+                {allFemaleSimranDefault
+                  ? "Simran (Bulbul v3) is selected automatically for Tamil, English and Hindi. Switch to Default (v4) or another persona anytime."
+                  : "Alternative female persona or Default (v4) active — click Simran to restore the default female voice."}
+              </p>
+            </div>
+          )}
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -640,9 +879,9 @@ export function OutputPanel() {
         </div>
 
         <p className="mt-4 rounded-xl border border-dashed p-3 text-xs leading-relaxed text-muted-foreground">
-          Server-side Sarvam Bulbul V4 Flash audio is processed through a Web Audio railway PA chain
-          with procedural station ambience while speaking, with built-in browser speech synthesis as
-          an automatic fallback.
+          Server-side Sarvam Bulbul v3 (Simran default female) and Bulbul V4 Flash audio is
+          processed through a Web Audio railway PA chain with procedural station ambience while
+          speaking, with built-in browser speech synthesis as an automatic fallback.
         </p>
       </Panel>
     </div>

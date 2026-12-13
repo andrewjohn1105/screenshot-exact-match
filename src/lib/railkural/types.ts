@@ -1,10 +1,5 @@
 export type AnnouncementType =
-  | "on_platform"
-  | "arriving"
-  | "departing"
-  | "late"
-  | "cancelled"
-  | "coach_position";
+  "on_platform" | "arriving" | "departing" | "late" | "cancelled" | "coach_position";
 
 export type Language = "ta" | "en" | "hi";
 export type Voice = "male" | "female";
@@ -73,4 +68,13 @@ export interface TrainRequest {
   trainNumber: string;
   trainName: string;
   note: string;
+}
+
+export type AudioSyncStatus = "idle" | "starting" | "playing" | "paused";
+
+export interface PlaybackSyncState {
+  status: AudioSyncStatus;
+  activeSectionId: Language | "ad" | null;
+  sectionIndex: number;
+  sessionCounter: number;
 }

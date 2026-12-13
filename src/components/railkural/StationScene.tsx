@@ -9,9 +9,10 @@ import {
   RotateCcw,
   Video,
 } from "lucide-react";
-import { useEffect, useState, type ComponentType } from "react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
 
 import { TONE_TEXT, statusFor } from "@/lib/railkural/status";
+import { useOptionalRailKural } from "@/lib/railkural/store";
 import type { AnnouncementForm } from "@/lib/railkural/types";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +27,7 @@ import { FrontThreeQuarterView } from "./scene/views/FrontThreeQuarterView";
 import { PassengerPerspectiveView } from "./scene/views/PassengerPerspectiveView";
 import { RearDepartureView } from "./scene/views/RearDepartureView";
 import { SideTrackingView } from "./scene/views/SideTrackingView";
+import { StationWorld3D } from "./scene3d/StationWorld3D";
 
 const CAMERA_ICONS: Record<CameraAngleId, ComponentType<{ className?: string }>> = {
   front_3q: Compass,
@@ -38,17 +40,55 @@ const CAMERA_ICONS: Record<CameraAngleId, ComponentType<{ className?: string }>>
 export function StationScene({ form }: { form: AnnouncementForm }) {
   const [autoCamera, setAutoCamera] = useState(true);
   const [camera, setCamera] = useState<CameraAngleId>(() => cameraForAnnouncement(form.type));
+  const [autoDisplayCamera, setAutoDisplayCamera] = useState<CameraAngleId>(() =>
+    cameraForAnnouncement(form.type),
+  );
   const [paused, setPaused] = useState(false);
   const [replay, setReplay] = useState(0);
+  const [webglUnsupported, setWebglUnsupported] = useState(false);
+  const playbackState = useOptionalRailKural()?.playbackState;
+  const lastSessionRef = useRef(playbackState?.sessionCounter ?? 0);
+  const lastPlaybackStatusRef = useRef(playbackState?.status ?? "idle");
 
   useEffect(() => {
     if (autoCamera) {
-      setCamera(cameraForAnnouncement(form.type));
+      const lead = cameraForAnnouncement(form.type);
+      setCamera(lead);
+      setAutoDisplayCamera(lead);
     }
   }, [autoCamera, form.type]);
 
+  // Synchronize train kinematics timeline whenever a new audio announcement session begins
+  useEffect(() => {
+    const nextSession = playbackState?.sessionCounter ?? 0;
+    if (nextSession > lastSessionRef.current) {
+      lastSessionRef.current = nextSession;
+      setPaused(false);
+      setReplay((n) => n + 1);
+    }
+  }, [playbackState?.sessionCounter]);
+
+  // Reflect audio pause/resume transitions on animation playback while preserving manual control
+  useEffect(() => {
+    const nextStatus = playbackState?.status ?? "idle";
+    if (nextStatus !== lastPlaybackStatusRef.current) {
+      const prevStatus = lastPlaybackStatusRef.current;
+      lastPlaybackStatusRef.current = nextStatus;
+      if (nextStatus === "paused") {
+        setPaused(true);
+      } else if (nextStatus === "playing" && prevStatus === "paused") {
+        setPaused(false);
+      }
+    }
+  }, [playbackState?.status]);
+
+  const activeSectionId =
+    playbackState?.status === "playing" || playbackState?.status === "paused"
+      ? playbackState.activeSectionId
+      : null;
+
   const status = statusFor(form);
-  const activeCamera = autoCamera ? cameraForAnnouncement(form.type) : camera;
+  const activeCamera = autoCamera ? autoDisplayCamera : camera;
   const meta = cameraMeta(activeCamera);
   const platformText =
     form.platform !== null && form.type !== "cancelled" ? String(form.platform) : "--";
@@ -61,7 +101,11 @@ export function StationScene({ form }: { form: AnnouncementForm }) {
   const toggleAuto = () => {
     setAutoCamera((current) => {
       const next = !current;
-      if (next) setCamera(cameraForAnnouncement(form.type));
+      if (next) {
+        setAutoDisplayCamera(cameraForAnnouncement(form.type));
+      } else {
+        setCamera(activeCamera);
+      }
       return next;
     });
   };
@@ -76,50 +120,92 @@ export function StationScene({ form }: { form: AnnouncementForm }) {
       aria-label="2.5D station simulation viewport and camera controls"
       className="overflow-hidden rounded-2xl border bg-card shadow-lg shadow-background/40"
     >
-      {/* 2.5D Simulation Viewport */}
+      {/* 3D WebGL Simulation Viewport (falls back to 2.5D SVG if WebGL unavailable) */}
       <div
         className={cn(
           "rk-stage relative aspect-[960/504] w-full overflow-hidden bg-sky",
           paused && "rk-paused",
         )}
       >
-        <div
-          key={activeCamera}
-          className={cn(
-            "rk-cam-frame h-full w-full",
-            activeCamera === "birds_eye" && "rk-cam-birds",
-          )}
-        >
-          {activeCamera === "front_3q" ? (
-            <FrontThreeQuarterView form={form} replayKey={replay} />
-          ) : null}
-          {activeCamera === "side_tracking" ? (
-            <SideTrackingView form={form} replayKey={replay} />
-          ) : null}
-          {activeCamera === "birds_eye" ? <BirdsEyeView form={form} replayKey={replay} /> : null}
-          {activeCamera === "rear_departure" ? (
-            <RearDepartureView form={form} replayKey={replay} />
-          ) : null}
-          {activeCamera === "passenger_pov" ? (
-            <PassengerPerspectiveView form={form} replayKey={replay} />
-          ) : null}
-        </div>
+        {!webglUnsupported ? (
+          <>
+            <StationWorld3D
+              form={form}
+              activeCamera={activeCamera}
+              autoCamera={autoCamera}
+              paused={paused}
+              replayKey={replay}
+              activeSectionId={activeSectionId}
+              onAutoCameraChange={setAutoDisplayCamera}
+              onUnsupported={() => setWebglUnsupported(true)}
+            />
+            {status.trainPresent ? (
+              <span
+                className="sr-only"
+                data-testid="train"
+              >{`Train ${form.trainNumber} ${form.trainName} (${status.text})`}</span>
+            ) : null}
+          </>
+        ) : (
+          <div
+            key={activeCamera}
+            className={cn(
+              "rk-cam-frame h-full w-full",
+              activeCamera === "birds_eye" && "rk-cam-birds",
+            )}
+          >
+            {activeCamera === "front_3q" ? (
+              <FrontThreeQuarterView form={form} replayKey={replay} />
+            ) : null}
+            {activeCamera === "side_tracking" ? (
+              <SideTrackingView form={form} replayKey={replay} />
+            ) : null}
+            {activeCamera === "birds_eye" ? <BirdsEyeView form={form} replayKey={replay} /> : null}
+            {activeCamera === "rear_departure" ? (
+              <RearDepartureView form={form} replayKey={replay} />
+            ) : null}
+            {activeCamera === "passenger_pov" ? (
+              <PassengerPerspectiveView form={form} replayKey={replay} />
+            ) : null}
+          </div>
+        )}
 
-        {/* Top-left & top-right clean scrim readouts */}
+        {/* Top-left & top-right solid/translucent HUD readouts (no backdrop-blur over WebGL) */}
         <div className="pointer-events-none absolute inset-x-3 top-3 flex items-start justify-between gap-2">
-          <div className="rounded-lg bg-background/80 px-2.5 py-1.5 text-xs backdrop-blur-xs">
+          <div className="rounded-lg border border-border/60 bg-background/90 px-2.5 py-1.5 text-xs">
             <span className="font-display font-semibold tracking-wide text-foreground">
               {meta.label}
             </span>
             <span className="mx-1.5 text-muted-foreground" aria-hidden="true">
               ·
             </span>
-            <span className={cn("font-mono font-semibold", TONE_TEXT[status.tone])}>
+            <span
+              data-testid="station-scene-hud-status"
+              className={cn("font-mono font-semibold", TONE_TEXT[status.tone])}
+            >
               {status.text}
             </span>
+            {activeSectionId ? (
+              <>
+                <span className="mx-1.5 text-muted-foreground" aria-hidden="true">
+                  ·
+                </span>
+                <span
+                  data-testid="scene-pa-sync"
+                  className="font-mono font-semibold text-primary uppercase"
+                >
+                  {playbackState?.status === "paused"
+                    ? `PA PAUSED · ${activeSectionId}`
+                    : `PA · ${activeSectionId}`}
+                </span>
+              </>
+            ) : null}
           </div>
 
-          <div className="hidden rounded-lg bg-background/80 px-2.5 py-1.5 font-mono text-xs tabular-nums backdrop-blur-xs sm:block">
+          <div
+            data-testid="station-scene-hud-trn"
+            className="hidden rounded-lg border border-border/60 bg-background/90 px-2.5 py-1.5 font-mono text-xs tabular-nums sm:block"
+          >
             <span className="text-muted-foreground">TRN</span>{" "}
             <span className="font-semibold text-foreground">{form.trainNumber || "-----"}</span>
             <span className="mx-1.5 text-muted-foreground" aria-hidden="true">
@@ -132,10 +218,12 @@ export function StationScene({ form }: { form: AnnouncementForm }) {
 
         {/* Quiet bottom caption inside viewport */}
         <div className="pointer-events-none absolute inset-x-3 bottom-2.5 flex items-center justify-between gap-2">
-          <span className="rounded-md bg-background/75 px-2 py-0.5 text-[11px] text-muted-foreground backdrop-blur-xs">
-            Illustration · not a live feed
+          <span className="rounded-md bg-background/85 px-2 py-0.5 text-[11px] text-muted-foreground">
+            {!webglUnsupported
+              ? "3D station simulation · not a live feed"
+              : "Illustration · not a live feed"}
           </span>
-          <span className="hidden rounded-md bg-background/75 px-2 py-0.5 text-[11px] text-muted-foreground backdrop-blur-xs md:inline">
+          <span className="hidden rounded-md bg-background/85 px-2 py-0.5 text-[11px] text-muted-foreground md:inline">
             {meta.description}
           </span>
         </div>
@@ -148,7 +236,7 @@ export function StationScene({ form }: { form: AnnouncementForm }) {
             <p className="font-display text-[11px] font-semibold tracking-[0.18em] text-muted-foreground uppercase">
               Camera angle
               <span className="ml-2 font-sans text-[11px] font-normal tracking-normal text-muted-foreground/90 normal-case">
-                {autoCamera ? "Synced with announcement" : "Manual lock"}
+                {autoCamera ? "Auto cycle · synced" : "Manual lock"}
               </span>
             </p>
 

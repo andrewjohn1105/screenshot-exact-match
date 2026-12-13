@@ -1,8 +1,24 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from "react";
 
 import { generateAnnouncement, validateForm } from "./announcements";
 import { DEFAULT_FORM, SAMPLE_TRAINS, applySampleTrain } from "./sample-data";
-import type { AnnouncementForm, FormErrors, HistoryEntry, SavedTemplate, TrainRequest } from "./types";
+import type {
+  AnnouncementForm,
+  FormErrors,
+  HistoryEntry,
+  PlaybackSyncState,
+  SavedTemplate,
+  TrainRequest,
+} from "./types";
 
 // Phase 1 keeps everything in memory for the current visit. Later phases swap the
 // history, templates and requests lists for a backend without changing this interface.
@@ -49,7 +65,16 @@ interface RailKuralStore {
   removeRequest: (id: string) => void;
   volume: number;
   setVolume: (volume: number) => void;
+  playbackState: PlaybackSyncState;
+  setPlaybackState: Dispatch<SetStateAction<PlaybackSyncState>>;
 }
+
+const INITIAL_PLAYBACK_STATE: PlaybackSyncState = {
+  status: "idle",
+  activeSectionId: null,
+  sectionIndex: -1,
+  sessionCounter: 0,
+};
 
 const RailKuralContext = createContext<RailKuralStore | null>(null);
 
@@ -61,6 +86,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
   const [templates, setTemplates] = useState<SavedTemplate[]>(demoTemplates);
   const [requests, setRequests] = useState<TrainRequest[]>([]);
   const [volume, setVolume] = useState(80);
+  const [playbackState, setPlaybackState] = useState<PlaybackSyncState>(INITIAL_PLAYBACK_STATE);
 
   const updateForm = useCallback((patch: Partial<AnnouncementForm>) => {
     setForm((current) => ({ ...current, ...patch }));
@@ -123,15 +149,38 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       deleteTemplate: (id) => setTemplates((current) => current.filter((item) => item.id !== id)),
       requests,
       addRequest: (request) =>
-        setRequests((current) => [{ ...request, id: crypto.randomUUID(), createdAt: Date.now() }, ...current]),
+        setRequests((current) => [
+          { ...request, id: crypto.randomUUID(), createdAt: Date.now() },
+          ...current,
+        ]),
       removeRequest: (id) => setRequests((current) => current.filter((item) => item.id !== id)),
       volume,
       setVolume,
+      playbackState,
+      setPlaybackState,
     }),
-    [form, updateForm, replaceForm, showErrors, generated, generate, history, openHistory, templates, saveTemplate, requests, volume],
+    [
+      form,
+      updateForm,
+      replaceForm,
+      showErrors,
+      generated,
+      generate,
+      history,
+      openHistory,
+      templates,
+      saveTemplate,
+      requests,
+      volume,
+      playbackState,
+    ],
   );
 
   return <RailKuralContext.Provider value={value}>{children}</RailKuralContext.Provider>;
+}
+
+export function useOptionalRailKural(): RailKuralStore | null {
+  return useContext(RailKuralContext);
 }
 
 export function useRailKural(): RailKuralStore {

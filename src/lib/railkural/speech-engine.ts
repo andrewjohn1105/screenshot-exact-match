@@ -1,11 +1,82 @@
-import type { Voice } from "./types";
+import type { Language, Voice } from "./types";
 
 export type VoiceEngineMode = "idle" | "sarvam" | "browser-fallback";
+export type SarvamModelId = "bulbul:v4-flash" | "bulbul:v3";
+
+export interface FemaleAuditionOption {
+  id: string;
+  label: string;
+  styleHint: string;
+}
+
+export const FEMALE_AUDITION_CATALOG: Record<Language, readonly FemaleAuditionOption[]> = {
+  ta: [
+    { id: "simran", label: "Simran", styleHint: "Rich & Mature" },
+    { id: "kavitha", label: "Kavitha", styleHint: "Graceful & Articulate" },
+    { id: "ishita", label: "Ishita", styleHint: "Polished & Articulate" },
+    { id: "roopa", label: "Roopa", styleHint: "Gentle & Soothing" },
+  ],
+  en: [
+    { id: "simran", label: "Simran", styleHint: "Rich & Mature" },
+    { id: "ishita", label: "Ishita", styleHint: "Polished & Articulate" },
+    { id: "kavitha", label: "Kavitha", styleHint: "Graceful & Articulate" },
+  ],
+  hi: [
+    { id: "simran", label: "Simran", styleHint: "Rich & Mature" },
+    { id: "kavitha", label: "Kavitha", styleHint: "Graceful & Articulate" },
+    { id: "roopa", label: "Roopa", styleHint: "Gentle & Soothing" },
+  ],
+};
+
+export const BULBUL_V3_FEMALE_SPEAKERS = [
+  "kavitha",
+  "simran",
+  "ishita",
+  "roopa",
+  "kavya",
+  "shruti",
+  "rupali",
+  "suhani",
+  "priya",
+  "pooja",
+  "ritu",
+  "neha",
+  "shreya",
+  "tanya",
+] as const;
+
+export const BULBUL_V3_MALE_SPEAKERS = [
+  "shubh",
+  "aditya",
+  "rahul",
+  "rohan",
+  "amit",
+  "dev",
+  "ratan",
+  "varun",
+  "manan",
+  "sumit",
+  "kabir",
+  "aayan",
+  "ashutosh",
+  "advait",
+  "anand",
+  "tarun",
+  "sunny",
+  "mani",
+  "gokul",
+  "vijay",
+  "mohit",
+  "rehan",
+  "soham",
+] as const;
 
 export interface SarvamFetchParams {
   text: string;
   languageCode: string;
   voice: Voice;
+  model?: SarvamModelId;
+  speaker?: string;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
 }
@@ -32,19 +103,31 @@ export async function fetchSarvamSpeech({
   text,
   languageCode,
   voice,
+  model,
+  speaker,
   signal,
   fetchImpl = fetch,
 }: SarvamFetchParams): Promise<SarvamFetchSuccess> {
+  const payload: {
+    text: string;
+    languageCode: string;
+    voice: Voice;
+    model?: SarvamModelId;
+    speaker?: string;
+  } = {
+    text,
+    languageCode,
+    voice,
+  };
+  if (model) payload.model = model;
+  if (speaker) payload.speaker = speaker;
+
   const init: RequestInit = {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({
-      text,
-      languageCode,
-      voice,
-    }),
+    body: JSON.stringify(payload),
   };
   if (signal) init.signal = signal;
 

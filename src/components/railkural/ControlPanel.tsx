@@ -220,7 +220,7 @@ export function ControlPanel() {
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field id="station" label="Station name" error={errors.station}>
+          <Field id="station" label="Origin station" error={errors.station}>
             <Input
               id="station"
               className={invalidClass}
