@@ -1264,3 +1264,398 @@ describe("Sarvam + Web Audio PA & ambience synchronization", () => {
     expect(screen.getByTestId("language-sequence")).toHaveTextContent("HINDI → ENGLISH");
   });
 });
+
+interface MockIntroInstance {
+  src: string;
+  preload: string;
+  currentTime: number;
+  volume: number;
+  paused: boolean;
+  ended: boolean;
+  playCalls: number;
+  pauseCalls: number;
+  play: ReturnType<typeof vi.fn>;
+  pause: ReturnType<typeof vi.fn>;
+  emit: (type: "ended" | "error" | "playing") => void;
+}
+
+function createMockIntroAudio(mode: "ok" | "error" | "reject" = "ok") {
+  const instances: MockIntroInstance[] = [];
+
+  const AudioMock = vi.fn(function (src = "") {
+    const listeners = new Map<string, Set<() => void>>();
+    const inst: MockIntroInstance = {
+      src,
+      preload: "auto",
+      currentTime: 0,
+      volume: 1,
+      paused: true,
+      ended: false,
+      playCalls: 0,
+      pauseCalls: 0,
+      emit(type) {
+        if (type === "ended") {
+          inst.ended = true;
+          inst.paused = true;
+        }
+        const set = listeners.get(type);
+        if (!set) return;
+        for (const fn of Array.from(set)) {
+          fn();
+        }
+      },
+      play: vi.fn(async () => {
+        inst.playCalls += 1;
+        if (mode === "reject") {
+          throw new Error("Blocked intro playback");
+        }
+        if (mode === "error") {
+          inst.emit("error");
+          return;
+        }
+        inst.paused = false;
+        inst.ended = false;
+        inst.emit("playing");
+      }),
+      pause: vi.fn(() => {
+        inst.pauseCalls += 1;
+        inst.paused = true;
+      }),
+    };
+
+    const element = Object.assign(inst, {
+      addEventListener: vi.fn((type: string, fn: () => void) => {
+        if (!listeners.has(type)) listeners.set(type, new Set());
+        listeners.get(type)!.add(fn);
+      }),
+      removeEventListener: vi.fn((type: string, fn: () => void) => {
+        listeners.get(type)?.delete(fn);
+      }),
+    });
+
+    instances.push(inst);
+    return element;
+  });
+
+  return { AudioMock, instances };
+}
+
+describe("Announcement Intro Sound (TRAN.mp3)", () => {
+  const originalAudio = globalThis.Audio;
+  const originalAudioContext = window.AudioContext;
+  const originalSpeechSynthesis = window.speechSynthesis;
+  const originalUtterance = window.SpeechSynthesisUtterance;
+  const originalFetch = globalThis.fetch;
+
+  beforeEach(() => {
+    vi.spyOn(toast, "error").mockImplementation(() => "");
+    vi.spyOn(toast, "success").mockImplementation(() => "");
+    Object.defineProperty(window, "SpeechSynthesisUtterance", {
+      configurable: true,
+      writable: true,
+      value: MockUtterance,
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    globalThis.Audio = originalAudio;
+    globalThis.fetch = originalFetch;
+    Object.defineProperty(window, "AudioContext", {
+      configurable: true,
+      writable: true,
+      value: originalAudioContext,
+    });
+    Object.defineProperty(window, "speechSynthesis", {
+      configurable: true,
+      writable: true,
+      value: originalSpeechSynthesis,
+    });
+    Object.defineProperty(window, "SpeechSynthesisUtterance", {
+      configurable: true,
+      writable: true,
+      value: originalUtterance,
+    });
+  });
+
+  function setupSarvamAndAudio(introMode: "ok" | "error" | "reject" = "ok") {
+    const mockAudio = createMockAudioContext();
+    Object.defineProperty(window, "AudioContext", {
+      configurable: true,
+      writable: true,
+      value: mockAudio.Ctor,
+    });
+
+    const introMock = createMockIntroAudio(introMode);
+    globalThis.Audio = introMock.AudioMock as unknown as typeof Audio;
+
+    const ttsRequests: Array<{ languageCode: string; model?: string; speaker?: string }> = [];
+    globalThis.fetch = vi.fn(async (_url, init) => {
+      const payload = JSON.parse(String(init?.body)) as {
+        languageCode: string;
+        model?: string;
+        speaker?: string;
+      };
+      ttsRequests.push(payload);
+      return new Response(new Uint8Array([1, 2, 3, 4]), {
+        status: 200,
+        headers: {
+          "Content-Type": "audio/wav",
+          "X-TTS-Provider": payload.model ?? "bulbul:v3",
+          "X-TTS-Speaker": payload.speaker ?? "simran",
+        },
+      });
+    }) as unknown as typeof fetch;
+
+    return { mockAudio, introMock, ttsRequests };
+  }
+
+  it("preloads and decodes Tamil TTS during TRAN.mp3, starts immediately on ended without duplicate requests, and replays cleanly", async () => {
+    const { mockAudio, introMock, ttsRequests } = setupSarvamAndAudio("ok");
+
+    renderOutput(formWith(["en", "hi", "ta"], "female"));
+
+    const toggle = screen.getByRole("switch", { name: /Announcement Intro Sound/i });
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+
+    // 1. Ambience starts, TRAN.mp3 plays from 0, and Tamil TTS request + decode complete WHILE intro is playing
+    await waitFor(() => expect(introMock.instances).toHaveLength(1));
+    await waitFor(() => expect(ttsRequests.map((r) => r.languageCode)).toEqual(["ta-IN"]));
+    await waitFor(() => expect(mockAudio.ctx.decodeAudioData).toHaveBeenCalledTimes(1));
+
+    const intro = introMock.instances[0]!;
+    expect(intro.src).toBe("/audio/TRAN.mp3");
+    expect(intro.currentTime).toBe(0);
+    expect(intro.volume).toBeCloseTo(0.8 * 0.62, 2);
+    // Voice AudioBufferSourceNode must NOT be created or played until TRAN.mp3 ends
+    expect(mockAudio.sources).toHaveLength(3);
+    expect(screen.getByText("Playing announcement intro")).toBeInTheDocument();
+
+    // 2. TRAN.mp3 fires ended -> prepared Tamil audio plays IMMEDIATELY with NO second Tamil request
+    act(() => {
+      intro.emit("ended");
+    });
+
+    await waitFor(() => expect(mockAudio.sources.length).toBe(4));
+    expect(ttsRequests.map((r) => r.languageCode)).toEqual(["ta-IN"]);
+    expect(ttsRequests[0]).toEqual(
+      expect.objectContaining({ languageCode: "ta-IN", model: "bulbul:v3", speaker: "simran" }),
+    );
+    expect(mockAudio.sources[3]?.start).toHaveBeenCalledWith(0);
+    await waitFor(() => expect(screen.getByText(/Tamil · NOW SPEAKING/)).toBeInTheDocument());
+
+    // 3. Finish Tamil -> Hindi begins WITHOUT replaying intro
+    act(() => {
+      mockAudio.sources[3]?.onended?.();
+    });
+    await waitFor(() => expect(ttsRequests.map((r) => r.languageCode)).toEqual(["ta-IN", "hi-IN"]));
+    expect(introMock.instances).toHaveLength(1);
+
+    // 4. Finish Hindi -> English begins WITHOUT replaying intro
+    await waitFor(() => expect(mockAudio.sources.length).toBeGreaterThanOrEqual(5));
+    act(() => {
+      mockAudio.sources[4]?.onended?.();
+    });
+    await waitFor(() =>
+      expect(ttsRequests.map((r) => r.languageCode)).toEqual(["ta-IN", "hi-IN", "en-IN"]),
+    );
+    expect(introMock.instances).toHaveLength(1);
+
+    // 5. Finish English -> returns cleanly to idle and stops ambience
+    await waitFor(() => expect(mockAudio.sources.length).toBeGreaterThanOrEqual(6));
+    act(() => {
+      mockAudio.sources[5]?.onended?.();
+    });
+    await waitFor(() => expect(screen.getByText("Ready to speak")).toBeInTheDocument());
+    expect(mockAudio.sources[0]?.stop).toHaveBeenCalled();
+
+    // 6. Replay restarts TRAN.mp3 from 0 and prepares fresh Tamil audio while intro plays
+    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    await waitFor(() => expect(introMock.instances).toHaveLength(2));
+    await waitFor(() => expect(ttsRequests).toHaveLength(4));
+    expect(introMock.instances[1]?.src).toBe("/audio/TRAN.mp3");
+    expect(introMock.instances[1]?.currentTime).toBe(0);
+    expect(mockAudio.sources).toHaveLength(9); // 3 fresh ambience sources only; voice waits for replay intro end
+  });
+
+  it("starts Tamil voice immediately once delayed preloaded TTS settles after TRAN.mp3 ends, without duplicate calls", async () => {
+    const mockAudio = createMockAudioContext();
+    Object.defineProperty(window, "AudioContext", {
+      configurable: true,
+      writable: true,
+      value: mockAudio.Ctor,
+    });
+
+    const introMock = createMockIntroAudio("ok");
+    globalThis.Audio = introMock.AudioMock as unknown as typeof Audio;
+
+    let resolveSlowTts!: (value: Response) => void;
+    const ttsRequests: string[] = [];
+    globalThis.fetch = vi.fn((_url, init) => {
+      const payload = JSON.parse(String(init?.body)) as { languageCode: string };
+      ttsRequests.push(payload.languageCode);
+      return new Promise<Response>((resolve) => {
+        resolveSlowTts = resolve;
+      });
+    }) as unknown as typeof fetch;
+
+    renderOutput(formWith(["ta"], "female"));
+    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+
+    await waitFor(() => expect(introMock.instances).toHaveLength(1));
+    await waitFor(() => expect(ttsRequests).toEqual(["ta-IN"]));
+
+    // Intro finishes BEFORE slow TTS returns -> shows preparing status and does NOT fire a duplicate request
+    act(() => {
+      introMock.instances[0]?.emit("ended");
+    });
+    await waitFor(() =>
+      expect(screen.getByText("Preparing announcement voice")).toBeInTheDocument(),
+    );
+    expect(ttsRequests).toEqual(["ta-IN"]);
+    expect(mockAudio.sources).toHaveLength(3);
+
+    // Slow TTS finally resolves -> plays immediately without extra delay or extra request
+    act(() => {
+      resolveSlowTts(
+        new Response(new Uint8Array([1, 2, 3, 4]), {
+          status: 200,
+          headers: {
+            "Content-Type": "audio/wav",
+            "X-TTS-Provider": "bulbul:v3",
+            "X-TTS-Speaker": "simran",
+          },
+        }),
+      );
+    });
+
+    await waitFor(() => expect(mockAudio.sources.length).toBe(4));
+    expect(ttsRequests).toEqual(["ta-IN"]);
+    await waitFor(() => expect(screen.getByText(/Tamil · NOW SPEAKING/)).toBeInTheDocument());
+  });
+
+  it("starts announcement voice immediately without intro when Announcement Intro Sound is switched OFF", async () => {
+    const { mockAudio, introMock, ttsRequests } = setupSarvamAndAudio("ok");
+
+    renderOutput(formWith(["ta", "en"], "female"));
+
+    const toggle = screen.getByRole("switch", { name: /Announcement Intro Sound/i });
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+
+    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+
+    await waitFor(() => expect(ttsRequests.map((r) => r.languageCode)).toEqual(["ta-IN"]));
+    await waitFor(() => expect(mockAudio.sources.length).toBeGreaterThanOrEqual(4));
+    expect(introMock.instances).toHaveLength(0);
+    expect(screen.getByText(/Tamil · NOW SPEAKING/)).toBeInTheDocument();
+  });
+
+  it("pauses and resumes during the intro without restarting or un-suspending AudioContext, and Stop aborts pending TTS + intro", async () => {
+    const mockAudio = createMockAudioContext();
+    Object.defineProperty(window, "AudioContext", {
+      configurable: true,
+      writable: true,
+      value: mockAudio.Ctor,
+    });
+
+    const introMock = createMockIntroAudio("ok");
+    globalThis.Audio = introMock.AudioMock as unknown as typeof Audio;
+
+    let capturedSignal: AbortSignal | undefined;
+    const ttsRequests: string[] = [];
+    globalThis.fetch = vi.fn(async (_url, init) => {
+      const payload = JSON.parse(String(init?.body)) as { languageCode: string };
+      ttsRequests.push(payload.languageCode);
+      capturedSignal = init?.signal ?? undefined;
+      return new Response(new Uint8Array([1, 2, 3, 4]), {
+        status: 200,
+        headers: {
+          "Content-Type": "audio/wav",
+          "X-TTS-Provider": "bulbul:v3",
+          "X-TTS-Speaker": "simran",
+        },
+      });
+    }) as unknown as typeof fetch;
+
+    renderOutput(formWith(["ta", "en"], "female"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    await waitFor(() => expect(introMock.instances).toHaveLength(1));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Pause" })).toBeEnabled());
+
+    const intro = introMock.instances[0]!;
+    intro.currentTime = 0.95;
+
+    // Pause during intro: suspends AudioContext cleanly and preserves paused timestamp
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    await waitFor(() => expect(mockAudio.ctx.suspend).toHaveBeenCalledTimes(1));
+    expect(intro.pause).toHaveBeenCalledTimes(1);
+    expect(intro.currentTime).toBeCloseTo(0.95, 2);
+    expect(screen.getByText("Playback paused")).toBeInTheDocument();
+    // Preloaded decodeAudio must NOT un-suspend a paused AudioContext
+    expect(mockAudio.ctx.state).toBe("suspended");
+
+    // Resume continues from paused position without restarting intro or creating a second Audio instance
+    fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+    await waitFor(() => expect(mockAudio.ctx.resume).toHaveBeenCalled());
+    expect(intro.play).toHaveBeenCalledTimes(2);
+    expect(intro.currentTime).toBeCloseTo(0.95, 2);
+    expect(introMock.instances).toHaveLength(1);
+
+    // Stop while intro is playing stops intro + ambience, aborts session signal, and never plays Tamil voice
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(intro.pause).toHaveBeenCalledTimes(2);
+    expect(intro.currentTime).toBe(0);
+    expect(capturedSignal?.aborted).toBe(true);
+    expect(mockAudio.sources).toHaveLength(3);
+    expect(mockAudio.sources[0]?.stop).toHaveBeenCalled();
+    expect(screen.getByText("Ready to speak")).toBeInTheDocument();
+    expect(ttsRequests).toEqual(["ta-IN"]);
+  });
+
+  it("prevents duplicate intro and duplicate TTS requests on rapid Play clicks and stops cleanly on language change", async () => {
+    const { introMock, ttsRequests } = setupSarvamAndAudio("ok");
+
+    render(
+      <RailKuralProvider>
+        <TestController initialForm={formWith(["ta", "en"], "female")} />
+      </RailKuralProvider>,
+    );
+
+    const playBtn = screen.getByRole("button", { name: "Play" });
+    fireEvent.click(playBtn);
+    fireEvent.click(playBtn);
+    fireEvent.click(playBtn);
+
+    await waitFor(() => expect(introMock.instances).toHaveLength(1));
+    await waitFor(() => expect(ttsRequests).toHaveLength(1));
+    expect(introMock.instances[0]?.playCalls).toBe(1);
+
+    // Switching language while playing stops gracefully without triggering a new intro
+    fireEvent.click(screen.getByRole("button", { name: "Switch To English Only" }));
+    expect(introMock.instances).toHaveLength(1);
+    expect(introMock.instances[0]?.pause).toHaveBeenCalled();
+    expect(screen.getByText("Details changed")).toBeInTheDocument();
+  });
+
+  it("continues into announcement gracefully if TRAN.mp3 fails to load", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { mockAudio, introMock, ttsRequests } = setupSarvamAndAudio("error");
+
+    renderOutput(formWith(["ta"], "female"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+
+    await waitFor(() => expect(introMock.instances).toHaveLength(1));
+    await waitFor(() => expect(ttsRequests.map((r) => r.languageCode)).toEqual(["ta-IN"]));
+    await waitFor(() => expect(mockAudio.sources.length).toBeGreaterThanOrEqual(4));
+    expect(screen.getByText(/Tamil · NOW SPEAKING/)).toBeInTheDocument();
+    expect(warnSpy).toHaveBeenCalledWith(
+      "[RailKural Audio] Intro sound could not be loaded; continuing announcement.",
+    );
+  });
+});

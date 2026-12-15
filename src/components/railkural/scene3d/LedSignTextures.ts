@@ -58,6 +58,7 @@ export interface LedAnimationState {
   reducedMotion: boolean;
   fontsReady?: boolean;
   fontError?: string | null;
+  ledCycleSec?: number;
 }
 
 const LANGUAGE_BADGES: Record<Language, string> = {
@@ -505,6 +506,7 @@ export function createPlatformLedRenderer(maxAnisotropy: number): PlatformLedRen
       form.languages,
       activeSectionId,
       anim.elapsedSeconds,
+      anim.ledCycleSec,
     );
     const data = formatStationLedBoardData(form, displayLang, activeSectionId);
     const blinkOn = data.shouldBlinkStatus

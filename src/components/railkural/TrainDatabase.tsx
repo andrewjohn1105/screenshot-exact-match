@@ -1,181 +1,327 @@
-import { Plus, Trash2, TrainFront } from "lucide-react";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { toast } from "sonner";
 import { useNavigate } from "@tanstack/react-router";
+import { Check, ListPlus, Pencil, Plus, Star, TrainFront, Trash2, X } from "lucide-react";
+import { useMemo, useState, type FormEvent } from "react";
+import { toast } from "sonner";
 
-import { DemoTag, EmptyState, PageHeader, Panel } from "@/components/railkural/ui-bits";
+import {
+  ChoiceButton,
+  DemoTag,
+  EmptyState,
+  PageHeader,
+  Panel,
+} from "@/components/railkural/ui-bits";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { SAMPLE_TRAINS, applySampleTrain } from "@/lib/railkural/sample-data";
+import { SAMPLE_TRAINS } from "@/lib/railkural/sample-data";
 import { useRailKural } from "@/lib/railkural/store";
 import type { SampleTrain } from "@/lib/railkural/types";
 
-const STORAGE_KEY = "railkural.custom-trains.v1";
+type TrainFilter = "all" | "favourites" | "recent" | "custom";
+
+interface TrainDraft {
+  number: string;
+  name: string;
+  origin: string;
+  destination: string;
+  via: string;
+  departs: string;
+  arrives: string;
+  platform: string;
+  coaches: string;
+}
+
+const EMPTY_DRAFT: TrainDraft = {
+  number: "",
+  name: "",
+  origin: "",
+  destination: "",
+  via: "",
+  departs: "",
+  arrives: "",
+  platform: "1",
+  coaches: "",
+};
+
+function trainToDraft(train: SampleTrain): TrainDraft {
+  return {
+    number: train.number,
+    name: train.name,
+    origin: train.origin,
+    destination: train.destination,
+    via: train.via.join(", "),
+    departs: train.departs === "--:--" ? "" : train.departs,
+    arrives: train.arrives === "--:--" ? "" : train.arrives,
+    platform: String(train.platform),
+    coaches: train.coaches.join(", "),
+  };
+}
+
+function draftToRecord(draft: TrainDraft): SampleTrain {
+  return {
+    number: draft.number.trim(),
+    name: draft.name.trim(),
+    origin: draft.origin.trim(),
+    destination: draft.destination.trim(),
+    via: draft.via
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean),
+    departs: draft.departs.trim() || "--:--",
+    arrives: draft.arrives.trim() || "--:--",
+    platform: Math.max(1, Math.min(12, Number(draft.platform) || 1)),
+    coaches: draft.coaches
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean),
+  };
+}
+
+function matchesQuery(train: SampleTrain, cleanQuery: string): boolean {
+  if (!cleanQuery) return true;
+  return [train.number, train.name, train.origin, train.destination, ...train.via].some((value) =>
+    value.toLowerCase().includes(cleanQuery),
+  );
+}
 
 export function TrainDatabase() {
   const navigate = useNavigate();
-  const { form, replaceForm } = useRailKural();
-  const [custom, setCustom] = useState<SampleTrain[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const {
+    customTrains: custom,
+    favouriteTrains,
+    recentTrains,
+    selectTrain,
+    enqueueTrain,
+    toggleFavouriteTrain,
+    clearRecentTrains,
+    addCustomTrain,
+    updateCustomTrain,
+    deleteCustomTrain,
+  } = useRailKural();
+
   const [query, setQuery] = useState("");
-  const [number, setNumber] = useState("");
-  const [name, setName] = useState("");
-  const [origin, setOrigin] = useState("");
-  const [destination, setDestination] = useState("");
-  const [via, setVia] = useState("");
-  const [departs, setDeparts] = useState("");
-  const [arrives, setArrives] = useState("");
-  const [platform, setPlatform] = useState("1");
-  const [coaches, setCoaches] = useState("");
+  const [filter, setFilter] = useState<TrainFilter>("all");
+  const [addDraft, setAddDraft] = useState<TrainDraft>(EMPTY_DRAFT);
+  const [addError, setAddError] = useState<string | null>(null);
 
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed: unknown = JSON.parse(saved);
-        if (Array.isArray(parsed)) setCustom(parsed as SampleTrain[]);
-      }
-    } catch {
-      toast.error("Saved train records could not be read.");
-    } finally {
-      setLoaded(true);
+  const [editingNumber, setEditingNumber] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState<TrainDraft>(EMPTY_DRAFT);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [confirmDeleteNumber, setConfirmDeleteNumber] = useState<string | null>(null);
+
+  const allTrains = useMemo(() => [...SAMPLE_TRAINS, ...custom], [custom]);
+
+  const trainByNumber = useMemo(() => {
+    const map = new Map<string, SampleTrain>();
+    for (const train of allTrains) {
+      map.set(train.number, train);
     }
-  }, []);
+    return map;
+  }, [allTrains]);
 
-  useEffect(() => {
-    if (!loaded) return;
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(custom));
-    } catch {
-      toast.error("Browser storage is unavailable. Your records may not persist after this visit.");
-    }
-  }, [custom, loaded]);
+  const favouriteSet = useMemo(() => new Set(favouriteTrains), [favouriteTrains]);
 
-  const trains = useMemo(
+  const knownFavourites = useMemo(
     () =>
-      [...SAMPLE_TRAINS, ...custom].filter((train) =>
-        [train.number, train.name, train.origin, train.destination, ...train.via].some((value) =>
-          value.toLowerCase().includes(query.trim().toLowerCase()),
-        ),
-      ),
-    [custom, query],
+      favouriteTrains
+        .map((num) => trainByNumber.get(num))
+        .filter((train): train is SampleTrain => Boolean(train)),
+    [favouriteTrains, trainByNumber],
   );
 
-  const save = (event: FormEvent<HTMLFormElement>) => {
+  const knownRecents = useMemo(
+    () =>
+      recentTrains
+        .map((num) => trainByNumber.get(num))
+        .filter((train): train is SampleTrain => Boolean(train)),
+    [recentTrains, trainByNumber],
+  );
+
+  const trains = useMemo(() => {
+    const source =
+      filter === "favourites"
+        ? knownFavourites
+        : filter === "recent"
+          ? knownRecents
+          : filter === "custom"
+            ? custom
+            : allTrains;
+
+    const cleanQuery = query.trim().toLowerCase();
+    return source.filter((train) => matchesQuery(train, cleanQuery));
+  }, [filter, knownFavourites, knownRecents, custom, allTrains, query]);
+
+  const saveNew = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const cleanNumber = number.trim();
-    if (!/^\d{4,6}$/.test(cleanNumber) || !name.trim() || !origin.trim() || !destination.trim()) {
-      toast.error("Enter a 4–6 digit number, train name, origin and destination.");
+    const record = draftToRecord(addDraft);
+    const result = addCustomTrain(record);
+    if (!result.ok) {
+      const msg = result.error ?? "Could not save custom train.";
+      setAddError(msg);
+      toast.error(msg);
       return;
     }
-    if (SAMPLE_TRAINS.some((train) => train.number === cleanNumber)) {
-      toast.error("That number is reserved for a built-in demo train.");
-      return;
-    }
-    const record: SampleTrain = {
-      number: cleanNumber,
-      name: name.trim(),
-      origin: origin.trim(),
-      destination: destination.trim(),
-      via: via
-        .split(",")
-        .map((v) => v.trim())
-        .filter(Boolean),
-      departs: departs.trim() || "--:--",
-      arrives: arrives.trim() || "--:--",
-      platform: Math.max(1, Math.min(12, Number(platform) || 1)),
-      coaches: coaches
-        .split(",")
-        .map((v) => v.trim())
-        .filter(Boolean),
-    };
-    setCustom((current) =>
-      [...current.filter((item) => item.number !== cleanNumber), record].sort((a, b) =>
-        a.number.localeCompare(b.number),
-      ),
-    );
-    setNumber("");
-    setName("");
-    setOrigin("");
-    setDestination("");
-    setVia("");
-    setDeparts("");
-    setArrives("");
-    setPlatform("1");
-    setCoaches("");
-    toast.success("Train saved in this browser.");
+
+    setAddError(null);
+    setAddDraft(EMPTY_DRAFT);
+    toast.success(`Train ${record.number} saved in this browser.`);
   };
+
+  const startEditing = (train: SampleTrain) => {
+    if (SAMPLE_TRAINS.some((item) => item.number === train.number)) return;
+    setConfirmDeleteNumber(null);
+    setEditingNumber(train.number);
+    setEditDraft(trainToDraft(train));
+    setEditError(null);
+  };
+
+  const cancelEditing = () => {
+    setEditingNumber(null);
+    setEditDraft(EMPTY_DRAFT);
+    setEditError(null);
+  };
+
+  const saveEdit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editingNumber) return;
+
+    const record = draftToRecord(editDraft);
+    const result = updateCustomTrain(editingNumber, record);
+    if (!result.ok) {
+      const msg = result.error ?? "Could not update custom train.";
+      setEditError(msg);
+      toast.error(msg);
+      return;
+    }
+
+    cancelEditing();
+    toast.success(`Train ${record.number} updated.`);
+  };
+
+  const handleConfirmDelete = (trainNumber: string) => {
+    const deleted = deleteCustomTrain(trainNumber);
+    setConfirmDeleteNumber(null);
+    if (editingNumber === trainNumber) {
+      cancelEditing();
+    }
+    if (deleted) {
+      toast.success(`Train ${trainNumber} deleted.`);
+    }
+  };
+
+  const filterOptions: ReadonlyArray<{ id: TrainFilter; label: string; count: number }> = [
+    { id: "all", label: "All", count: allTrains.length },
+    { id: "favourites", label: "Favourites", count: knownFavourites.length },
+    { id: "recent", label: "Recent", count: knownRecents.length },
+    { id: "custom", label: "Custom", count: custom.length },
+  ];
+
+  const emptyCopy =
+    query.trim().length > 0
+      ? "Try clearing your search or switching to All trains."
+      : filter === "favourites"
+        ? "Star any train card to pin it to Favourites for one-click access."
+        : filter === "recent"
+          ? "Trains you load into the console appear here, newest first."
+          : filter === "custom"
+            ? "Add a custom train above to store your own routes in this browser."
+            : "Try another search or add a custom train above.";
 
   return (
     <>
       <PageHeader eyebrow="Phase 2 · Train Database" title="Train Finder & Database">
-        Search built-in demo trains or manage your own train records. Custom records are saved in
-        this browser; this is not a live or official railway database.
+        Search built-in demo trains, star favourites, revisit recent trains, or manage your own
+        custom train records in this browser.
       </PageHeader>
       <div className="mb-5 flex flex-wrap items-center gap-2">
         <DemoTag>Built-in demonstration records</DemoTag>
         <span className="rounded-full border px-3 py-1 text-xs text-muted-foreground">
-          {SAMPLE_TRAINS.length} demo · {custom.length} custom
+          {SAMPLE_TRAINS.length} demo · {custom.length} custom · {knownFavourites.length} favourites
+          · {knownRecents.length} recent
         </span>
       </div>
+
       <Panel title="Add a train" className="mb-5">
-        <form onSubmit={save} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <form onSubmit={saveNew} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <Input
             aria-label="Train number"
             placeholder="Train number (4–6 digits)"
-            value={number}
-            onChange={(e) => setNumber(e.target.value.replace(/\D/g, "").slice(0, 6))}
+            value={addDraft.number}
+            onChange={(e) => {
+              setAddError(null);
+              setAddDraft((prev) => ({
+                ...prev,
+                number: e.target.value.replace(/\D/g, "").slice(0, 6),
+              }));
+            }}
           />
           <Input
             aria-label="Train name"
             placeholder="Train name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
+            value={addDraft.name}
+            onChange={(e) => {
+              setAddError(null);
+              setAddDraft((prev) => ({ ...prev, name: e.target.value }));
+            }}
           />
           <Input
             aria-label="Origin station"
             placeholder="Origin station"
-            value={origin}
-            onChange={(e) => setOrigin(e.target.value)}
+            value={addDraft.origin}
+            onChange={(e) => {
+              setAddError(null);
+              setAddDraft((prev) => ({ ...prev, origin: e.target.value }));
+            }}
           />
           <Input
             aria-label="Destination station"
             placeholder="Destination station"
-            value={destination}
-            onChange={(e) => setDestination(e.target.value)}
+            value={addDraft.destination}
+            onChange={(e) => {
+              setAddError(null);
+              setAddDraft((prev) => ({ ...prev, destination: e.target.value }));
+            }}
           />
           <Input
             aria-label="Via stations"
             placeholder="Via stations (comma-separated)"
-            value={via}
-            onChange={(e) => setVia(e.target.value)}
+            value={addDraft.via}
+            onChange={(e) => setAddDraft((prev) => ({ ...prev, via: e.target.value }))}
           />
           <Input
             aria-label="Coach composition"
             placeholder="Coaches (e.g. S1,S2,B1)"
-            value={coaches}
-            onChange={(e) => setCoaches(e.target.value)}
+            value={addDraft.coaches}
+            onChange={(e) => setAddDraft((prev) => ({ ...prev, coaches: e.target.value }))}
           />
           <Input
             aria-label="Departure time"
             placeholder="Departure (HH:MM)"
-            value={departs}
-            onChange={(e) => setDeparts(e.target.value)}
+            value={addDraft.departs}
+            onChange={(e) => setAddDraft((prev) => ({ ...prev, departs: e.target.value }))}
           />
           <Input
             aria-label="Arrival time"
             placeholder="Arrival (HH:MM)"
-            value={arrives}
-            onChange={(e) => setArrives(e.target.value)}
+            value={addDraft.arrives}
+            onChange={(e) => setAddDraft((prev) => ({ ...prev, arrives: e.target.value }))}
           />
           <Input
             aria-label="Platform number"
             type="number"
             min="1"
             max="12"
-            value={platform}
-            onChange={(e) => setPlatform(e.target.value)}
+            value={addDraft.platform}
+            onChange={(e) => setAddDraft((prev) => ({ ...prev, platform: e.target.value }))}
           />
+          {addError ? (
+            <p
+              role="alert"
+              data-testid="add-train-error"
+              className="text-xs font-medium text-stop sm:col-span-2 lg:col-span-3"
+            >
+              {addError}
+            </p>
+          ) : null}
           <div className="sm:col-span-2 lg:col-span-3">
             <Button type="submit">
               <Plus aria-hidden="true" /> Save train
@@ -187,70 +333,299 @@ export function TrainDatabase() {
           coaches are optional illustrative details.
         </p>
       </Panel>
-      <div className="mb-5 max-w-xl">
-        <Input
-          aria-label="Search trains"
-          placeholder="Search by train number, name or station"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
+
+      <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="w-full max-w-xl">
+          <Input
+            aria-label="Search trains"
+            placeholder="Search by train number, name or station"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="radiogroup" aria-label="Filter trains" className="flex flex-wrap gap-2">
+            {filterOptions.map((item) => (
+              <ChoiceButton
+                key={item.id}
+                mode="radio"
+                label={`${item.label} (${item.count})`}
+                selected={filter === item.id}
+                onClick={() => setFilter(item.id)}
+              >
+                {item.label} ({item.count})
+              </ChoiceButton>
+            ))}
+          </div>
+          {filter === "recent" && knownRecents.length > 0 ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                clearRecentTrains();
+                toast.success("Recent train history cleared.");
+              }}
+            >
+              Clear recent
+            </Button>
+          ) : null}
+        </div>
       </div>
+
       {trains.length === 0 ? (
-        <EmptyState title="No trains found">
-          Try another search or add a custom train above.
-        </EmptyState>
+        <EmptyState title="No trains found">{emptyCopy}</EmptyState>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
           {trains.map((train) => {
             const isCustom = custom.some((item) => item.number === train.number);
+            const isFav = favouriteSet.has(train.number);
+            const isEditing = isCustom && editingNumber === train.number;
+            const isConfirmingDelete = isCustom && confirmDeleteNumber === train.number;
+
             return (
               <Panel
                 key={train.number}
                 title={isCustom ? "Your saved train" : "Demonstration train"}
                 aside={
-                  isCustom ? (
+                  <div className="flex items-center gap-1">
                     <Button
+                      type="button"
                       size="icon"
                       variant="ghost"
-                      aria-label={`Delete train ${train.number}`}
-                      onClick={() =>
-                        setCustom((current) =>
-                          current.filter((item) => item.number !== train.number),
-                        )
+                      aria-pressed={isFav}
+                      aria-label={
+                        isFav
+                          ? `Remove train ${train.number} from favourites`
+                          : `Add train ${train.number} to favourites`
                       }
+                      data-testid={`favourite-toggle-${train.number}`}
+                      onClick={() => toggleFavouriteTrain(train.number)}
                     >
-                      <Trash2 className="size-4" />
+                      <Star
+                        className={`size-4 ${isFav ? "fill-primary text-primary" : "text-muted-foreground"}`}
+                        aria-hidden="true"
+                      />
                     </Button>
-                  ) : (
-                    <DemoTag />
-                  )
+                    {isCustom ? (
+                      <>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          aria-label={`Edit train ${train.number}`}
+                          data-testid={`edit-train-${train.number}`}
+                          onClick={() => (isEditing ? cancelEditing() : startEditing(train))}
+                        >
+                          <Pencil className="size-4" aria-hidden="true" />
+                        </Button>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          aria-label={`Delete train ${train.number}`}
+                          data-testid={`delete-train-${train.number}`}
+                          onClick={() =>
+                            setConfirmDeleteNumber((curr) =>
+                              curr === train.number ? null : train.number,
+                            )
+                          }
+                        >
+                          <Trash2 className="size-4" aria-hidden="true" />
+                        </Button>
+                      </>
+                    ) : (
+                      <DemoTag />
+                    )}
+                  </div>
                 }
               >
-                <p className="font-mono text-sm text-primary">{train.number}</p>
-                <h2 className="mt-1 font-display text-xl font-semibold">{train.name}</h2>
-                <p className="mt-2 text-sm">
-                  {train.origin} → {train.destination}
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Via {train.via.length ? train.via.join(", ") : "Not specified"}
-                </p>
-                <p className="mt-3 font-mono text-xs text-muted-foreground">
-                  Dep {train.departs} · Arr {train.arrives} · PF {train.platform}
-                </p>
-                {train.coaches.length ? (
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Coaches: {train.coaches.join(" · ")}
-                  </p>
-                ) : null}
-                <Button
-                  className="mt-4"
-                  onClick={() => {
-                    replaceForm(applySampleTrain(form, train));
-                    void navigate({ to: "/" });
-                  }}
-                >
-                  <TrainFront aria-hidden="true" /> Use this train
-                </Button>
+                {isEditing ? (
+                  <form
+                    onSubmit={saveEdit}
+                    className="grid gap-2.5"
+                    data-testid={`edit-form-${train.number}`}
+                  >
+                    <div className="grid gap-2 sm:grid-cols-[7.5rem_minmax(0,1fr)]">
+                      <Input
+                        aria-label="Edit train number"
+                        placeholder="Number (4–6 digits)"
+                        value={editDraft.number}
+                        onChange={(e) => {
+                          setEditError(null);
+                          setEditDraft((prev) => ({
+                            ...prev,
+                            number: e.target.value.replace(/\D/g, "").slice(0, 6),
+                          }));
+                        }}
+                      />
+                      <Input
+                        aria-label="Edit train name"
+                        placeholder="Train name"
+                        value={editDraft.name}
+                        onChange={(e) => {
+                          setEditError(null);
+                          setEditDraft((prev) => ({ ...prev, name: e.target.value }));
+                        }}
+                      />
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <Input
+                        aria-label="Edit origin station"
+                        placeholder="Origin station"
+                        value={editDraft.origin}
+                        onChange={(e) => {
+                          setEditError(null);
+                          setEditDraft((prev) => ({ ...prev, origin: e.target.value }));
+                        }}
+                      />
+                      <Input
+                        aria-label="Edit destination station"
+                        placeholder="Destination station"
+                        value={editDraft.destination}
+                        onChange={(e) => {
+                          setEditError(null);
+                          setEditDraft((prev) => ({ ...prev, destination: e.target.value }));
+                        }}
+                      />
+                    </div>
+                    <Input
+                      aria-label="Edit via stations"
+                      placeholder="Via stations (comma-separated)"
+                      value={editDraft.via}
+                      onChange={(e) => setEditDraft((prev) => ({ ...prev, via: e.target.value }))}
+                    />
+                    <Input
+                      aria-label="Edit coach composition"
+                      placeholder="Coaches (comma-separated)"
+                      value={editDraft.coaches}
+                      onChange={(e) =>
+                        setEditDraft((prev) => ({ ...prev, coaches: e.target.value }))
+                      }
+                    />
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      <Input
+                        aria-label="Edit departure time"
+                        placeholder="Dep HH:MM"
+                        value={editDraft.departs}
+                        onChange={(e) =>
+                          setEditDraft((prev) => ({ ...prev, departs: e.target.value }))
+                        }
+                      />
+                      <Input
+                        aria-label="Edit arrival time"
+                        placeholder="Arr HH:MM"
+                        value={editDraft.arrives}
+                        onChange={(e) =>
+                          setEditDraft((prev) => ({ ...prev, arrives: e.target.value }))
+                        }
+                      />
+                      <Input
+                        aria-label="Edit platform number"
+                        type="number"
+                        min="1"
+                        max="12"
+                        value={editDraft.platform}
+                        onChange={(e) =>
+                          setEditDraft((prev) => ({ ...prev, platform: e.target.value }))
+                        }
+                      />
+                    </div>
+                    {editError ? (
+                      <p
+                        role="alert"
+                        data-testid="edit-train-error"
+                        className="text-xs font-medium text-stop"
+                      >
+                        {editError}
+                      </p>
+                    ) : null}
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <Button type="submit" size="sm">
+                        <Check aria-hidden="true" /> Save changes
+                      </Button>
+                      <Button type="button" size="sm" variant="outline" onClick={cancelEditing}>
+                        <X aria-hidden="true" /> Cancel
+                      </Button>
+                    </div>
+                  </form>
+                ) : (
+                  <>
+                    <p className="font-mono text-sm text-primary">{train.number}</p>
+                    <h2 className="mt-1 font-display text-xl font-semibold">{train.name}</h2>
+                    <p className="mt-2 text-sm">
+                      {train.origin} → {train.destination}
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Via {train.via.length ? train.via.join(", ") : "Not specified"}
+                    </p>
+                    <p className="mt-3 font-mono text-xs text-muted-foreground">
+                      Dep {train.departs} · Arr {train.arrives} · PF {train.platform}
+                    </p>
+                    {train.coaches.length ? (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Coaches: {train.coaches.join(" · ")}
+                      </p>
+                    ) : null}
+
+                    {isConfirmingDelete ? (
+                      <div
+                        role="alertdialog"
+                        aria-label={`Confirm delete train ${train.number}`}
+                        className="mt-3 rounded-xl border border-stop/50 bg-stop/10 p-3 text-xs"
+                      >
+                        <p className="font-medium text-foreground">
+                          Delete custom train {train.number} ({train.name})?
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="destructive"
+                            onClick={() => handleConfirmDelete(train.number)}
+                          >
+                            Confirm delete
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setConfirmDeleteNumber(null)}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    ) : null}
+
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        onClick={() => {
+                          selectTrain(train);
+                          void navigate({ to: "/" });
+                        }}
+                      >
+                        <TrainFront aria-hidden="true" /> Use this train
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        data-testid={`queue-train-${train.number}`}
+                        onClick={() => {
+                          const res = enqueueTrain(train, { sourceLabel: "Train Finder" });
+                          if (!res.ok) {
+                            toast.error(res.error ?? "Could not add train to queue.");
+                            return;
+                          }
+                          toast.success(`Added ${train.number} ${train.name} to queue.`);
+                        }}
+                      >
+                        <ListPlus aria-hidden="true" /> Add to queue
+                      </Button>
+                    </div>
+                  </>
+                )}
               </Panel>
             );
           })}

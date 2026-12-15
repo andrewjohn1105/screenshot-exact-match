@@ -38,7 +38,10 @@ const CAMERA_ICONS: Record<CameraAngleId, ComponentType<{ className?: string }>>
 };
 
 export function StationScene({ form }: { form: AnnouncementForm }) {
-  const [autoCamera, setAutoCamera] = useState(true);
+  const store = useOptionalRailKural();
+  const simPrefs = store?.simulationPreferences;
+  const preferredAutoCamera = simPrefs?.autoCameraDefault ?? true;
+  const [autoCamera, setAutoCamera] = useState(preferredAutoCamera);
   const [camera, setCamera] = useState<CameraAngleId>(() => cameraForAnnouncement(form.type));
   const [autoDisplayCamera, setAutoDisplayCamera] = useState<CameraAngleId>(() =>
     cameraForAnnouncement(form.type),
@@ -46,9 +49,16 @@ export function StationScene({ form }: { form: AnnouncementForm }) {
   const [paused, setPaused] = useState(false);
   const [replay, setReplay] = useState(0);
   const [webglUnsupported, setWebglUnsupported] = useState(false);
-  const playbackState = useOptionalRailKural()?.playbackState;
+  const playbackState = store?.playbackState;
   const lastSessionRef = useRef(playbackState?.sessionCounter ?? 0);
   const lastPlaybackStatusRef = useRef(playbackState?.status ?? "idle");
+  const manualCameraInteractedRef = useRef(false);
+
+  useEffect(() => {
+    if (!manualCameraInteractedRef.current) {
+      setAutoCamera(preferredAutoCamera);
+    }
+  }, [preferredAutoCamera]);
 
   useEffect(() => {
     if (autoCamera) {
@@ -94,11 +104,13 @@ export function StationScene({ form }: { form: AnnouncementForm }) {
     form.platform !== null && form.type !== "cancelled" ? String(form.platform) : "--";
 
   const selectCamera = (id: CameraAngleId) => {
+    manualCameraInteractedRef.current = true;
     setAutoCamera(false);
     setCamera(id);
   };
 
   const toggleAuto = () => {
+    manualCameraInteractedRef.current = true;
     setAutoCamera((current) => {
       const next = !current;
       if (next) {
@@ -133,6 +145,13 @@ export function StationScene({ form }: { form: AnnouncementForm }) {
               form={form}
               activeCamera={activeCamera}
               autoCamera={autoCamera}
+              {...(simPrefs
+                ? {
+                    waitDurationSec: simPrefs.platformWaitSec,
+                    cameraStepSec: simPrefs.cameraStepSec,
+                    ledCycleSec: simPrefs.ledCycleSec,
+                  }
+                : {})}
               paused={paused}
               replayKey={replay}
               activeSectionId={activeSectionId}

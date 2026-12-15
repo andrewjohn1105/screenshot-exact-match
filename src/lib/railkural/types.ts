@@ -20,6 +20,8 @@ export interface AnnouncementForm {
   delayMinutes: string;
   /** Comma-separated coach codes from the engine, used by "Coach Position". */
   coaches: string;
+  /** Optional custom advertisement text when playAd is enabled. */
+  customAdText?: string | undefined;
 }
 
 export type FormErrors = Partial<Record<keyof AnnouncementForm, string>>;
@@ -60,6 +62,14 @@ export interface SavedTemplate {
   name: string;
   demo: boolean;
   form: AnnouncementForm;
+  category?: string | undefined;
+  tags?: string[] | undefined;
+  updatedAt?: number | undefined;
+}
+
+export interface PlayRequest {
+  token: number;
+  entryId: string;
 }
 
 export interface TrainRequest {
@@ -77,4 +87,83 @@ export interface PlaybackSyncState {
   activeSectionId: Language | "ad" | null;
   sectionIndex: number;
   sessionCounter: number;
+}
+
+export interface FormPreferences {
+  languages: Language[];
+  voice: Voice;
+  playAd: boolean;
+}
+
+export interface SimulationPreferences {
+  platformWaitSec: number;
+  autoCameraDefault: boolean;
+  cameraStepSec: number;
+  ledCycleSec: number;
+}
+
+export interface UserPreferences {
+  volume: number;
+  introEnabled: boolean;
+  ambienceEnabled: boolean;
+  ambienceLevel: number;
+  paEffectsEnabled: boolean;
+  auditionVoices: Record<Language, string>;
+  formPreferences: FormPreferences;
+  simulation: SimulationPreferences;
+  defaultStation: string;
+}
+
+export interface SharedPresetPayload {
+  form: AnnouncementForm;
+  auditionVoices?: Partial<Record<Language, string>> | undefined;
+}
+
+export type QueueItemStatus =
+  | "pending"
+  | "playing"
+  | "completed"
+  | "cancelled"
+  | "failed"
+  | "overdue";
+
+export interface QueueRepeatConfig {
+  enabled: boolean;
+  intervalMinutes: number;
+  maxCount: number;
+  completedCount: number;
+}
+
+export interface QueueWorkflowMeta {
+  workflowId: string;
+  workflowName: string;
+  stageLabel: string;
+  stageIndex: number;
+  stageCount: number;
+}
+
+export interface QueuedAnnouncement {
+  id: string;
+  createdAt: number;
+  form: AnnouncementForm;
+  status: QueueItemStatus;
+  scheduledAt: number | null;
+  repeat: QueueRepeatConfig;
+  workflow?: QueueWorkflowMeta | undefined;
+  lastError?: string | undefined;
+  lastCompletedAt?: number | undefined;
+  statusNote?: string | undefined;
+  sourceLabel?: string | undefined;
+}
+
+export type WorkflowPresetId = "arrival_cycle" | "delay_update" | "platform_change";
+
+export interface WorkflowStageDraft {
+  id: string;
+  stageLabel: string;
+  type: AnnouncementType;
+  platform: number | null;
+  delayMinutes: string;
+  coaches: string;
+  offsetMinutes: number;
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type * as THREE from "three";
 
 import {
+  DEFAULT_CAMERA_STEP_SEC,
   DEFAULT_PLATFORM_WAIT_SEC,
   WHEEL_RADIUS,
   evaluateAutoCameraSequence,
@@ -21,6 +22,7 @@ import {
 import { buildTrainRake, type TrainRakeRig } from "./buildTrainRake";
 import { ensureLedFontsLoaded, getLedFontState, type LedFontStatus } from "./ledFonts";
 import {
+  LED_LANGUAGE_CYCLE_SEC,
   createCoachBadgeTexture,
   createLocoNumberplateTexture,
   createPlatformLedRenderer,
@@ -34,6 +36,8 @@ export interface StationWorld3DProps {
   activeCamera: CameraAngleId;
   autoCamera?: boolean;
   waitDurationSec?: number;
+  cameraStepSec?: number;
+  ledCycleSec?: number;
   paused: boolean;
   replayKey: number;
   activeSectionId?: Language | "ad" | null;
@@ -78,6 +82,8 @@ export function StationWorld3D({
   activeCamera,
   autoCamera = false,
   waitDurationSec = DEFAULT_PLATFORM_WAIT_SEC,
+  cameraStepSec = DEFAULT_CAMERA_STEP_SEC,
+  ledCycleSec = LED_LANGUAGE_CYCLE_SEC,
   paused,
   replayKey,
   activeSectionId = null,
@@ -92,6 +98,8 @@ export function StationWorld3D({
   const cameraIdRef = useRef<CameraAngleId>(activeCamera);
   const autoCameraRef = useRef(autoCamera);
   const waitDurationRef = useRef(waitDurationSec);
+  const cameraStepRef = useRef(cameraStepSec);
+  const ledCycleRef = useRef(ledCycleSec);
   const pausedRef = useRef(paused);
   const activeSectionRef = useRef<Language | "ad" | null>(activeSectionId);
   const onAutoCameraChangeRef = useRef(onAutoCameraChange);
@@ -118,6 +126,8 @@ export function StationWorld3D({
   cameraIdRef.current = activeCamera;
   autoCameraRef.current = autoCamera;
   waitDurationRef.current = waitDurationSec;
+  cameraStepRef.current = cameraStepSec;
+  ledCycleRef.current = ledCycleSec;
   pausedRef.current = paused;
   activeSectionRef.current = activeSectionId;
   onAutoCameraChangeRef.current = onAutoCameraChange;
@@ -168,7 +178,7 @@ export function StationWorld3D({
     }
   };
 
-  // Update signal aspect, static boards & flag animated LED board refresh whenever form or spoken section changes
+  // Update signal aspect, static boards & flag animated LED board refresh whenever form, language, or LED cycle changes
   useEffect(() => {
     ledDirtyRef.current = true;
     ledTransitionElapsedRef.current = 0;
@@ -181,7 +191,7 @@ export function StationWorld3D({
       form,
       maxAnisotropyRef.current,
     );
-  }, [form, activeSectionId]);
+  }, [form, activeSectionId, ledCycleSec]);
 
   // Reset kinematic timeline only when announcement type or explicit replay changes (never on camera changes)
   useEffect(() => {
@@ -340,6 +350,7 @@ export function StationWorld3D({
           reducedMotion,
           fontsReady: fontsReadyRef.current,
           fontError: fontErrorRef.current,
+          ledCycleSec: ledCycleRef.current,
         });
         ledDirtyRef.current = false;
         lastLedDrawElapsedRef.current = ledElapsedRef.current;
@@ -443,6 +454,7 @@ export function StationWorld3D({
             const autoSnap = evaluateAutoCameraSequence(
               autoCamElapsedRef.current,
               autoAnchorRef.current,
+              cameraStepRef.current,
             );
             targetCameraId = autoSnap.cameraId;
             if (targetCameraId !== lastAutoStepCameraRef.current) {
@@ -510,6 +522,7 @@ export function StationWorld3D({
               reducedMotion,
               fontsReady: fontsReadyRef.current,
               fontError: fontErrorRef.current,
+              ledCycleSec: ledCycleRef.current,
             });
             stationRig.platformLedMaterial.emissiveIntensity = 1.38 * flicker;
             stationRig.ledGlowMaterial.opacity = 0.12 * flicker;

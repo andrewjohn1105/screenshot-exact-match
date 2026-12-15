@@ -3,6 +3,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ControlPanel } from "@/components/railkural/ControlPanel";
 import { LedDisplay } from "@/components/railkural/LedDisplay";
 import { OutputPanel } from "@/components/railkural/OutputPanel";
+import { QueuePanel } from "@/components/railkural/QueuePanel";
+import { QuickTrainAccess } from "@/components/railkural/QuickTrainAccess";
 import { StationScene } from "@/components/railkural/StationScene";
 import { StatusBoard } from "@/components/railkural/StatusBoard";
 import { PageHeader } from "@/components/railkural/ui-bits";
@@ -23,8 +25,10 @@ function Dashboard() {
   return (
     <>
       <PageHeader eyebrow="Dashboard" title="Announcement Console">
-        Enter the train details, choose the announcement, and preview the script the station would read out.
+        Enter the train details, choose the announcement, and preview the script the station would
+        read out.
       </PageHeader>
+      <QuickTrainAccess />
       <div className="grid gap-4 lg:gap-6 xl:grid-cols-[minmax(0,27rem)_minmax(0,1fr)]">
         <ControlPanel />
         <div className="grid min-w-0 content-start gap-4 lg:gap-6">
@@ -35,6 +39,9 @@ function Dashboard() {
       </div>
       <div className="mt-4 lg:mt-6">
         <OutputPanel />
+      </div>
+      <div className="mt-4 lg:mt-6">
+        <QueuePanel />
       </div>
     </>
   );

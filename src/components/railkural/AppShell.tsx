@@ -4,22 +4,27 @@ import {
   History,
   Info,
   LayoutDashboard,
+  ListOrdered,
   MessageSquarePlus,
   Search,
   ShieldAlert,
+  SlidersHorizontal,
   Zap,
 } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Logo } from "./Logo";
+import { SharedPresetBanner } from "./SharedPresetBanner";
 
 const NAV = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/queue", label: "Queue", icon: ListOrdered },
   { to: "/train-finder", label: "Train Finder", icon: Search },
   { to: "/quick-picks", label: "Quick Picks", icon: Zap },
   { to: "/history", label: "Announcement History", icon: History },
   { to: "/templates", label: "Saved Templates", icon: BookmarkCheck },
   { to: "/requests", label: "Requests", icon: MessageSquarePlus },
+  { to: "/preferences", label: "Preferences", icon: SlidersHorizontal },
   { to: "/about", label: "About", icon: Info },
   { to: "/disclaimer", label: "Disclaimer", icon: ShieldAlert },
 ] as const;
@@ -79,11 +84,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         </header>
 
         <div className="border-b bg-panel px-4 py-2 text-xs text-muted-foreground sm:px-6 lg:px-8">
-          <span className="font-medium text-primary">Simulator only.</span> Demonstration data, no live train
-          information, and no connection to Indian Railways.
+          <span className="font-medium text-primary">Simulator only.</span> Demonstration data, no
+          live train information, and no connection to Indian Railways.
         </div>
 
-        <main className="px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</main>
+        <main className="px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+          <SharedPresetBanner />
+          {children}
+        </main>
 
         <footer className="border-t px-4 py-5 text-xs text-muted-foreground sm:px-6 lg:px-8">
           RailKural – The Voice of Every Station · An independent railway announcement simulator ·{" "}

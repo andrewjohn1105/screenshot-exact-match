@@ -1,7 +1,11 @@
-const AMBIENCE_GAIN = 0.26;
+export const AMBIENCE_GAIN = 0.26;
 const SLAPBACK_FEEDBACK_MAX = 0.25;
+export const EXPORT_SAMPLE_RATE = 44100;
+export const INTRO_SOUND_PATH = "/audio/TRAN.mp3";
+export const INTRO_VOLUME_SCALE = 0.62;
+const INTRO_LOAD_TIMEOUT_MS = 5000;
 
-function clamp01(value: number): number {
+export function clamp01(value: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.max(0, Math.min(1, value));
 }
@@ -45,8 +49,8 @@ function createPaSaturationCurve(drive = 2.4, samples = 1024): Float32Array<Arra
 }
 
 /** Procedural stereo impulse response evoking a covered Indian railway platform concourse. */
-function createPlatformImpulseResponse(ctx: AudioContext): AudioBuffer {
-  const sampleRate = ctx.sampleRate || 44100;
+export function createPlatformImpulseResponse(ctx: BaseAudioContext): AudioBuffer {
+  const sampleRate = ctx.sampleRate || EXPORT_SAMPLE_RATE;
   const durationSeconds = 1.35;
   const length = Math.max(1, Math.floor(sampleRate * durationSeconds));
   const preDelaySamples = Math.floor(sampleRate * 0.024);
@@ -90,8 +94,8 @@ function createPlatformImpulseResponse(ctx: AudioContext): AudioBuffer {
 }
 
 /** Procedural platform crowd murmur loop focused in the audible mid-chatter band (~0.27 RMS). */
-function createCrowdMurmurBuffer(ctx: AudioContext): AudioBuffer {
-  const sampleRate = ctx.sampleRate || 44100;
+export function createCrowdMurmurBuffer(ctx: BaseAudioContext): AudioBuffer {
+  const sampleRate = ctx.sampleRate || EXPORT_SAMPLE_RATE;
   const duration = 5;
   const length = Math.max(1, Math.floor(sampleRate * duration));
   const buffer = ctx.createBuffer(2, length, sampleRate);
@@ -131,8 +135,8 @@ function createCrowdMurmurBuffer(ctx: AudioContext): AudioBuffer {
 }
 
 /** Procedural distant train rumble & rhythmic rail-joint atmosphere in the 120–380 Hz speaker band. */
-function createDistantTrainBuffer(ctx: AudioContext): AudioBuffer {
-  const sampleRate = ctx.sampleRate || 44100;
+export function createDistantTrainBuffer(ctx: BaseAudioContext): AudioBuffer {
+  const sampleRate = ctx.sampleRate || EXPORT_SAMPLE_RATE;
   const duration = 6;
   const length = Math.max(1, Math.floor(sampleRate * duration));
   const buffer = ctx.createBuffer(1, length, sampleRate);
@@ -167,8 +171,8 @@ function createDistantTrainBuffer(ctx: AudioContext): AudioBuffer {
 }
 
 /** Procedural gentle PA amplifier carrier hiss loop normalized to ~0.22 RMS. */
-function createPaHissBuffer(ctx: AudioContext): AudioBuffer {
-  const sampleRate = ctx.sampleRate || 44100;
+export function createPaHissBuffer(ctx: BaseAudioContext): AudioBuffer {
+  const sampleRate = ctx.sampleRate || EXPORT_SAMPLE_RATE;
   const duration = 3;
   const length = Math.max(1, Math.floor(sampleRate * duration));
   const buffer = ctx.createBuffer(1, length, sampleRate);
@@ -189,13 +193,220 @@ function createPaHissBuffer(ctx: AudioContext): AudioBuffer {
   return buffer;
 }
 
+export interface VoiceGraphNodes {
+  voiceInput: GainNode;
+  voiceBus: GainNode;
+}
+
+/**
+ * Shared Indian Railway PA DSP graph (reused by both live playback and OfflineAudioContext export).
+ * Routing to `voiceInput` engages Classic Railway PA; routing to `voiceBus` renders Clean Studio.
+ */
+export function buildVoiceGraph(ctx: BaseAudioContext, masterGain: GainNode): VoiceGraphNodes {
+  const voiceInput = ctx.createGain();
+  voiceInput.gain.value = 1;
+
+  const voiceBus = ctx.createGain();
+  voiceBus.gain.value = 0.88;
+  voiceBus.connect(masterGain);
+
+  const highpassA = ctx.createBiquadFilter();
+  highpassA.type = "highpass";
+  highpassA.frequency.value = 440;
+  highpassA.Q.value = 0.707;
+
+  const highpassB = ctx.createBiquadFilter();
+  highpassB.type = "highpass";
+  highpassB.frequency.value = 440;
+  highpassB.Q.value = 0.707;
+
+  const boxCut = ctx.createBiquadFilter();
+  boxCut.type = "peaking";
+  boxCut.frequency.value = 380;
+  boxCut.Q.value = 1.0;
+  boxCut.gain.value = -2.5;
+
+  const presence = ctx.createBiquadFilter();
+  presence.type = "peaking";
+  presence.frequency.value = 1650;
+  presence.Q.value = 1.5;
+  presence.gain.value = 7.5;
+
+  const lowpassA = ctx.createBiquadFilter();
+  lowpassA.type = "lowpass";
+  lowpassA.frequency.value = 2750;
+  lowpassA.Q.value = 0.707;
+
+  const lowpassB = ctx.createBiquadFilter();
+  lowpassB.type = "lowpass";
+  lowpassB.frequency.value = 2750;
+  lowpassB.Q.value = 0.707;
+
+  const compressor = ctx.createDynamicsCompressor();
+  compressor.threshold.value = -18;
+  compressor.knee.value = 10;
+  compressor.ratio.value = 4.5;
+  compressor.attack.value = 0.004;
+  compressor.release.value = 0.15;
+
+  voiceInput.connect(highpassA);
+  highpassA.connect(highpassB);
+  highpassB.connect(boxCut);
+  boxCut.connect(presence);
+  presence.connect(lowpassA);
+  lowpassA.connect(lowpassB);
+
+  let chainTail: AudioNode = lowpassB;
+  if (typeof ctx.createWaveShaper === "function") {
+    const preDrive = ctx.createGain();
+    preDrive.gain.value = 1.85;
+    const shaper = ctx.createWaveShaper();
+    shaper.curve = createPaSaturationCurve(2.4);
+    shaper.oversample = "2x";
+    const postTrim = ctx.createGain();
+    postTrim.gain.value = 0.62;
+
+    chainTail.connect(preDrive);
+    preDrive.connect(shaper);
+    shaper.connect(postTrim);
+    chainTail = postTrim;
+  }
+
+  chainTail.connect(compressor);
+
+  const dryGain = ctx.createGain();
+  dryGain.gain.value = 0.74;
+  compressor.connect(dryGain);
+  dryGain.connect(voiceBus);
+
+  if (typeof ctx.createConvolver === "function") {
+    const convolver = ctx.createConvolver();
+    convolver.buffer = createPlatformImpulseResponse(ctx);
+    const reverbGain = ctx.createGain();
+    reverbGain.gain.value = 0.34;
+    compressor.connect(convolver);
+    convolver.connect(reverbGain);
+    reverbGain.connect(voiceBus);
+  }
+
+  if (typeof ctx.createDelay === "function") {
+    const slapDelay = ctx.createDelay(0.5);
+    slapDelay.delayTime.value = 0.135;
+    const slapFilter = ctx.createBiquadFilter();
+    slapFilter.type = "lowpass";
+    slapFilter.frequency.value = 2200;
+    slapFilter.Q.value = 0.7;
+    const slapFeedback = ctx.createGain();
+    slapFeedback.gain.value = Math.min(SLAPBACK_FEEDBACK_MAX, 0.18);
+    const slapGain = ctx.createGain();
+    slapGain.gain.value = 0.16;
+
+    compressor.connect(slapDelay);
+    slapDelay.connect(slapFilter);
+    slapFilter.connect(slapFeedback);
+    slapFeedback.connect(slapDelay);
+    slapFilter.connect(slapGain);
+    slapGain.connect(voiceBus);
+  }
+
+  return { voiceInput, voiceBus };
+}
+
+export interface AmbienceBuffers {
+  crowdBuffer?: AudioBuffer | null;
+  trainBuffer?: AudioBuffer | null;
+  hissBuffer?: AudioBuffer | null;
+}
+
+export function createAmbiencePlayback(
+  ctx: BaseAudioContext,
+  ambienceBus: GainNode,
+  cachedBuffers: AmbienceBuffers = {},
+): {
+  sources: AudioScheduledSourceNode[];
+  crowdBuffer: AudioBuffer;
+  trainBuffer: AudioBuffer;
+  hissBuffer: AudioBuffer;
+} {
+  const crowdBuffer = cachedBuffers.crowdBuffer ?? createCrowdMurmurBuffer(ctx);
+  const trainBuffer = cachedBuffers.trainBuffer ?? createDistantTrainBuffer(ctx);
+  const hissBuffer = cachedBuffers.hissBuffer ?? createPaHissBuffer(ctx);
+
+  const sources: AudioScheduledSourceNode[] = [];
+
+  // 1. Platform crowd murmur in mid-chatter band
+  const crowdSource = ctx.createBufferSource();
+  crowdSource.buffer = crowdBuffer;
+  crowdSource.loop = true;
+  const crowdFilter = ctx.createBiquadFilter();
+  crowdFilter.type = "bandpass";
+  crowdFilter.frequency.value = 750;
+  crowdFilter.Q.value = 0.65;
+  const crowdGain = ctx.createGain();
+  crowdGain.gain.value = 0.55;
+  crowdSource.connect(crowdFilter);
+  crowdFilter.connect(crowdGain);
+  crowdGain.connect(ambienceBus);
+  crowdSource.start();
+  sources.push(crowdSource);
+
+  // 2. Distant train movement & rail-joint clatter (speaker-audible 120-380 Hz band)
+  const trainSource = ctx.createBufferSource();
+  trainSource.buffer = trainBuffer;
+  trainSource.loop = true;
+  const trainFilter = ctx.createBiquadFilter();
+  trainFilter.type = "lowpass";
+  trainFilter.frequency.value = 420;
+  trainFilter.Q.value = 0.7;
+  const trainGain = ctx.createGain();
+  trainGain.gain.value = 0.55;
+  trainSource.connect(trainFilter);
+  trainFilter.connect(trainGain);
+  trainGain.connect(ambienceBus);
+  trainSource.start();
+  sources.push(trainSource);
+
+  // 3. Gentle PA amplifier hiss + very subtle 100 Hz transformer hum
+  const hissSource = ctx.createBufferSource();
+  hissSource.buffer = hissBuffer;
+  hissSource.loop = true;
+  const hissFilter = ctx.createBiquadFilter();
+  hissFilter.type = "bandpass";
+  hissFilter.frequency.value = 2600;
+  hissFilter.Q.value = 0.65;
+  const hissGain = ctx.createGain();
+  hissGain.gain.value = 0.2;
+  hissSource.connect(hissFilter);
+  hissFilter.connect(hissGain);
+  hissGain.connect(ambienceBus);
+  hissSource.start();
+  sources.push(hissSource);
+
+  if (typeof ctx.createOscillator === "function") {
+    const humOsc = ctx.createOscillator();
+    humOsc.type = "sine";
+    humOsc.frequency.value = 100;
+    const humGain = ctx.createGain();
+    humGain.gain.value = 0.014;
+    humOsc.connect(humGain);
+    humGain.connect(ambienceBus);
+    humOsc.start();
+    sources.push(humOsc);
+  }
+
+  return { sources, crowdBuffer, trainBuffer, hissBuffer };
+}
+
 export class StationAudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private voiceInput: GainNode | null = null;
+  private voiceBus: GainNode | null = null;
   private ambienceBus: GainNode | null = null;
 
   private activeVoiceSource: AudioBufferSourceNode | null = null;
+  private activeIntroAudio: HTMLAudioElement | null = null;
+  private stopIntroHandle: (() => void) | null = null;
   private ambienceSources: AudioScheduledSourceNode[] = [];
   private ambienceRunning = false;
 
@@ -204,13 +415,39 @@ export class StationAudioEngine {
   private hissBuffer: AudioBuffer | null = null;
 
   private volume = 0.8;
+  private ambienceEnabled = true;
+  private ambienceLevel = 1;
+  private paEffectsEnabled = true;
 
   isSupported(): boolean {
     return typeof getAudioContextConstructor() !== "undefined";
   }
 
+  private getEffectiveAmbienceGain(): number {
+    return this.ambienceEnabled ? AMBIENCE_GAIN * clamp01(this.ambienceLevel) : 0;
+  }
+
+  setAmbienceSettings(settings: { enabled: boolean; level: number }): void {
+    this.ambienceEnabled = settings.enabled;
+    this.ambienceLevel = clamp01(settings.level);
+    if (!this.ambienceBus || !this.ctx || !this.ambienceRunning) return;
+    const target = this.getEffectiveAmbienceGain();
+    if (typeof this.ambienceBus.gain.setTargetAtTime === "function") {
+      this.ambienceBus.gain.setTargetAtTime(target, this.ctx.currentTime, 0.02);
+    } else {
+      this.ambienceBus.gain.value = target;
+    }
+  }
+
+  setPaEffectsEnabled(enabled: boolean): void {
+    this.paEffectsEnabled = enabled;
+  }
+
   setVolume(normalized: number): void {
     this.volume = clamp01(normalized);
+    if (this.activeIntroAudio) {
+      this.activeIntroAudio.volume = clamp01(this.volume * INTRO_VOLUME_SCALE);
+    }
     if (!this.masterGain || !this.ctx) return;
     if (typeof this.masterGain.gain.setTargetAtTime === "function") {
       this.masterGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.015);
@@ -229,115 +466,7 @@ export class StationAudioEngine {
     masterGain.gain.value = this.volume;
     masterGain.connect(ctx.destination);
 
-    // Classic Indian Railway PA Voice Chain:
-    // Cascaded High-pass (440 Hz, 24 dB/oct) -> Boxiness Cut (380 Hz) -> Horn Presence (1650 Hz, +7.5 dB)
-    // -> Cascaded Low-pass (2750 Hz, 24 dB/oct) -> Compensated Horn Saturation -> Compressor
-    // -> Dry + Platform Reverb + Stable Multi-Speaker Slapback Delay
-    const voiceInput = ctx.createGain();
-    voiceInput.gain.value = 1;
-
-    const voiceBus = ctx.createGain();
-    voiceBus.gain.value = 0.88;
-    voiceBus.connect(masterGain);
-
-    const highpassA = ctx.createBiquadFilter();
-    highpassA.type = "highpass";
-    highpassA.frequency.value = 440;
-    highpassA.Q.value = 0.707;
-
-    const highpassB = ctx.createBiquadFilter();
-    highpassB.type = "highpass";
-    highpassB.frequency.value = 440;
-    highpassB.Q.value = 0.707;
-
-    const boxCut = ctx.createBiquadFilter();
-    boxCut.type = "peaking";
-    boxCut.frequency.value = 380;
-    boxCut.Q.value = 1.0;
-    boxCut.gain.value = -2.5;
-
-    const presence = ctx.createBiquadFilter();
-    presence.type = "peaking";
-    presence.frequency.value = 1650;
-    presence.Q.value = 1.5;
-    presence.gain.value = 7.5;
-
-    const lowpassA = ctx.createBiquadFilter();
-    lowpassA.type = "lowpass";
-    lowpassA.frequency.value = 2750;
-    lowpassA.Q.value = 0.707;
-
-    const lowpassB = ctx.createBiquadFilter();
-    lowpassB.type = "lowpass";
-    lowpassB.frequency.value = 2750;
-    lowpassB.Q.value = 0.707;
-
-    const compressor = ctx.createDynamicsCompressor();
-    compressor.threshold.value = -18;
-    compressor.knee.value = 10;
-    compressor.ratio.value = 4.5;
-    compressor.attack.value = 0.004;
-    compressor.release.value = 0.15;
-
-    voiceInput.connect(highpassA);
-    highpassA.connect(highpassB);
-    highpassB.connect(boxCut);
-    boxCut.connect(presence);
-    presence.connect(lowpassA);
-    lowpassA.connect(lowpassB);
-
-    let chainTail: AudioNode = lowpassB;
-    if (typeof ctx.createWaveShaper === "function") {
-      const preDrive = ctx.createGain();
-      preDrive.gain.value = 1.85;
-      const shaper = ctx.createWaveShaper();
-      shaper.curve = createPaSaturationCurve(2.4);
-      shaper.oversample = "2x";
-      const postTrim = ctx.createGain();
-      postTrim.gain.value = 0.62;
-
-      chainTail.connect(preDrive);
-      preDrive.connect(shaper);
-      shaper.connect(postTrim);
-      chainTail = postTrim;
-    }
-
-    chainTail.connect(compressor);
-
-    const dryGain = ctx.createGain();
-    dryGain.gain.value = 0.74;
-    compressor.connect(dryGain);
-    dryGain.connect(voiceBus);
-
-    if (typeof ctx.createConvolver === "function") {
-      const convolver = ctx.createConvolver();
-      convolver.buffer = createPlatformImpulseResponse(ctx);
-      const reverbGain = ctx.createGain();
-      reverbGain.gain.value = 0.34;
-      compressor.connect(convolver);
-      convolver.connect(reverbGain);
-      reverbGain.connect(voiceBus);
-    }
-
-    if (typeof ctx.createDelay === "function") {
-      const slapDelay = ctx.createDelay(0.5);
-      slapDelay.delayTime.value = 0.135;
-      const slapFilter = ctx.createBiquadFilter();
-      slapFilter.type = "lowpass";
-      slapFilter.frequency.value = 2200;
-      slapFilter.Q.value = 0.7;
-      const slapFeedback = ctx.createGain();
-      slapFeedback.gain.value = Math.min(SLAPBACK_FEEDBACK_MAX, 0.18);
-      const slapGain = ctx.createGain();
-      slapGain.gain.value = 0.16;
-
-      compressor.connect(slapDelay);
-      slapDelay.connect(slapFilter);
-      slapFilter.connect(slapFeedback);
-      slapFeedback.connect(slapDelay);
-      slapFilter.connect(slapGain);
-      slapGain.connect(voiceBus);
-    }
+    const { voiceInput, voiceBus } = buildVoiceGraph(ctx, masterGain);
 
     const ambienceBus = ctx.createGain();
     ambienceBus.gain.value = 0;
@@ -346,6 +475,7 @@ export class StationAudioEngine {
     this.ctx = ctx;
     this.masterGain = masterGain;
     this.voiceInput = voiceInput;
+    this.voiceBus = voiceBus;
     this.ambienceBus = ambienceBus;
     return ctx;
   }
@@ -369,9 +499,12 @@ export class StationAudioEngine {
   }
 
   async decodeAudio(arrayBuffer: ArrayBuffer): Promise<AudioBuffer> {
-    const ctx = await this.ensureRunning();
+    const ctx = this.ensureContext();
     if (!ctx) {
       throw new Error("Web Audio API is not supported in this browser.");
+    }
+    if (ctx.state === "closed") {
+      throw new Error("AudioContext is closed and cannot decode audio.");
     }
     return ctx.decodeAudioData(arrayBuffer.slice(0));
   }
@@ -381,82 +514,29 @@ export class StationAudioEngine {
     if (!ctx || !this.ambienceBus) return;
     if (this.ambienceRunning) return;
 
-    this.crowdBuffer ??= createCrowdMurmurBuffer(ctx);
-    this.trainBuffer ??= createDistantTrainBuffer(ctx);
-    this.hissBuffer ??= createPaHissBuffer(ctx);
-
-    const sources: AudioScheduledSourceNode[] = [];
-
-    // 1. Platform crowd murmur in mid-chatter band
-    const crowdSource = ctx.createBufferSource();
-    crowdSource.buffer = this.crowdBuffer;
-    crowdSource.loop = true;
-    const crowdFilter = ctx.createBiquadFilter();
-    crowdFilter.type = "bandpass";
-    crowdFilter.frequency.value = 750;
-    crowdFilter.Q.value = 0.65;
-    const crowdGain = ctx.createGain();
-    crowdGain.gain.value = 0.55;
-    crowdSource.connect(crowdFilter);
-    crowdFilter.connect(crowdGain);
-    crowdGain.connect(this.ambienceBus);
-    crowdSource.start();
-    sources.push(crowdSource);
-
-    // 2. Distant train movement & rail-joint clatter (speaker-audible 120-380 Hz band)
-    const trainSource = ctx.createBufferSource();
-    trainSource.buffer = this.trainBuffer;
-    trainSource.loop = true;
-    const trainFilter = ctx.createBiquadFilter();
-    trainFilter.type = "lowpass";
-    trainFilter.frequency.value = 420;
-    trainFilter.Q.value = 0.7;
-    const trainGain = ctx.createGain();
-    trainGain.gain.value = 0.55;
-    trainSource.connect(trainFilter);
-    trainFilter.connect(trainGain);
-    trainGain.connect(this.ambienceBus);
-    trainSource.start();
-    sources.push(trainSource);
-
-    // 3. Gentle PA amplifier hiss + very subtle 100 Hz transformer hum
-    const hissSource = ctx.createBufferSource();
-    hissSource.buffer = this.hissBuffer;
-    hissSource.loop = true;
-    const hissFilter = ctx.createBiquadFilter();
-    hissFilter.type = "bandpass";
-    hissFilter.frequency.value = 2600;
-    hissFilter.Q.value = 0.65;
-    const hissGain = ctx.createGain();
-    hissGain.gain.value = 0.2;
-    hissSource.connect(hissFilter);
-    hissFilter.connect(hissGain);
-    hissGain.connect(this.ambienceBus);
-    hissSource.start();
-    sources.push(hissSource);
-
-    if (typeof ctx.createOscillator === "function") {
-      const humOsc = ctx.createOscillator();
-      humOsc.type = "sine";
-      humOsc.frequency.value = 100;
-      const humGain = ctx.createGain();
-      humGain.gain.value = 0.014;
-      humOsc.connect(humGain);
-      humGain.connect(this.ambienceBus);
-      humOsc.start();
-      sources.push(humOsc);
-    }
-
-    this.ambienceSources = sources;
+    const result = createAmbiencePlayback(ctx, this.ambienceBus, {
+      crowdBuffer: this.crowdBuffer,
+      trainBuffer: this.trainBuffer,
+      hissBuffer: this.hissBuffer,
+    });
+    this.crowdBuffer = result.crowdBuffer;
+    this.trainBuffer = result.trainBuffer;
+    this.hissBuffer = result.hissBuffer;
+    this.ambienceSources = result.sources;
     this.ambienceRunning = true;
 
+    const targetAmbienceGain = this.getEffectiveAmbienceGain();
     const now = ctx.currentTime;
     if (typeof this.ambienceBus.gain.setValueAtTime === "function") {
       this.ambienceBus.gain.cancelScheduledValues(now);
-      this.ambienceBus.gain.setValueAtTime(0.0001, now);
-      this.ambienceBus.gain.linearRampToValueAtTime(AMBIENCE_GAIN, now + 0.18);
+      if (targetAmbienceGain <= 0) {
+        this.ambienceBus.gain.setValueAtTime(0, now);
+      } else {
+        this.ambienceBus.gain.setValueAtTime(0.0001, now);
+        this.ambienceBus.gain.linearRampToValueAtTime(targetAmbienceGain, now + 0.18);
+      }
     } else {
-      this.ambienceBus.gain.value = AMBIENCE_GAIN;
+      this.ambienceBus.gain.value = targetAmbienceGain;
     }
   }
 
@@ -487,6 +567,23 @@ export class StationAudioEngine {
     this.ambienceRunning = false;
   }
 
+  private stopIntroAudio(): void {
+    if (this.stopIntroHandle) {
+      const stopFn = this.stopIntroHandle;
+      this.stopIntroHandle = null;
+      stopFn();
+    }
+    const audio = this.activeIntroAudio;
+    if (!audio) return;
+    this.activeIntroAudio = null;
+    try {
+      audio.pause();
+      audio.currentTime = 0;
+    } catch {
+      // Ignore already-stopped audio element
+    }
+  }
+
   private stopVoiceSource(): void {
     const source = this.activeVoiceSource;
     if (!source) return;
@@ -504,6 +601,176 @@ export class StationAudioEngine {
     }
   }
 
+  async playIntroSound(
+    src = INTRO_SOUND_PATH,
+    options: { signal?: AbortSignal; onStart?: () => void } = {},
+  ): Promise<boolean> {
+    if (options.signal?.aborted) {
+      throw new DOMException("Playback aborted", "AbortError");
+    }
+    if (typeof Audio === "undefined") {
+      return false;
+    }
+
+    this.stopIntroAudio();
+
+    let audio: HTMLAudioElement;
+    try {
+      audio = new Audio(src);
+    } catch (error) {
+      console.warn(
+        "[RailKural Audio] Intro audio construction failed; continuing announcement:",
+        error,
+      );
+      return false;
+    }
+
+    audio.preload = "auto";
+    try {
+      audio.currentTime = 0;
+    } catch {
+      // Some mock/unloaded elements ignore setting currentTime prior to metadata
+    }
+    audio.volume = clamp01(this.volume * INTRO_VOLUME_SCALE);
+    this.activeIntroAudio = audio;
+
+    return new Promise<boolean>((resolve, reject) => {
+      let settled = false;
+      let loadTimer: ReturnType<typeof setTimeout> | null = null;
+
+      const clearLoadTimer = () => {
+        if (loadTimer !== null) {
+          clearTimeout(loadTimer);
+          loadTimer = null;
+        }
+      };
+
+      const cleanup = () => {
+        clearLoadTimer();
+        options.signal?.removeEventListener("abort", handleAbort);
+        audio.removeEventListener("ended", handleEnded);
+        audio.removeEventListener("error", handleError);
+        audio.removeEventListener("playing", handlePlaying);
+        if (this.activeIntroAudio === audio) {
+          this.activeIntroAudio = null;
+        }
+        if (this.stopIntroHandle === handleStopCleanup) {
+          this.stopIntroHandle = null;
+        }
+      };
+
+      const handleStopCleanup = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        try {
+          audio.pause();
+          audio.currentTime = 0;
+        } catch {
+          // Ignore stop cleanup errors
+        }
+        resolve(false);
+      };
+
+      const handleAbort = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        try {
+          audio.pause();
+          audio.currentTime = 0;
+        } catch {
+          // Ignore abort cleanup errors
+        }
+        reject(new DOMException("Playback aborted", "AbortError"));
+      };
+
+      const handleEnded = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(true);
+      };
+
+      const handleError = () => {
+        if (settled) return;
+        settled = true;
+        console.warn("[RailKural Audio] Intro sound could not be loaded; continuing announcement.");
+        cleanup();
+        resolve(false);
+      };
+
+      const handlePlaying = () => {
+        clearLoadTimer();
+      };
+
+      this.stopIntroHandle = handleStopCleanup;
+      options.signal?.addEventListener("abort", handleAbort, { once: true });
+      audio.addEventListener("ended", handleEnded, { once: true });
+      audio.addEventListener("error", handleError, { once: true });
+      audio.addEventListener("playing", handlePlaying, { once: true });
+
+      loadTimer = setTimeout(() => {
+        if (settled || options.signal?.aborted) return;
+        // If audio never became ready to play within timeout, continue announcement cleanly
+        if (audio.paused && audio.currentTime === 0) {
+          settled = true;
+          console.warn("[RailKural Audio] Intro sound timed out loading; continuing announcement.");
+          cleanup();
+          try {
+            audio.pause();
+          } catch {
+            // Ignore pause error
+          }
+          resolve(false);
+        }
+      }, INTRO_LOAD_TIMEOUT_MS);
+
+      try {
+        const playResult = audio.play() as Promise<void> | undefined;
+        if (playResult && typeof playResult.then === "function") {
+          playResult
+            .then(() => {
+              if (settled || options.signal?.aborted) return;
+              clearLoadTimer();
+              options.onStart?.();
+            })
+            .catch((error) => {
+              if (settled) return;
+              if (options.signal?.aborted) {
+                handleAbort();
+                return;
+              }
+              settled = true;
+              console.warn(
+                "[RailKural Audio] Intro sound playback failed; continuing announcement:",
+                error,
+              );
+              cleanup();
+              resolve(false);
+            });
+        } else if (audio.paused) {
+          // Unimplemented media element stub (e.g. jsdom): continue straight to announcement
+          settled = true;
+          cleanup();
+          resolve(false);
+        } else {
+          clearLoadTimer();
+          options.onStart?.();
+        }
+      } catch (error) {
+        if (settled) return;
+        settled = true;
+        console.warn(
+          "[RailKural Audio] Intro sound threw on play(); continuing announcement:",
+          error,
+        );
+        cleanup();
+        resolve(false);
+      }
+    });
+  }
+
   async playVoiceBuffer(
     buffer: AudioBuffer,
     options: { signal?: AbortSignal; onStart?: () => void } = {},
@@ -512,7 +779,7 @@ export class StationAudioEngine {
       throw new DOMException("Playback aborted", "AbortError");
     }
 
-    const ctx = await this.ensureRunning();
+    const ctx = this.ctx && this.ctx.state === "running" ? this.ctx : await this.ensureRunning();
     if (!ctx || !this.voiceInput) {
       throw new Error("Web Audio API is not supported in this browser.");
     }
@@ -521,7 +788,9 @@ export class StationAudioEngine {
     }
 
     this.stopVoiceSource();
-    await this.startAmbience();
+    if (!this.ambienceRunning) {
+      await this.startAmbience();
+    }
 
     if (options.signal?.aborted) {
       this.stopAmbience();
@@ -530,7 +799,10 @@ export class StationAudioEngine {
 
     const source = ctx.createBufferSource();
     source.buffer = buffer;
-    source.connect(this.voiceInput);
+    const voiceTarget = this.paEffectsEnabled
+      ? this.voiceInput
+      : (this.voiceBus ?? this.voiceInput);
+    source.connect(voiceTarget);
     this.activeVoiceSource = source;
 
     return new Promise<void>((resolve, reject) => {
@@ -583,6 +855,13 @@ export class StationAudioEngine {
   }
 
   async pause(): Promise<void> {
+    if (this.activeIntroAudio && !this.activeIntroAudio.paused) {
+      try {
+        this.activeIntroAudio.pause();
+      } catch {
+        // Ignore pause error
+      }
+    }
     if (!this.ctx) return;
     if (this.ctx.state === "running") {
       await this.ctx.suspend();
@@ -590,13 +869,25 @@ export class StationAudioEngine {
   }
 
   async resume(): Promise<void> {
-    if (!this.ctx) return;
-    if (this.ctx.state === "suspended") {
+    if (this.ctx && this.ctx.state === "suspended") {
       await this.ctx.resume();
+    }
+    if (this.activeIntroAudio && this.activeIntroAudio.paused && !this.activeIntroAudio.ended) {
+      try {
+        const res = this.activeIntroAudio.play() as Promise<void> | undefined;
+        if (res && typeof res.catch === "function") {
+          void res.catch((error) => {
+            console.warn("[RailKural Audio] Intro resume failed:", error);
+          });
+        }
+      } catch (error) {
+        console.warn("[RailKural Audio] Intro resume failed:", error);
+      }
     }
   }
 
   stopAll(): void {
+    this.stopIntroAudio();
     this.stopVoiceSource();
     this.stopAmbience();
   }
@@ -612,6 +903,7 @@ export class StationAudioEngine {
     this.ctx = null;
     this.masterGain = null;
     this.voiceInput = null;
+    this.voiceBus = null;
     this.ambienceBus = null;
   }
 }

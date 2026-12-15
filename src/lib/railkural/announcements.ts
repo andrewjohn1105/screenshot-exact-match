@@ -272,8 +272,10 @@ export function getOrderedLanguages(selected: readonly Language[]): Language[] {
 
 export function generateAnnouncement(form: AnnouncementForm): GeneratedScript {
   const sections: ScriptSection[] = [];
-  if (form.playAd)
-    sections.push({ id: "ad", label: "Advertisement (demo)", text: DEMO_ADVERTISEMENT });
+  if (form.playAd) {
+    const adText = form.customAdText?.trim() || DEMO_ADVERTISEMENT;
+    sections.push({ id: "ad", label: "Advertisement (demo)", text: adText });
+  }
 
   for (const lang of getOrderedLanguages(form.languages)) {
     const text = fillTemplate(SCRIPT_TEMPLATES[lang][form.type], {

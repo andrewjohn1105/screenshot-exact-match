@@ -1,4 +1,13 @@
 import "@testing-library/jest-dom/vitest";
+import { beforeEach } from "vitest";
+
+beforeEach(() => {
+  try {
+    window.localStorage?.clear?.();
+  } catch {
+    // Ignore storage unavailability in restricted test environments
+  }
+});
 
 Object.defineProperty(window, "scrollTo", {
   writable: true,
