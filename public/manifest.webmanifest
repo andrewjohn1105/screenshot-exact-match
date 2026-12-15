@@ -1,0 +1,33 @@
+{
+  "id": "/",
+  "name": "RailKural – Station Announcement Simulator",
+  "short_name": "RailKural",
+  "description": "Independent Indian railway-style station announcement simulator in Tamil, Hindi, and English with railway PA audio and offline script support.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#101a33",
+  "background_color": "#101a33",
+  "categories": ["utilities", "education"],
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

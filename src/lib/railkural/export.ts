@@ -297,6 +297,8 @@ export async function exportAnnouncementWav({
     return decodeHelperCtx.decodeAudioData(raw.slice(0));
   };
 
+  const isOffline = typeof navigator !== "undefined" && navigator.onLine === false;
+
   let introBuffer: AudioBuffer | null = null;
   if (scope === "full" && introEnabled) {
     try {
@@ -306,18 +308,34 @@ export async function exportAnnouncementWav({
         if (introBytes.byteLength > 0) {
           introBuffer = await decodeAudioBuffer(introBytes);
         }
+      } else if (isOffline) {
+        throw new Error(
+          "Offline WAV export unavailable: the station intro chime (TRAN.mp3) is not cached offline yet. Turn off Announcement Intro Sound to export cached speech without the intro chime.",
+        );
       }
     } catch (error) {
       if (isAbortError(error) || signal?.aborted) {
         throw new DOMException("Export cancelled", "AbortError");
       }
+      if (isOffline) {
+        if (error instanceof Error && error.message.includes("Offline WAV export unavailable")) {
+          throw error;
+        }
+        throw new Error(
+          "Offline WAV export unavailable: the station intro chime (TRAN.mp3) is not cached offline yet. Turn off Announcement Intro Sound to export cached speech without the intro chime.",
+        );
+      }
       console.warn("[RailKural Export] Could not load TRAN.mp3 intro for export:", error);
     }
   }
 
-  const speechBuffers: AudioBuffer[] = [];
+  const speechBuffers: Array<AudioBuffer | null> = new Array(sectionsToRender.length).fill(null);
+  const missingOfflineLabels: string[] = [];
+  let fatalError: unknown = null;
 
-  for (const section of sectionsToRender) {
+  for (let i = 0; i < sectionsToRender.length; i++) {
+    const section = sectionsToRender[i];
+    if (!section) continue;
     if (signal?.aborted) {
       throw new DOMException("Export cancelled", "AbortError");
     }
@@ -360,32 +378,57 @@ export async function exportAnnouncementWav({
       }
 
       const decoded = await decodeAudioBuffer(tts.audioData);
-      speechBuffers.push(decoded);
+      speechBuffers[i] = decoded;
     } catch (error) {
       if (isAbortError(error) || signal?.aborted) {
         throw new DOMException("Export cancelled", "AbortError");
       }
-      if (error instanceof SarvamClientError) {
-        if (error.code === "SARVAM_UNCONFIGURED") {
-          throw new Error(
-            "WAV export requires server-side Sarvam TTS (browser SpeechSynthesis fallback cannot be captured as a WAV file).",
-          );
-        }
-        throw new Error(`WAV export failed: ${error.message}`);
+      if (error instanceof SarvamClientError && error.code === "OFFLINE_CACHE_MISS") {
+        const label =
+          section.id === "ad"
+            ? "Advertisement"
+            : (LANGUAGES.find((item) => item.id === section.id)?.label ?? section.label);
+        missingOfflineLabels.push(label);
+        continue;
       }
-      const detail = error instanceof Error ? error.message : String(error);
-      throw new Error(`WAV export failed: ${detail}`);
+      fatalError = error;
+      break;
     }
+  }
+
+  if (missingOfflineLabels.length > 0) {
+    const uniqueMissing = Array.from(new Set(missingOfflineLabels));
+    throw new Error(
+      `Offline WAV export unavailable: audio for ${uniqueMissing.join(", ")} is not cached offline yet. Play or export while online to cache ${uniqueMissing.length === 1 ? "it" : "them"}, or download scripts as .txt.`,
+    );
+  }
+
+  if (fatalError !== null) {
+    if (fatalError instanceof SarvamClientError) {
+      if (fatalError.code === "SARVAM_UNCONFIGURED") {
+        throw new Error(
+          "WAV export requires server-side Sarvam TTS (browser SpeechSynthesis fallback cannot be captured as a WAV file).",
+        );
+      }
+      throw new Error(`WAV export failed: ${fatalError.message}`);
+    }
+    const detail = fatalError instanceof Error ? fatalError.message : String(fatalError);
+    throw new Error(`WAV export failed: ${detail}`);
+  }
+
+  const readySpeechBuffers = speechBuffers.filter((buf): buf is AudioBuffer => buf !== null);
+  if (readySpeechBuffers.length !== sectionsToRender.length) {
+    throw new Error("WAV export failed: incomplete audio sections.");
   }
 
   let totalContentSec = 0;
   if (introBuffer) {
     totalContentSec += Math.max(0.05, introBuffer.duration) + INTRO_TO_SPEECH_GAP_SEC;
   }
-  for (let i = 0; i < speechBuffers.length; i++) {
-    const dur = Math.max(0.05, speechBuffers[i]?.duration ?? 0.05);
+  for (let i = 0; i < readySpeechBuffers.length; i++) {
+    const dur = Math.max(0.05, readySpeechBuffers[i]?.duration ?? 0.05);
     totalContentSec += dur;
-    if (i < speechBuffers.length - 1) {
+    if (i < readySpeechBuffers.length - 1) {
       totalContentSec += LANGUAGE_PAUSE_SEC;
     }
   }
@@ -418,15 +461,15 @@ export async function exportAnnouncementWav({
     cursorSec += Math.max(0.05, introBuffer.duration) + INTRO_TO_SPEECH_GAP_SEC;
   }
 
-  for (let i = 0; i < speechBuffers.length; i++) {
-    const speechBuffer = speechBuffers[i];
+  for (let i = 0; i < readySpeechBuffers.length; i++) {
+    const speechBuffer = readySpeechBuffers[i];
     if (!speechBuffer) continue;
     const speechSrc = renderCtx.createBufferSource();
     speechSrc.buffer = speechBuffer;
     speechSrc.connect(voiceTarget);
     speechSrc.start(cursorSec);
     cursorSec += Math.max(0.05, speechBuffer.duration);
-    if (i < speechBuffers.length - 1) {
+    if (i < readySpeechBuffers.length - 1) {
       cursorSec += LANGUAGE_PAUSE_SEC;
     }
   }

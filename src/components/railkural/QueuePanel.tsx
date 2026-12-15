@@ -170,8 +170,7 @@ export function QueuePanel() {
     [queue],
   );
 
-  const isAudioActive =
-    playbackState.status === "starting" || playbackState.status === "playing";
+  const isAudioActive = playbackState.status === "starting" || playbackState.status === "playing";
   const isPaused = playbackState.status === "paused";
   const isBusyWithQueue = activeQueueItemId !== null && (isAudioActive || isPaused);
 
@@ -642,7 +641,8 @@ export function QueuePanel() {
           >
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                Add current announcement ({form.trainNumber} {form.trainName}) with Schedule / Repeat
+                Add current announcement ({form.trainNumber} {form.trainName}) with Schedule /
+                Repeat
               </p>
               <Button
                 type="button"
@@ -656,7 +656,11 @@ export function QueuePanel() {
             </div>
 
             {addOptionError ? (
-              <p role="alert" data-testid="add-schedule-error" className="text-xs font-medium text-stop">
+              <p
+                role="alert"
+                data-testid="add-schedule-error"
+                className="text-xs font-medium text-stop"
+              >
                 {addOptionError}
               </p>
             ) : null}
@@ -776,7 +780,12 @@ export function QueuePanel() {
                 <ListPlus className="size-3.5" aria-hidden="true" />
                 Add to queue
               </Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => setShowAddOptions(false)}>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setShowAddOptions(false)}
+              >
                 Cancel
               </Button>
             </div>
@@ -826,7 +835,11 @@ export function QueuePanel() {
             </div>
 
             {workflowError ? (
-              <p role="alert" data-testid="workflow-error" className="text-xs font-medium text-stop">
+              <p
+                role="alert"
+                data-testid="workflow-error"
+                className="text-xs font-medium text-stop"
+              >
                 {workflowError}
               </p>
             ) : null}
@@ -1324,7 +1337,9 @@ export function QueuePanel() {
                         ) : item.statusNote ? (
                           <p
                             className={`text-xs ${
-                              item.status === "overdue" ? "font-medium text-amber-500" : "text-muted-foreground"
+                              item.status === "overdue"
+                                ? "font-medium text-amber-500"
+                                : "text-muted-foreground"
                             }`}
                           >
                             {item.statusNote}

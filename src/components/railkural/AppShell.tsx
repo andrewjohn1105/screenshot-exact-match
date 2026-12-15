@@ -1,17 +1,26 @@
 import { Link } from "@tanstack/react-router";
 import {
   BookmarkCheck,
+  Download,
   History,
   Info,
   LayoutDashboard,
   ListOrdered,
   MessageSquarePlus,
+  RefreshCw,
   Search,
   ShieldAlert,
   SlidersHorizontal,
+  Wifi,
+  WifiOff,
+  X,
   Zap,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import { useOptionalRailKural } from "@/lib/railkural/store";
 
 import { Logo } from "./Logo";
 import { SharedPresetBanner } from "./SharedPresetBanner";
@@ -51,7 +60,84 @@ function NavLinks({ compact }: { compact: boolean }) {
   );
 }
 
+function NetworkStatusPill({
+  status,
+  compact = false,
+}: {
+  status: "online" | "offline" | "reconnecting";
+  compact?: boolean;
+}) {
+  if (status === "offline") {
+    return (
+      <span
+        data-testid="network-status-indicator"
+        className="inline-flex items-center gap-1.5 font-mono text-xs font-medium text-stop"
+      >
+        <WifiOff className="size-3.5 shrink-0" aria-hidden="true" />
+        <span>{compact ? "Offline" : "Offline · Cached playback ready"}</span>
+      </span>
+    );
+  }
+  if (status === "reconnecting") {
+    return (
+      <span
+        data-testid="network-status-indicator"
+        className="inline-flex items-center gap-1.5 font-mono text-xs font-medium text-primary"
+      >
+        <RefreshCw className="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
+        <span>Reconnecting...</span>
+      </span>
+    );
+  }
+  return (
+    <span
+      data-testid="network-status-indicator"
+      className="inline-flex items-center gap-1.5 font-mono text-xs font-medium text-go"
+    >
+      <Wifi className="size-3.5 shrink-0" aria-hidden="true" />
+      <span>Online</span>
+    </span>
+  );
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
+  const store = useOptionalRailKural();
+  const networkStatus = store?.pwaStatus.networkStatus ?? "online";
+  const pwaStatus = store?.pwaStatus;
+  const isPlaybackBusy = store
+    ? store.playbackState.status !== "idle" || store.activeQueueItemId !== null
+    : false;
+
+  const showInstallBanner = Boolean(
+    store &&
+    pwaStatus &&
+    !pwaStatus.isStandalone &&
+    !pwaStatus.installDismissed &&
+    (pwaStatus.canInstallPrompt || pwaStatus.isIosSafari),
+  );
+
+  const showUpdateBanner = Boolean(
+    store &&
+    pwaStatus &&
+    (pwaStatus.updateStatus === "available" || pwaStatus.updateStatus === "deferred"),
+  );
+
+  const handleInstall = async () => {
+    if (!store) return;
+    const outcome = await store.promptInstallPwa();
+    if (outcome === "accepted") {
+      toast.success("RailKural installed for quick launch.");
+    }
+  };
+
+  const handleApplyUpdate = () => {
+    if (!store) return;
+    const res = store.applyAppUpdate();
+    if (!res.applied && res.reason) {
+      toast.info(res.reason);
+    }
+  };
+
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
       <aside className="sticky top-0 hidden h-screen flex-col border-r border-sidebar-border bg-sidebar lg:flex">
@@ -64,29 +150,122 @@ export function AppShell({ children }: { children: ReactNode }) {
           <NavLinks compact={false} />
         </nav>
         <div className="border-t border-sidebar-border p-4 text-xs leading-relaxed text-muted-foreground">
-          <p className="flex items-center gap-2 font-medium text-foreground">
-            <span className="size-2 rounded-full bg-go" /> Phase 1 · Script simulator
+          <p className="flex items-center justify-between gap-2 font-medium text-foreground">
+            <span className="flex items-center gap-2">
+              <span className="size-2 rounded-full bg-go" /> Phase 6 · PWA Offline Ready
+            </span>
           </p>
+          <div className="mt-2">
+            <NetworkStatusPill status={networkStatus} />
+          </div>
           <p className="mt-2">Independent project. Not affiliated with Indian Railways.</p>
         </div>
       </aside>
 
       <div className="min-w-0">
         <header className="sticky top-0 z-30 border-b bg-sidebar/95 backdrop-blur-sm lg:hidden">
-          <div className="px-4 py-3">
+          <div className="flex items-center justify-between gap-3 px-4 py-3">
             <Link to="/" aria-label="RailKural home">
               <Logo />
             </Link>
+            <NetworkStatusPill status={networkStatus} compact />
           </div>
           <nav aria-label="Sections" className="flex gap-1 overflow-x-auto px-3 pb-3">
             <NavLinks compact />
           </nav>
         </header>
 
-        <div className="border-b bg-panel px-4 py-2 text-xs text-muted-foreground sm:px-6 lg:px-8">
-          <span className="font-medium text-primary">Simulator only.</span> Demonstration data, no
-          live train information, and no connection to Indian Railways.
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-panel px-4 py-2 text-xs text-muted-foreground sm:px-6 lg:px-8">
+          <span>
+            <span className="font-medium text-primary">Simulator only.</span> Demonstration data, no
+            live train information, and no connection to Indian Railways.
+          </span>
+          <div className="hidden items-center gap-3 lg:flex">
+            {showInstallBanner && pwaStatus?.canInstallPrompt ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 px-2.5 text-xs"
+                onClick={() => void handleInstall()}
+              >
+                <Download className="size-3.5" aria-hidden="true" />
+                Install App
+              </Button>
+            ) : null}
+            <NetworkStatusPill status={networkStatus} compact />
+          </div>
         </div>
+
+        {showInstallBanner && (pwaStatus?.canInstallPrompt || pwaStatus?.isIosSafari) ? (
+          <div
+            data-testid="pwa-install-banner"
+            className="flex flex-wrap items-center justify-between gap-3 border-b bg-secondary/40 px-4 py-2.5 text-xs sm:px-6 lg:px-8"
+          >
+            <div className="min-w-0">
+              {pwaStatus.canInstallPrompt ? (
+                <span>
+                  Install <strong className="text-foreground">RailKural</strong> on your device for
+                  standalone window launch and offline access to cached scripts and announcements.
+                </span>
+              ) : (
+                <span>
+                  On iOS Safari, tap <strong className="text-foreground">Share</strong> then{" "}
+                  <strong className="text-foreground">Add to Home Screen</strong> to install
+                  RailKural.
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              {pwaStatus.canInstallPrompt ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  data-testid="pwa-install-btn"
+                  onClick={() => void handleInstall()}
+                >
+                  <Download className="size-3.5" aria-hidden="true" />
+                  Install RailKural
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="size-7"
+                aria-label="Dismiss install banner"
+                onClick={() => store?.dismissInstallPrompt()}
+              >
+                <X className="size-3.5" aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
+        {showUpdateBanner ? (
+          <div
+            role="status"
+            data-testid="pwa-update-banner"
+            className="flex flex-wrap items-center justify-between gap-3 border-b border-primary/40 bg-primary/10 px-4 py-2.5 text-xs sm:px-6 lg:px-8"
+          >
+            <p className="font-medium text-foreground">
+              {isPlaybackBusy || pwaStatus?.updateStatus === "deferred"
+                ? "App update downloaded — update reload is paused until announcement playback finishes."
+                : "A newer version of RailKural is ready to install without clearing cached audio."}
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              variant={isPlaybackBusy ? "outline" : "default"}
+              disabled={isPlaybackBusy}
+              data-testid="pwa-apply-update-btn"
+              onClick={handleApplyUpdate}
+            >
+              <RefreshCw className="size-3.5" aria-hidden="true" />
+              {isPlaybackBusy ? "Waiting for audio..." : "Update & Reload"}
+            </Button>
+          </div>
+        ) : null}
 
         <main className="px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           <SharedPresetBanner />

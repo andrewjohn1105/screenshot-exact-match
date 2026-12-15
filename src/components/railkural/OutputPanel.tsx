@@ -85,6 +85,7 @@ export function OutputPanel() {
     consumePlayRequest,
     registerPlaybackController,
     notifyPlaybackOutcome,
+    pwaStatus,
   } = useRailKural();
   const [playback, setPlayback] = useState<PlaybackState>("idle");
   const [isPlayingIntro, setIsPlayingIntro] = useState(false);
@@ -117,6 +118,9 @@ export function OutputPanel() {
   const pauseRef = useRef<() => void>(() => {});
   const resumeRef = useRef<() => void>(() => {});
   const stopControllerRef = useRef<(options?: { silent?: boolean }) => void>(() => {});
+  const cancelPlaybackRef = useRef<(clearError?: boolean, options?: { silent?: boolean }) => void>(
+    () => {},
+  );
 
   const updatePlayback = useCallback((next: PlaybackState) => {
     playbackRef.current = next;
@@ -196,6 +200,8 @@ export function OutputPanel() {
     [notifyPlaybackOutcome, updatePlayback],
   );
 
+  cancelPlaybackRef.current = cancelPlayback;
+
   useEffect(() => {
     const controller = {
       pause: () => pauseRef.current(),
@@ -222,7 +228,7 @@ export function OutputPanel() {
   useEffect(() => {
     const exportControllers = exportControllersRef.current;
     return () => {
-      cancelPlayback(true);
+      cancelPlaybackRef.current(true);
       audioEngineRef.current?.dispose();
       audioEngineRef.current = null;
       for (const controller of exportControllers) {
@@ -230,12 +236,12 @@ export function OutputPanel() {
       }
       exportControllers.clear();
     };
-  }, [cancelPlayback]);
+  }, []);
 
   const languagesKey = form.languages.join(",");
   useEffect(() => {
-    cancelPlayback(true);
-  }, [generated, isStale, languagesKey, form.voice, cancelPlayback]);
+    cancelPlaybackRef.current(true);
+  }, [generated, isStale, languagesKey, form.voice]);
 
   useEffect(() => {
     setExportError(null);
@@ -517,10 +523,11 @@ export function OutputPanel() {
           speaker: string;
           providerModel: SarvamModelId;
           languageCode: string;
+          cacheStatus: "hit" | "miss";
         }
       | {
           ok: false;
-          kind: "speaker-error" | "fallback";
+          kind: "speaker-error" | "offline-miss" | "fallback";
           message: string;
           isUnconfigured?: boolean;
           aborted?: boolean;
@@ -585,10 +592,14 @@ export function OutputPanel() {
           speaker: sarvamResult.speaker,
           providerModel,
           languageCode: languageTag(section.id),
+          cacheStatus: sarvamResult.cacheStatus,
         };
       } catch (error) {
         if (isAbortError(error) || sessionIdRef.current !== sessionId) {
           return { ok: false, kind: "fallback", message: "Playback aborted", aborted: true };
+        }
+        if (error instanceof SarvamClientError && error.code === "OFFLINE_CACHE_MISS") {
+          return { ok: false, kind: "offline-miss", message: error.message };
         }
         if (
           error instanceof SarvamClientError &&
@@ -678,7 +689,7 @@ export function OutputPanel() {
         if (prepared.aborted) {
           return;
         }
-        if (prepared.kind === "speaker-error") {
+        if (prepared.kind === "speaker-error" || prepared.kind === "offline-miss") {
           setSpeechError(prepared.message);
           toast.error(prepared.message);
           engine.stopAll();
@@ -709,10 +720,11 @@ export function OutputPanel() {
         const audioChainLabel = paEffectsEnabledRef.current
           ? "Classic Railway PA"
           : "Clean Studio Audio";
+        const cacheTag = prepared.cacheStatus === "hit" ? " · Cached offline" : "";
         setEngineDetail(
           prepared.providerModel === "bulbul:v3"
-            ? `Sarvam Bulbul v3 · ${prepared.languageCode} · speaker: ${prepared.speaker} · pace 0.90 · temp 0.40 · ${audioChainLabel}`
-            : `Sarvam Bulbul V4 Flash · ${prepared.languageCode} · speaker: ${prepared.speaker} · ${audioChainLabel}`,
+            ? `Sarvam Bulbul v3 · ${prepared.languageCode} · speaker: ${prepared.speaker} · pace 0.90 · temp 0.40 · ${audioChainLabel}${cacheTag}`
+            : `Sarvam Bulbul V4 Flash · ${prepared.languageCode} · speaker: ${prepared.speaker} · ${audioChainLabel}${cacheTag}`,
         );
         setCurrentSection(sectionIndex);
 
@@ -1043,6 +1055,17 @@ export function OutputPanel() {
             {sequenceDisplay}
           </span>
         </div>
+
+        {pwaStatus.networkStatus === "offline" ? (
+          <div
+            data-testid="offline-audio-notice"
+            className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-foreground"
+          >
+            <strong className="font-semibold">Offline mode:</strong> Cached Sarvam audio, TRAN
+            chime, station ambience, and <code className="font-mono">.txt</code> script export work
+            offline. Synthesizing new uncached voices requires internet access.
+          </div>
+        ) : null}
 
         {speechError ? (
           <div

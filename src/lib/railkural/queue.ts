@@ -62,13 +62,14 @@ export function cloneForm(form: AnnouncementForm): AnnouncementForm {
   };
 }
 
-export function normalizeRepeatConfig(
-  patch?: Partial<QueueRepeatConfig>,
-): QueueRepeatConfig {
+export function normalizeRepeatConfig(patch?: Partial<QueueRepeatConfig>): QueueRepeatConfig {
   const intervalRaw = patch?.intervalMinutes;
   const intervalMinutes =
     typeof intervalRaw === "number" && Number.isFinite(intervalRaw)
-      ? Math.max(MIN_REPEAT_INTERVAL_MIN, Math.min(MAX_REPEAT_INTERVAL_MIN, Math.round(intervalRaw)))
+      ? Math.max(
+          MIN_REPEAT_INTERVAL_MIN,
+          Math.min(MAX_REPEAT_INTERVAL_MIN, Math.round(intervalRaw)),
+        )
       : DEFAULT_REPEAT_CONFIG.intervalMinutes;
 
   const maxRaw = patch?.maxCount;
@@ -272,10 +273,7 @@ export function moveQueueItem(
   return next;
 }
 
-export function isQueueItemEligibleNow(
-  item: QueuedAnnouncement,
-  nowMs = Date.now(),
-): boolean {
+export function isQueueItemEligibleNow(item: QueuedAnnouncement, nowMs = Date.now()): boolean {
   if (item.status !== "pending") return false;
   if (item.scheduledAt === null) return true;
   return item.scheduledAt <= nowMs;
@@ -441,8 +439,11 @@ export function buildQueueItemsFromWorkflow(
     const stageForm: AnnouncementForm = {
       ...cloneForm(baseForm),
       type: stage.type,
-      platform: typeInfo(stage.type).needsPlatform ? (stage.platform ?? baseForm.platform ?? 1) : stage.platform,
-      delayMinutes: stage.type === "late" ? stage.delayMinutes.trim() || "15" : baseForm.delayMinutes,
+      platform: typeInfo(stage.type).needsPlatform
+        ? (stage.platform ?? baseForm.platform ?? 1)
+        : stage.platform,
+      delayMinutes:
+        stage.type === "late" ? stage.delayMinutes.trim() || "15" : baseForm.delayMinutes,
       coaches: stage.type === "coach_position" ? stage.coaches : baseForm.coaches,
     };
 

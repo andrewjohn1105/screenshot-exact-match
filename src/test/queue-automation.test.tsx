@@ -164,7 +164,11 @@ function createMockAudioContext() {
     }),
   };
 
-  return { ctx, sources };
+  const Ctor = vi.fn(function () {
+    return ctx;
+  }) as unknown as typeof AudioContext;
+
+  return { Ctor, ctx, sources };
 }
 
 class MockHtmlAudio {
@@ -175,17 +179,40 @@ class MockHtmlAudio {
   paused = true;
   ended = false;
   preload = "";
-  onended: (() => void) | null = null;
-  onerror: (() => void) | null = null;
+  private listeners = new Map<string, Set<() => void>>();
 
   constructor(src = "") {
     this.src = src;
     MockHtmlAudio.instances.push(this);
   }
 
+  private emit(type: string) {
+    if (type === "ended") {
+      this.paused = true;
+      this.ended = true;
+    }
+    const set = this.listeners.get(type);
+    if (!set) return;
+    for (const fn of Array.from(set)) {
+      fn();
+    }
+  }
+
+  addEventListener = vi.fn((type: string, fn: () => void) => {
+    if (!this.listeners.has(type)) {
+      this.listeners.set(type, new Set());
+    }
+    this.listeners.get(type)!.add(fn);
+  });
+
+  removeEventListener = vi.fn((type: string, fn: () => void) => {
+    this.listeners.get(type)?.delete(fn);
+  });
+
   play = vi.fn(async () => {
     this.paused = false;
     this.ended = false;
+    this.emit("playing");
   });
 
   pause = vi.fn(() => {
@@ -193,9 +220,7 @@ class MockHtmlAudio {
   });
 
   finish() {
-    this.paused = true;
-    this.ended = true;
-    this.onended?.();
+    this.emit("ended");
   }
 
   static reset() {
@@ -326,59 +351,114 @@ describe("Phase 6 Step 6 — Announcement Queue, Scheduling, Repeats & Workflows
       status: "pending",
       sourceLabel: "Saved earlier",
     });
+    const overdueItem2: QueuedAnnouncement = createQueuedAnnouncement(DEFAULT_FORM, {
+      scheduledAt: pastMs,
+      status: "pending",
+      sourceLabel: "Overdue play test",
+    });
     const duplicateSameId: QueuedAnnouncement = { ...overdueItem };
     window.localStorage.setItem(
       STORAGE_KEYS.queue,
-      JSON.stringify([overdueItem, duplicateSameId]),
+      JSON.stringify([overdueItem, duplicateSameId, overdueItem2]),
     );
 
     // Preserved unrelated persisted data check
     window.localStorage.setItem(STORAGE_KEYS.favouriteTrains, JSON.stringify(["12635"]));
-    const html = renderToString(
+    const tree = (
       <RailKuralProvider>
+        <OutputPanel />
         <QueuePanel />
-      </RailKuralProvider>,
+      </RailKuralProvider>
     );
+    const html = renderToString(tree);
     expect(html).toContain("Announcement Queue &amp; Scheduler");
 
+    const { Ctor, sources } = createMockAudioContext();
+    vi.stubGlobal("AudioContext", Ctor);
     const { fetchMock } = makeFakeFetch();
     vi.stubGlobal("fetch", fetchMock);
     const container = document.createElement("div");
     container.innerHTML = html;
     document.body.appendChild(container);
-    const root = hydrateRoot(
-      container,
-      <RailKuralProvider>
-        <OutputPanel />
-        <QueuePanel />
-      </RailKuralProvider>,
-    );
+    const root = hydrateRoot(container, tree);
 
-    await waitFor(() => {
-      const card = screen.getByTestId(`queue-item-${overdueItem.id}`);
-      expect(card.getAttribute("data-status")).toBe("overdue");
-    });
+    try {
+      await waitFor(() => {
+        expect(screen.getByTestId(`queue-item-${overdueItem.id}`).getAttribute("data-status")).toBe(
+          "overdue",
+        );
+        expect(
+          screen.getByTestId(`queue-item-${overdueItem2.id}`).getAttribute("data-status"),
+        ).toBe("overdue");
+      });
 
-    // Must NOT auto-play overdue items without explicit confirmation
-    expect(fetchMock).not.toHaveBeenCalled();
+      // Must NOT auto-play overdue items without explicit confirmation
+      expect(fetchMock).not.toHaveBeenCalled();
 
-    // Verify existing favourites were untouched and queue was sanitized (deduped + overdue)
-    const persistedAfter = loadPersistedQueue();
-    expect(persistedAfter).toHaveLength(1);
-    expect(persistedAfter?.[0]?.status).toBe("overdue");
-    expect(window.localStorage.getItem(STORAGE_KEYS.favouriteTrains)).toBe('["12635"]');
+      // Verify existing favourites were untouched and queue was sanitized (deduped + overdue)
+      const persistedAfter = loadPersistedQueue();
+      expect(persistedAfter).toHaveLength(2);
+      expect(persistedAfter?.[0]?.status).toBe("overdue");
+      expect(window.localStorage.getItem(STORAGE_KEYS.favouriteTrains)).toBe('["12635"]');
 
-    // Verify applyHydrationOverdueCheck handles interrupted "playing" entries safely
-    const playingOverdue = applyHydrationOverdueCheck(
-      [createQueuedAnnouncement(DEFAULT_FORM, { scheduledAt: pastMs, status: "playing" })],
-      Date.now(),
-    );
-    expect(playingOverdue[0]?.status).toBe("overdue");
+      // Rescheduling an overdue item clears overdue status back to pending
+      fireEvent.click(screen.getByTestId(`queue-edit-${overdueItem.id}`));
+      const futureStr = formatLocalDateTimeInput(Date.now() + 3_600_000);
+      fireEvent.change(screen.getByLabelText("Edit scheduled local date and time"), {
+        target: { value: futureStr },
+      });
+      fireEvent.click(screen.getByTestId(`save-queue-edit-${overdueItem.id}`));
+      await waitFor(() => {
+        expect(screen.getByTestId(`queue-item-${overdueItem.id}`).getAttribute("data-status")).toBe(
+          "pending",
+        );
+      });
 
-    act(() => {
-      root.unmount();
-    });
-    container.remove();
+      // Cancelling a scheduled item marks it cancelled
+      fireEvent.click(screen.getByTestId(`queue-cancel-${overdueItem.id}`));
+      await waitFor(() => {
+        expect(screen.getByTestId(`queue-item-${overdueItem.id}`).getAttribute("data-status")).toBe(
+          "cancelled",
+        );
+      });
+
+      // Manual confirmation ("Play now") on an overdue item starts playback cleanly
+      fireEvent.click(screen.getByTestId(`queue-play-now-${overdueItem2.id}`));
+      await waitFor(() => {
+        expect(
+          screen.getByTestId(`queue-item-${overdueItem2.id}`).getAttribute("data-status"),
+        ).toBe("playing");
+        expect(MockHtmlAudio.instances.length).toBeGreaterThanOrEqual(1);
+      });
+      await act(async () => {
+        MockHtmlAudio.instances[0]!.finish();
+      });
+      for (let langStep = 0; langStep < 3; langStep++) {
+        await waitFor(() => {
+          expect(sources.filter((s) => !s.loop).length).toBeGreaterThan(langStep);
+        });
+        await act(async () => {
+          sources.filter((s) => !s.loop)[langStep]!.onended?.();
+        });
+      }
+      await waitFor(() => {
+        expect(
+          screen.getByTestId(`queue-item-${overdueItem2.id}`).getAttribute("data-status"),
+        ).toBe("completed");
+      });
+
+      // Verify applyHydrationOverdueCheck handles interrupted "playing" entries safely
+      const playingOverdue = applyHydrationOverdueCheck(
+        [createQueuedAnnouncement(DEFAULT_FORM, { scheduledAt: pastMs, status: "playing" })],
+        Date.now(),
+      );
+      expect(playingOverdue[0]?.status).toBe("overdue");
+    } finally {
+      act(() => {
+        root.unmount();
+      });
+      container.remove();
+    }
   });
 
   it("supports queue CRUD, inline editing, duplicate entries with same train/type, reordering, and two-step clear confirmation", async () => {
@@ -398,8 +478,14 @@ describe("Phase 6 Step 6 — Announcement Queue, Scheduling, Repeats & Workflows
     });
 
     const itemsContainer = screen.getByTestId("queue-items-list");
-    const firstId = itemsContainer.children[0]!.getAttribute("data-testid")!.replace("queue-item-", "");
-    const secondId = itemsContainer.children[1]!.getAttribute("data-testid")!.replace("queue-item-", "");
+    const firstId = itemsContainer.children[0]!.getAttribute("data-testid")!.replace(
+      "queue-item-",
+      "",
+    );
+    const secondId = itemsContainer.children[1]!.getAttribute("data-testid")!.replace(
+      "queue-item-",
+      "",
+    );
     expect(firstId).not.toBe(secondId);
 
     // Edit second item train name & type
@@ -413,7 +499,9 @@ describe("Phase 6 Step 6 — Announcement Queue, Scheduling, Repeats & Workflows
     fireEvent.click(screen.getByTestId(`save-queue-edit-${secondId}`));
 
     await waitFor(() => {
-      expect(within(screen.getByTestId(`queue-item-${secondId}`)).getByText("Pallavan Express")).toBeTruthy();
+      expect(
+        within(screen.getByTestId(`queue-item-${secondId}`)).getByText("Pallavan Express"),
+      ).toBeTruthy();
     });
 
     // Reorder second item UP
@@ -445,8 +533,8 @@ describe("Phase 6 Step 6 — Announcement Queue, Scheduling, Repeats & Workflows
   });
 
   it("plays queue sequentially using OutputPanel with TRAN.mp3 intro + Tamil preload, guards duplicate clicks, pauses/resumes, skips, and handles errors with retry", async () => {
-    const { ctx, sources } = createMockAudioContext();
-    vi.stubGlobal("AudioContext", vi.fn(() => ctx));
+    const { Ctor, ctx, sources } = createMockAudioContext();
+    vi.stubGlobal("AudioContext", Ctor);
     const { fetchMock, requestedLanguages } = makeFakeFetch({ failOnCall: 4 });
     vi.stubGlobal("fetch", fetchMock);
 
@@ -546,6 +634,7 @@ describe("Phase 6 Step 6 — Announcement Queue, Scheduling, Repeats & Workflows
     });
 
     // Test Skip Current during active playback
+    expect(storeApi.queue.find((q) => q.id === idB)?.lastError).toBeUndefined();
     fireEvent.click(screen.getByTestId("queue-skip-btn"));
     await waitFor(() => {
       expect(screen.getByTestId(`queue-item-${idB}`).getAttribute("data-status")).toBe("cancelled");
@@ -557,8 +646,8 @@ describe("Phase 6 Step 6 — Announcement Queue, Scheduling, Repeats & Workflows
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2028, 3, 15, 10, 0, 0));
 
-    const { ctx, sources } = createMockAudioContext();
-    vi.stubGlobal("AudioContext", vi.fn(() => ctx));
+    const { Ctor, sources } = createMockAudioContext();
+    vi.stubGlobal("AudioContext", Ctor);
     const { fetchMock } = makeFakeFetch();
     vi.stubGlobal("fetch", fetchMock);
 
@@ -644,8 +733,110 @@ describe("Phase 6 Step 6 — Announcement Queue, Scheduling, Repeats & Workflows
       "Repeat 1/2 · Every 5m",
     );
 
+    // Advance 5 minutes for final repeat run (2/2) -> transitions to completed without scheduling 3rd run
+    await act(async () => {
+      vi.advanceTimersByTime(5 * 60_000 + 1500);
+    });
+    expect(storeApi.queue[0]?.status).toBe("playing");
+
+    await act(async () => {
+      await Promise.resolve();
+      MockHtmlAudio.instances[1]?.finish();
+      await Promise.resolve();
+    });
+    for (let i = 3; i < 6; i++) {
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+        const nonLoop = sources.filter((s) => !s.loop);
+        nonLoop[i]?.onended?.();
+        await Promise.resolve();
+      });
+    }
+
+    expect(storeApi.queue[0]?.lastError).toBeUndefined();
+    expect(storeApi.queue[0]?.status).toBe("completed");
+    expect(storeApi.queue[0]?.repeat.completedCount).toBe(2);
+
+    // Reject past date in Schedule / Repeat drawer
+    fireEvent.click(screen.getByTestId("queue-toggle-schedule-add"));
+    fireEvent.change(screen.getByLabelText("Scheduled local date and time"), {
+      target: { value: "2027-01-01T08:00" },
+    });
+    fireEvent.click(screen.getByTestId("confirm-add-scheduled-btn"));
+    expect(screen.getByTestId("add-schedule-error").textContent).toContain("future");
+
     unmount();
     expect(clearIntervalSpy).toHaveBeenCalled();
+  });
+
+  it("supports Play Next (single item without auto-advance), Stop Queue, and disabling repeat", async () => {
+    const { Ctor, sources } = createMockAudioContext();
+    vi.stubGlobal("AudioContext", Ctor);
+    const { fetchMock } = makeFakeFetch();
+    vi.stubGlobal("fetch", fetchMock);
+
+    let storeApi!: ReturnType<typeof useRailKural>;
+    render(
+      <RailKuralProvider>
+        <StoreHarness onReady={(s) => (storeApi = s)} />
+        <OutputPanel />
+        <QueuePanel />
+      </RailKuralProvider>,
+    );
+
+    let id1 = "";
+    let id2 = "";
+    act(() => {
+      id1 = storeApi.enqueueTrain(SAMPLE_TRAINS[0]!)!.item!.id;
+      id2 = storeApi.enqueueTrain(SAMPLE_TRAINS[1]!)!.item!.id;
+      storeApi.enqueueTrain(SAMPLE_TRAINS[2]!);
+      storeApi.updateQueueItem(id2, {
+        repeat: { enabled: true, intervalMinutes: 10, maxCount: 3, completedCount: 0 },
+      });
+    });
+
+    // Disable repeat on item 2 via inline edit
+    fireEvent.click(screen.getByTestId(`queue-edit-${id2}`));
+    fireEvent.click(screen.getByLabelText("Edit repeat enabled"));
+    fireEvent.click(screen.getByTestId(`save-queue-edit-${id2}`));
+    expect(storeApi.queue.find((q) => q.id === id2)?.repeat.enabled).toBe(false);
+
+    // Play Next plays only Item 1 and does NOT auto-advance to Item 2
+    fireEvent.click(screen.getByTestId("queue-play-next-btn"));
+    await waitFor(() => {
+      expect(MockHtmlAudio.instances.length).toBeGreaterThanOrEqual(1);
+    });
+    await act(async () => {
+      MockHtmlAudio.instances[0]!.finish();
+    });
+    for (let langStep = 0; langStep < 3; langStep++) {
+      await waitFor(() => {
+        expect(sources.filter((s) => !s.loop).length).toBeGreaterThan(langStep);
+      });
+      await act(async () => {
+        sources.filter((s) => !s.loop)[langStep]!.onended?.();
+      });
+    }
+
+    await waitFor(() => {
+      expect(screen.getByTestId(`queue-item-${id1}`).getAttribute("data-status")).toBe("completed");
+    });
+    expect(screen.getByTestId(`queue-item-${id2}`).getAttribute("data-status")).toBe("pending");
+    expect(storeApi.playbackState.status).toBe("idle");
+
+    // Play Queue starts Item 2, then Stop Queue stops Item 2 cleanly (returns to pending) without advancing to Item 3
+    fireEvent.click(screen.getByTestId("queue-play-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId(`queue-item-${id2}`).getAttribute("data-status")).toBe("playing");
+    });
+    fireEvent.click(screen.getByTestId("queue-stop-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId(`queue-item-${id2}`).getAttribute("data-status")).toBe("pending");
+      expect(storeApi.playbackState.status).toBe("idle");
+    });
+    expect(storeApi.queue.find((q) => q.id === id2)?.statusNote).toContain("Stopped by operator");
+    expect(storeApi.queue[2]?.status).toBe("pending");
   });
 
   it("builds, customises, and queues automated workflows for all 3 workflow presets", async () => {

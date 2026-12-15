@@ -112,6 +112,7 @@ export interface UserPreferences {
   formPreferences: FormPreferences;
   simulation: SimulationPreferences;
   defaultStation: string;
+  audioCacheMaxMb?: number | undefined;
 }
 
 export interface SharedPresetPayload {
@@ -120,12 +121,7 @@ export interface SharedPresetPayload {
 }
 
 export type QueueItemStatus =
-  | "pending"
-  | "playing"
-  | "completed"
-  | "cancelled"
-  | "failed"
-  | "overdue";
+  "pending" | "playing" | "completed" | "cancelled" | "failed" | "overdue";
 
 export interface QueueRepeatConfig {
   enabled: boolean;

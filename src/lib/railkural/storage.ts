@@ -1,4 +1,9 @@
 import { getOrderedLanguages } from "./announcements";
+import {
+  DEFAULT_AUDIO_CACHE_MAX_MB,
+  MAX_AUDIO_CACHE_MAX_MB,
+  MIN_AUDIO_CACHE_MAX_MB,
+} from "./audio-cache";
 import { DEFAULT_FORM } from "./sample-data";
 import { DEFAULT_CAMERA_STEP_SEC, DEFAULT_PLATFORM_WAIT_SEC } from "./simulation";
 import { FEMALE_AUDITION_CATALOG } from "./speech-engine";
@@ -74,6 +79,7 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   },
   simulation: { ...DEFAULT_SIMULATION_PREFERENCES },
   defaultStation: "",
+  audioCacheMaxMb: DEFAULT_AUDIO_CACHE_MAX_MB,
 };
 
 export interface PersistedRailKuralSnapshot {
@@ -534,6 +540,13 @@ export function sanitizePreferences(raw: unknown): Partial<UserPreferences> | un
     prefs.defaultStation = raw["defaultStation"].trim().slice(0, 60);
   }
 
+  if (typeof raw["audioCacheMaxMb"] === "number" && Number.isFinite(raw["audioCacheMaxMb"])) {
+    prefs.audioCacheMaxMb = Math.max(
+      MIN_AUDIO_CACHE_MAX_MB,
+      Math.min(MAX_AUDIO_CACHE_MAX_MB, Math.round(raw["audioCacheMaxMb"])),
+    );
+  }
+
   return Object.keys(prefs).length > 0 ? prefs : undefined;
 }
 
@@ -620,6 +633,13 @@ export function savePersistedPreferences(preferences: UserPreferences): boolean 
       ledCycleSec: clampStep(preferences.simulation.ledCycleSec, 2, 12),
     },
     defaultStation: preferences.defaultStation.trim().slice(0, 60),
+    audioCacheMaxMb: Math.max(
+      MIN_AUDIO_CACHE_MAX_MB,
+      Math.min(
+        MAX_AUDIO_CACHE_MAX_MB,
+        Math.round(preferences.audioCacheMaxMb ?? DEFAULT_AUDIO_CACHE_MAX_MB),
+      ),
+    ),
   });
 }
 
@@ -660,9 +680,7 @@ export function sanitizeQueueItems(raw: unknown): QueuedAnnouncement[] | undefin
     const repeat = normalizeRepeatConfig(
       repeatRaw
         ? {
-            ...(typeof repeatRaw["enabled"] === "boolean"
-              ? { enabled: repeatRaw["enabled"] }
-              : {}),
+            ...(typeof repeatRaw["enabled"] === "boolean" ? { enabled: repeatRaw["enabled"] } : {}),
             ...(typeof repeatRaw["intervalMinutes"] === "number"
               ? { intervalMinutes: repeatRaw["intervalMinutes"] }
               : {}),

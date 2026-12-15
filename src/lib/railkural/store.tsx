@@ -12,6 +12,28 @@ import {
 } from "react";
 
 import { generateAnnouncement, getOrderedLanguages, validateForm } from "./announcements";
+import {
+  clearAudioCache,
+  DEFAULT_AUDIO_CACHE_MAX_MB,
+  enforceAudioCacheBudget,
+  getAudioCacheStats,
+  MAX_AUDIO_CACHE_MAX_MB,
+  MIN_AUDIO_CACHE_MAX_MB,
+  setConfiguredAudioCacheMaxMb,
+  subscribeAudioCacheChanges,
+  type AudioCacheStats,
+} from "./audio-cache";
+import {
+  applyServiceWorkerUpdate,
+  checkForServiceWorkerUpdate,
+  dismissPwaInstallBanner,
+  getPwaSnapshot,
+  initializePwaLifecycle,
+  markUpdateDeferredForActivePlayback,
+  promptPwaInstall,
+  subscribePwaSnapshot,
+  type PwaRuntimeSnapshot,
+} from "./pwa";
 import { DEFAULT_FORM, SAMPLE_TRAINS, applySampleTrain } from "./sample-data";
 import {
   applyHydrationOverdueCheck,
@@ -153,6 +175,7 @@ function createDefaultUserPreferences(): UserPreferences {
     },
     simulation: { ...DEFAULT_SIMULATION_PREFERENCES },
     defaultStation: "",
+    audioCacheMaxMb: DEFAULT_AUDIO_CACHE_MAX_MB,
   };
 }
 
@@ -166,6 +189,7 @@ export interface UserPreferencesPatch {
   formPreferences?: Partial<FormPreferences>;
   simulation?: Partial<SimulationPreferences>;
   defaultStation?: string;
+  audioCacheMaxMb?: number;
 }
 
 export interface CustomTrainMutationResult {
@@ -329,6 +353,14 @@ interface RailKuralStore {
   registerPlaybackController: (controller: QueuePlaybackController | null) => void;
   hasPlaybackController: () => boolean;
   notifyPlaybackOutcome: (report: PlaybackOutcomeReport) => void;
+  pwaStatus: PwaRuntimeSnapshot;
+  audioCacheStats: AudioCacheStats;
+  refreshAudioCacheStats: () => Promise<AudioCacheStats>;
+  clearCachedTtsAudio: () => Promise<boolean>;
+  promptInstallPwa: () => Promise<"accepted" | "dismissed" | "unavailable">;
+  dismissInstallPrompt: () => void;
+  checkForAppUpdate: () => Promise<boolean>;
+  applyAppUpdate: () => { applied: boolean; deferred: boolean; reason?: string };
 }
 
 const INITIAL_PLAYBACK_STATE: PlaybackSyncState = {
@@ -362,6 +394,24 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
     () => ({ ...DEFAULT_SIMULATION_PREFERENCES }),
   );
   const [defaultStation, setDefaultStationState] = useState("");
+  const [audioCacheMaxMb, setAudioCacheMaxMbState] = useState(DEFAULT_AUDIO_CACHE_MAX_MB);
+  const [pwaStatus, setPwaStatus] = useState<PwaRuntimeSnapshot>({
+    networkStatus: "online",
+    isStandalone: false,
+    canInstallPrompt: false,
+    isIosSafari: false,
+    installDismissed: false,
+    swSupported: false,
+    swRegistered: false,
+    updateStatus: "idle",
+    updateMessage: null,
+  });
+  const [audioCacheStats, setAudioCacheStats] = useState<AudioCacheStats>({
+    entryCount: 0,
+    totalBytes: 0,
+    maxBytes: DEFAULT_AUDIO_CACHE_MAX_MB * 1024 * 1024,
+    supported: false,
+  });
   const [playbackState, setPlaybackStateRaw] = useState<PlaybackSyncState>(INITIAL_PLAYBACK_STATE);
   const [pendingPlayRequest, setPendingPlayRequest] = useState<PlayRequest | null>(null);
   const [pendingSharedPreset, setPendingSharedPreset] = useState<SharedPresetPayload | null>(null);
@@ -550,6 +600,12 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
         setDefaultStationState(savedPrefs.defaultStation);
       }
 
+      if (savedPrefs.audioCacheMaxMb !== undefined && !dirty.has("audioCacheMaxMb")) {
+        prefsRef.current.audioCacheMaxMb = savedPrefs.audioCacheMaxMb;
+        setAudioCacheMaxMbState(savedPrefs.audioCacheMaxMb);
+        setConfiguredAudioCacheMaxMb(savedPrefs.audioCacheMaxMb);
+      }
+
       const nextFormPrefs = savedPrefs.formPreferences;
       const nextStation =
         savedPrefs.defaultStation && !dirty.has("station") ? savedPrefs.defaultStation : undefined;
@@ -628,6 +684,48 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const refreshAudioCacheStats = useCallback(async (): Promise<AudioCacheStats> => {
+    const budgetBytes = setConfiguredAudioCacheMaxMb(audioCacheMaxMb);
+    const stats = await getAudioCacheStats(budgetBytes);
+    setAudioCacheStats(stats);
+    return stats;
+  }, [audioCacheMaxMb]);
+
+  useEffect(() => {
+    const budgetBytes = setConfiguredAudioCacheMaxMb(audioCacheMaxMb);
+    let cancelled = false;
+    void enforceAudioCacheBudget(budgetBytes).then(async () => {
+      const stats = await getAudioCacheStats(budgetBytes);
+      if (!cancelled) setAudioCacheStats(stats);
+    });
+    const unsub = subscribeAudioCacheChanges(() => {
+      void getAudioCacheStats(setConfiguredAudioCacheMaxMb(audioCacheMaxMb)).then((stats) => {
+        if (!cancelled) setAudioCacheStats(stats);
+      });
+    });
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, [audioCacheMaxMb]);
+
+  useEffect(() => {
+    const unsubscribe = subscribePwaSnapshot(setPwaStatus);
+    const cleanupPwa = initializePwaLifecycle();
+    setPwaStatus(getPwaSnapshot());
+    return () => {
+      unsubscribe();
+      cleanupPwa();
+    };
+  }, []);
+
+  useEffect(() => {
+    const busy = playbackState.status !== "idle" || activeQueueItemId !== null;
+    if (busy && pwaStatus.updateStatus === "available") {
+      markUpdateDeferredForActivePlayback();
+    }
+  }, [playbackState.status, activeQueueItemId, pwaStatus.updateStatus]);
+
   const persistPreferencesPatch = useCallback((patch: UserPreferencesPatch) => {
     const baseRaw = hydratedRef.current
       ? prefsRef.current
@@ -671,6 +769,13 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
         patch.defaultStation !== undefined
           ? patch.defaultStation.slice(0, 60)
           : baseRaw.defaultStation,
+      audioCacheMaxMb:
+        patch.audioCacheMaxMb !== undefined
+          ? Math.max(
+              MIN_AUDIO_CACHE_MAX_MB,
+              Math.min(MAX_AUDIO_CACHE_MAX_MB, Math.round(patch.audioCacheMaxMb)),
+            )
+          : (baseRaw.audioCacheMaxMb ?? DEFAULT_AUDIO_CACHE_MAX_MB),
     };
 
     prefsRef.current = nextPrefs;
@@ -1393,6 +1498,15 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
           }));
         }
       }
+      if (patch.audioCacheMaxMb !== undefined) {
+        dirtySlicesRef.current.add("audioCacheMaxMb");
+        const clampedMb = Math.max(
+          MIN_AUDIO_CACHE_MAX_MB,
+          Math.min(MAX_AUDIO_CACHE_MAX_MB, Math.round(patch.audioCacheMaxMb)),
+        );
+        setAudioCacheMaxMbState(clampedMb);
+        setConfiguredAudioCacheMaxMb(clampedMb);
+      }
       if (patch.formPreferences !== undefined) {
         dirtySlicesRef.current.add("formPreferences");
         setForm((current) => {
@@ -1423,6 +1537,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
     dirtySlicesRef.current.add("auditionVoices");
     dirtySlicesRef.current.add("simulation");
     dirtySlicesRef.current.add("defaultStation");
+    dirtySlicesRef.current.add("audioCacheMaxMb");
     dirtySlicesRef.current.add("formPreferences");
 
     setVolumeState(defaults.volume);
@@ -1433,6 +1548,9 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
     setAuditionVoicesState(defaults.auditionVoices);
     setSimulationPreferencesState(defaults.simulation);
     setDefaultStationState(defaults.defaultStation);
+    const defaultMaxMb = defaults.audioCacheMaxMb ?? DEFAULT_AUDIO_CACHE_MAX_MB;
+    setAudioCacheMaxMbState(defaultMaxMb);
+    setConfiguredAudioCacheMaxMb(defaultMaxMb);
     setForm((current) => ({
       ...current,
       ...(dirtySlicesRef.current.has("station") ? {} : { station: DEFAULT_FORM.station }),
@@ -1463,6 +1581,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       },
       simulation: simulationPreferences,
       defaultStation,
+      audioCacheMaxMb,
     }),
     [
       volume,
@@ -1476,8 +1595,24 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       form.playAd,
       simulationPreferences,
       defaultStation,
+      audioCacheMaxMb,
     ],
   );
+
+  const clearCachedTtsAudio = useCallback(async () => {
+    const cleared = await clearAudioCache();
+    await refreshAudioCacheStats();
+    return cleared;
+  }, [refreshAudioCacheStats]);
+
+  const promptInstallPwa = useCallback(() => promptPwaInstall(), []);
+  const dismissInstallPrompt = useCallback(() => dismissPwaInstallBanner(), []);
+  const checkForAppUpdate = useCallback(() => checkForServiceWorkerUpdate(), []);
+  const applyAppUpdate = useCallback(() => {
+    const isPlaybackBusy =
+      playbackStateRef.current.status !== "idle" || activeQueueItemIdRef.current !== null;
+    return applyServiceWorkerUpdate({ isPlaybackBusy });
+  }, []);
 
   const startQueueItem = useCallback(
     (
@@ -1514,7 +1649,9 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
           ),
         );
         const failedItem = failedList.find((q) => q.id === item.id);
-        return failedItem ? { ok: false, error: firstError, item: failedItem } : { ok: false, error: firstError };
+        return failedItem
+          ? { ok: false, error: firstError, item: failedItem }
+          : { ok: false, error: firstError };
       }
 
       startingQueueRef.current = true;
@@ -1714,8 +1851,13 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: repeatErr };
       }
 
-      const nextScheduledAt = patch.scheduledAt !== undefined ? patch.scheduledAt : existing.scheduledAt;
-      if (nextScheduledAt !== null && patch.scheduledAt !== undefined && nextScheduledAt <= Date.now()) {
+      const nextScheduledAt =
+        patch.scheduledAt !== undefined ? patch.scheduledAt : existing.scheduledAt;
+      if (
+        nextScheduledAt !== null &&
+        patch.scheduledAt !== undefined &&
+        nextScheduledAt <= Date.now()
+      ) {
         return {
           ok: false,
           error: "Scheduled time must be in the future in your local timezone.",
@@ -1725,7 +1867,9 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       const nextStatus: QueueItemStatus =
         patch.status !== undefined
           ? patch.status
-          : existing.status === "overdue" && nextScheduledAt !== null && nextScheduledAt > Date.now()
+          : existing.status === "overdue" &&
+              nextScheduledAt !== null &&
+              nextScheduledAt > Date.now()
             ? "pending"
             : existing.status;
 
@@ -1882,7 +2026,8 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
     if (!eligible) {
       return {
         ok: false,
-        error: "No ready pending announcements in the queue (future scheduled items wait until due).",
+        error:
+          "No ready pending announcements in the queue (future scheduled items wait until due).",
       };
     }
 
@@ -2036,12 +2181,9 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
     [setAutoplayUnlocked, setSchedulerArmed],
   );
 
-  const registerPlaybackController = useCallback(
-    (controller: QueuePlaybackController | null) => {
-      playbackControllerRef.current = controller;
-    },
-    [],
-  );
+  const registerPlaybackController = useCallback((controller: QueuePlaybackController | null) => {
+    playbackControllerRef.current = controller;
+  }, []);
 
   const hasPlaybackController = useCallback(() => playbackControllerRef.current !== null, []);
 
@@ -2334,6 +2476,14 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       registerPlaybackController,
       hasPlaybackController,
       notifyPlaybackOutcome,
+      pwaStatus,
+      audioCacheStats,
+      refreshAudioCacheStats,
+      clearCachedTtsAudio,
+      promptInstallPwa,
+      dismissInstallPrompt,
+      checkForAppUpdate,
+      applyAppUpdate,
     }),
     [
       form,
@@ -2419,6 +2569,14 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       registerPlaybackController,
       hasPlaybackController,
       notifyPlaybackOutcome,
+      pwaStatus,
+      audioCacheStats,
+      refreshAudioCacheStats,
+      clearCachedTtsAudio,
+      promptInstallPwa,
+      dismissInstallPrompt,
+      checkForAppUpdate,
+      applyAppUpdate,
     ],
   );
 

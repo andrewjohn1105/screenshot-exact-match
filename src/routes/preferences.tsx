@@ -1,5 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { RotateCcw, SlidersHorizontal, Volume2 } from "lucide-react";
+import {
+  Database,
+  Download,
+  HardDrive,
+  RefreshCw,
+  RotateCcw,
+  SlidersHorizontal,
+  Trash2,
+  Volume2,
+  Wifi,
+  WifiOff,
+} from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { ChoiceButton, PageHeader, Panel } from "@/components/railkural/ui-bits";
@@ -8,6 +20,12 @@ import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { LANGUAGES, getOrderedLanguages } from "@/lib/railkural/announcements";
+import {
+  AUDIO_CACHE_MB_PRESETS,
+  DEFAULT_AUDIO_CACHE_MAX_MB,
+  formatBytesCompact,
+  MAX_TTS_CACHE_ENTRY_BYTES,
+} from "@/lib/railkural/audio-cache";
 import { pageHead } from "@/lib/railkural/head";
 import { DEFAULT_FORM } from "@/lib/railkural/sample-data";
 import { FEMALE_AUDITION_CATALOG } from "@/lib/railkural/speech-engine";
@@ -30,7 +48,24 @@ const AUDITION_LANGUAGES: ReadonlyArray<{ lang: Language; title: string }> = [
 ];
 
 export function PreferencesPage() {
-  const { preferences, updatePreferences, resetPreferences, resetFormToDefaults } = useRailKural();
+  const {
+    preferences,
+    updatePreferences,
+    resetPreferences,
+    resetFormToDefaults,
+    pwaStatus,
+    audioCacheStats,
+    clearCachedTtsAudio,
+    promptInstallPwa,
+    checkForAppUpdate,
+    applyAppUpdate,
+    playbackState,
+    activeQueueItemId,
+  } = useRailKural();
+
+  const [confirmClearCache, setConfirmClearCache] = useState(false);
+  const [clearingCache, setClearingCache] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
 
   const {
     volume,
@@ -42,7 +77,65 @@ export function PreferencesPage() {
     formPreferences,
     simulation,
     defaultStation,
+    audioCacheMaxMb = DEFAULT_AUDIO_CACHE_MAX_MB,
   } = preferences;
+
+  const isPlaybackBusy = playbackState.status !== "idle" || activeQueueItemId !== null;
+  const cacheUsagePct =
+    audioCacheStats.maxBytes > 0
+      ? Math.min(100, Math.round((audioCacheStats.totalBytes / audioCacheStats.maxBytes) * 100))
+      : 0;
+
+  const handleInstallApp = async () => {
+    const outcome = await promptInstallPwa();
+    if (outcome === "accepted") {
+      toast.success("RailKural installed for offline & standalone launch.");
+    } else if (outcome === "unavailable") {
+      toast.info("Use your browser menu to install or Add to Home Screen.");
+    }
+  };
+
+  const handleConfirmClearCache = async () => {
+    setClearingCache(true);
+    try {
+      const ok = await clearCachedTtsAudio();
+      setConfirmClearCache(false);
+      if (ok) {
+        toast.success(
+          "Cleared cached TTS audio clips. Your trains, templates, history, and preferences are untouched.",
+        );
+      } else {
+        toast.error("Audio cache storage is unavailable in this browser.");
+      }
+    } finally {
+      setClearingCache(false);
+    }
+  };
+
+  const handleCheckUpdate = async () => {
+    setCheckingUpdate(true);
+    try {
+      const found = await checkForAppUpdate();
+      if (found) {
+        toast.info(
+          isPlaybackBusy
+            ? "An update is ready and will apply after playback finishes."
+            : "A RailKural update is ready to install.",
+        );
+      } else {
+        toast.success("You are running the latest cached version of RailKural.");
+      }
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
+  const handleApplyUpdate = () => {
+    const result = applyAppUpdate();
+    if (!result.applied && result.reason) {
+      toast.info(result.reason);
+    }
+  };
 
   const toggleDefaultLanguage = (lang: Language) => {
     const active = formPreferences.languages;
@@ -454,6 +547,238 @@ export function PreferencesPage() {
                   <RotateCcw aria-hidden="true" />
                   Reset to factory defaults
                 </Button>
+              </div>
+            </div>
+          </Panel>
+
+          <Panel title="Offline & Audio Cache">
+            <div className="grid gap-4" data-testid="offline-audio-cache-panel">
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border bg-secondary/30 p-3.5">
+                <div className="min-w-0">
+                  <p className="flex items-center gap-2 text-sm font-medium">
+                    {pwaStatus.networkStatus === "offline" ? (
+                      <WifiOff className="size-4 text-stop" aria-hidden="true" />
+                    ) : (
+                      <Wifi className="size-4 text-go" aria-hidden="true" />
+                    )}
+                    Network connection status
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {pwaStatus.networkStatus === "offline"
+                      ? "Offline mode active. Cached Sarvam clips, TRAN chime, station ambience, scripts (.txt), trains, templates, history, and local schedules work offline."
+                      : pwaStatus.networkStatus === "reconnecting"
+                        ? "Reconnecting to voice server. Previously cached audio remains playable."
+                        : "Connected. New Sarvam voices synthesize live and cache locally for offline reuse."}
+                  </p>
+                </div>
+                <span
+                  data-testid="pref-network-status"
+                  className={`font-mono text-xs font-semibold uppercase ${
+                    pwaStatus.networkStatus === "offline"
+                      ? "text-stop"
+                      : pwaStatus.networkStatus === "reconnecting"
+                        ? "text-primary"
+                        : "text-go"
+                  }`}
+                >
+                  {pwaStatus.networkStatus}
+                </span>
+              </div>
+
+              <div className="rounded-xl border bg-secondary/30 p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="flex items-center gap-2 text-sm font-medium">
+                      <Download className="size-4 text-primary" aria-hidden="true" />
+                      Install RailKural (PWA)
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {pwaStatus.isStandalone
+                        ? "Running as an installed standalone app."
+                        : pwaStatus.canInstallPrompt
+                          ? "Install RailKural on your desktop or phone for instant launch and offline shell access."
+                          : pwaStatus.isIosSafari
+                            ? "In iOS Safari, open the Share menu and choose Add to Home Screen."
+                            : "Install prompt becomes available in Chromium browsers when installable, or use browser menu > Install App."}
+                    </p>
+                  </div>
+                  {pwaStatus.isStandalone ? (
+                    <span
+                      data-testid="pref-pwa-status"
+                      className="font-mono text-xs font-semibold text-go"
+                    >
+                      Installed
+                    </span>
+                  ) : pwaStatus.canInstallPrompt ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      data-testid="pref-pwa-install"
+                      onClick={() => void handleInstallApp()}
+                    >
+                      <Download className="size-3.5" aria-hidden="true" />
+                      Install App
+                    </Button>
+                  ) : (
+                    <span
+                      data-testid="pref-pwa-status"
+                      className="font-mono text-xs text-muted-foreground"
+                    >
+                      Browser tab
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-xl border bg-secondary/30 p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="flex items-center gap-2 text-sm font-medium">
+                    <HardDrive className="size-4 text-primary" aria-hidden="true" />
+                    Bounded TTS audio cache
+                  </p>
+                  <div className="flex items-center gap-3 font-mono text-xs tabular-nums">
+                    <span data-testid="pref-cache-count" className="text-muted-foreground">
+                      {audioCacheStats.entryCount}{" "}
+                      {audioCacheStats.entryCount === 1 ? "clip" : "clips"}
+                    </span>
+                    <span data-testid="pref-cache-usage" className="font-semibold text-primary">
+                      {formatBytesCompact(audioCacheStats.totalBytes)} /{" "}
+                      {formatBytesCompact(audioCacheStats.maxBytes)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-background/80">
+                  <div
+                    className="h-full bg-primary transition-all"
+                    style={{ width: `${cacheUsagePct}%` }}
+                  />
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-muted-foreground">
+                    Maximum cache storage (LRU eviction)
+                  </span>
+                  <div
+                    className="flex flex-wrap gap-1.5"
+                    role="group"
+                    aria-label="Cache size limit"
+                  >
+                    {AUDIO_CACHE_MB_PRESETS.map((presetMb) => {
+                      const active = audioCacheMaxMb === presetMb;
+                      return (
+                        <button
+                          key={presetMb}
+                          type="button"
+                          aria-pressed={active}
+                          data-testid={`pref-cache-limit-${presetMb}`}
+                          onClick={() => updatePreferences({ audioCacheMaxMb: presetMb })}
+                          className={`cursor-pointer rounded-md border px-2.5 py-1 font-mono text-xs font-medium transition-colors tabular-nums ${
+                            active
+                              ? "border-primary bg-primary/15 text-primary"
+                              : "border-border bg-background/60 text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {presetMb} MB
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">
+                  Max {Math.round(MAX_TTS_CACHE_ENTRY_BYTES / (1024 * 1024))} MB per audio clip.
+                  Browser SpeechSynthesis fallback is never saved to cache. Generating new uncached
+                  Sarvam voices requires an internet connection.
+                </p>
+
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
+                  {!confirmClearCache ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      data-testid="pref-clear-cache-btn"
+                      disabled={audioCacheStats.entryCount === 0}
+                      onClick={() => setConfirmClearCache(true)}
+                    >
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                      Clear Audio Cache
+                    </Button>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-medium text-foreground">
+                        Delete cached audio only?
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="destructive"
+                        data-testid="pref-clear-cache-confirm"
+                        disabled={clearingCache}
+                        onClick={() => void handleConfirmClearCache()}
+                      >
+                        {clearingCache ? "Clearing..." : "Confirm Clear Cache"}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setConfirmClearCache(false)}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  )}
+
+                  <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                    <Database className="size-3" aria-hidden="true" />
+                    Preserves trains, templates, history &amp; queue
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-secondary/30 p-3.5">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium">Offline App Updates</p>
+                  <p className="text-xs text-muted-foreground">
+                    {pwaStatus.updateStatus === "available" || pwaStatus.updateStatus === "deferred"
+                      ? isPlaybackBusy
+                        ? "Update ready. Deferred automatically until active playback completes."
+                        : "A new app version is ready to apply."
+                      : pwaStatus.swRegistered
+                        ? "Offline service worker is active. Cached TTS audio stays intact across updates."
+                        : "Checks for updated app shell assets when online."}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    data-testid="pref-check-update-btn"
+                    disabled={checkingUpdate || pwaStatus.networkStatus === "offline"}
+                    onClick={() => void handleCheckUpdate()}
+                  >
+                    <RefreshCw
+                      className={`size-3.5 ${checkingUpdate ? "animate-spin" : ""}`}
+                      aria-hidden="true"
+                    />
+                    Check Updates
+                  </Button>
+                  {pwaStatus.updateStatus === "available" ||
+                  pwaStatus.updateStatus === "deferred" ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      data-testid="pref-apply-update-btn"
+                      disabled={isPlaybackBusy}
+                      onClick={handleApplyUpdate}
+                    >
+                      {isPlaybackBusy ? "Paused During Playback" : "Apply Update"}
+                    </Button>
+                  ) : null}
+                </div>
               </div>
             </div>
           </Panel>

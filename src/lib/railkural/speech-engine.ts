@@ -1,3 +1,12 @@
+import {
+  computeTtsCacheKey,
+  getCachedAudio,
+  isTtsCacheSupported,
+  putCachedAudio,
+  resolveCanonicalTtsSettings,
+  shortLanguageFromCode,
+} from "./audio-cache";
+import { isNavigatorOffline, reportNetworkFailure, reportNetworkSuccess } from "./pwa";
 import type { Language, Voice } from "./types";
 
 export type VoiceEngineMode = "idle" | "sarvam" | "browser-fallback";
@@ -79,12 +88,15 @@ export interface SarvamFetchParams {
   speaker?: string;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
+  useCache?: boolean;
 }
 
 export interface SarvamFetchSuccess {
   audioData: ArrayBuffer;
   speaker: string;
   provider: string;
+  cacheStatus: "hit" | "miss";
+  cacheKey?: string;
 }
 
 export class SarvamClientError extends Error {
@@ -99,6 +111,57 @@ export class SarvamClientError extends Error {
   }
 }
 
+export const OFFLINE_CACHE_MISS_MESSAGE =
+  "You are offline and this announcement audio is not cached locally yet. Live Sarvam TTS requires an internet connection — previously cached announcements, the TRAN intro chime, and .txt script export still work offline. Connect to the internet and retry.";
+
+const inFlightRequests = new Map<string, Promise<SarvamFetchSuccess>>();
+
+export function __clearInFlightTtsRequestsForTests(): void {
+  inFlightRequests.clear();
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw new DOMException("Request aborted", "AbortError");
+  }
+}
+
+function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    return Promise.reject(new DOMException("Request aborted", "AbortError"));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      reject(new DOMException("Request aborted", "AbortError"));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "AbortError";
+}
+
+function isLikelyNetworkError(error: unknown): boolean {
+  if (isAbortError(error)) return false;
+  if (error instanceof TypeError) return true;
+  if (error instanceof Error) {
+    return /failed to fetch|networkerror|load failed|network request failed/i.test(error.message);
+  }
+  return false;
+}
+
 export async function fetchSarvamSpeech({
   text,
   languageCode,
@@ -107,57 +170,163 @@ export async function fetchSarvamSpeech({
   speaker,
   signal,
   fetchImpl = fetch,
+  useCache = true,
 }: SarvamFetchParams): Promise<SarvamFetchSuccess> {
-  const payload: {
-    text: string;
-    languageCode: string;
-    voice: Voice;
-    model?: SarvamModelId;
-    speaker?: string;
-  } = {
-    text,
+  throwIfAborted(signal);
+
+  const canonicalSettings = resolveCanonicalTtsSettings({
     languageCode,
     voice,
-  };
-  if (model) payload.model = model;
-  if (speaker) payload.speaker = speaker;
+    model,
+    speaker,
+  });
+  const cacheActive = useCache && isTtsCacheSupported();
+  let cacheKey: string | undefined;
 
-  const init: RequestInit = {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(payload),
-  };
-  if (signal) init.signal = signal;
+  // 1. Check bounded IndexedDB audio cache first when supported
+  if (cacheActive) {
+    cacheKey = await computeTtsCacheKey({
+      text,
+      settings: canonicalSettings,
+    });
+    throwIfAborted(signal);
 
-  const response = await fetchImpl("/api/tts", init);
-
-  if (!response.ok) {
-    let message = `Voice server returned ${response.status}.`;
-    let code = response.status === 503 ? "SARVAM_UNCONFIGURED" : "SARVAM_UPSTREAM_ERROR";
-    try {
-      const payload = (await response.json()) as { error?: unknown; code?: unknown };
-      if (typeof payload.error === "string" && payload.error.length > 0) {
-        message = payload.error;
-      }
-      if (typeof payload.code === "string" && payload.code.length > 0) {
-        code = payload.code;
-      }
-    } catch {
-      // Non-JSON error response
+    const cached = await getCachedAudio(cacheKey);
+    throwIfAborted(signal);
+    if (cached) {
+      return {
+        audioData: cached.audioData.slice(0),
+        speaker: cached.speaker,
+        provider: cached.provider,
+        cacheStatus: "hit",
+        cacheKey,
+      };
     }
-    throw new SarvamClientError(message, response.status, code);
+
+    // 2. Deduplicate identical in-flight network requests
+    const existingFlight = inFlightRequests.get(cacheKey);
+    if (existingFlight) {
+      try {
+        const shared = await raceWithAbort(existingFlight, signal);
+        return {
+          ...shared,
+          audioData: shared.audioData.slice(0),
+        };
+      } catch (err) {
+        // If our own signal aborted or error was non-abort, propagate;
+        // if first caller aborted while we are still active, fall through to issue our own fetch.
+        throwIfAborted(signal);
+        if (!isAbortError(err)) {
+          throw err;
+        }
+      }
+    }
   }
 
-  const audioData = await response.arrayBuffer();
-  if (audioData.byteLength === 0) {
-    throw new SarvamClientError("Voice server returned empty audio.", 502, "SARVAM_EMPTY_AUDIO");
+  // 3. Fail fast with explicit offline guidance if offline on cache miss
+  if (isNavigatorOffline()) {
+    reportNetworkFailure();
+    throw new SarvamClientError(OFFLINE_CACHE_MISS_MESSAGE, 503, "OFFLINE_CACHE_MISS");
   }
 
+  const executeNetworkFetch = async (requestSignal?: AbortSignal): Promise<SarvamFetchSuccess> => {
+    const payload: {
+      text: string;
+      languageCode: string;
+      voice: Voice;
+      model?: SarvamModelId;
+      speaker?: string;
+    } = {
+      text,
+      languageCode,
+      voice,
+    };
+    if (model) payload.model = model;
+    if (speaker) payload.speaker = speaker;
+
+    const init: RequestInit = {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    };
+    if (requestSignal) init.signal = requestSignal;
+
+    let response: Response;
+    try {
+      response = await fetchImpl("/api/tts", init);
+    } catch (error) {
+      if (isAbortError(error)) throw error;
+      if (isNavigatorOffline() || isLikelyNetworkError(error)) {
+        reportNetworkFailure();
+        throw new SarvamClientError(OFFLINE_CACHE_MISS_MESSAGE, 503, "OFFLINE_CACHE_MISS");
+      }
+      throw error;
+    }
+
+    if (!response.ok) {
+      let message = `Voice server returned ${response.status}.`;
+      let code = response.status === 503 ? "SARVAM_UNCONFIGURED" : "SARVAM_UPSTREAM_ERROR";
+      try {
+        const errPayload = (await response.json()) as { error?: unknown; code?: unknown };
+        if (typeof errPayload.error === "string" && errPayload.error.length > 0) {
+          message = errPayload.error;
+        }
+        if (typeof errPayload.code === "string" && errPayload.code.length > 0) {
+          code = errPayload.code;
+        }
+      } catch {
+        // Non-JSON error response
+      }
+      throw new SarvamClientError(message, response.status, code);
+    }
+
+    reportNetworkSuccess();
+
+    const audioData = await response.arrayBuffer();
+    if (audioData.byteLength === 0) {
+      throw new SarvamClientError("Voice server returned empty audio.", 502, "SARVAM_EMPTY_AUDIO");
+    }
+
+    const resolvedSpeaker = response.headers.get("X-TTS-Speaker") ?? canonicalSettings.speaker;
+    const resolvedProvider = response.headers.get("X-TTS-Provider") ?? canonicalSettings.model;
+
+    if (cacheActive && cacheKey) {
+      await putCachedAudio({
+        key: cacheKey,
+        language: shortLanguageFromCode(languageCode),
+        voicePersona: resolvedSpeaker,
+        audioData: audioData.slice(0),
+        speaker: resolvedSpeaker,
+        provider: resolvedProvider,
+        settings: canonicalSettings,
+      });
+    }
+
+    return {
+      audioData,
+      speaker: resolvedSpeaker,
+      provider: resolvedProvider,
+      cacheStatus: "miss",
+      ...(cacheKey ? { cacheKey } : {}),
+    };
+  };
+
+  if (!cacheActive || !cacheKey) {
+    return executeNetworkFetch(signal);
+  }
+
+  const flightPromise = executeNetworkFetch(signal).finally(() => {
+    if (inFlightRequests.get(cacheKey!) === flightPromise) {
+      inFlightRequests.delete(cacheKey!);
+    }
+  });
+  inFlightRequests.set(cacheKey, flightPromise);
+
+  const resolved = await flightPromise;
   return {
-    audioData,
-    speaker: response.headers.get("X-TTS-Speaker") ?? "sarvam-default",
-    provider: response.headers.get("X-TTS-Provider") ?? "bulbul:v4-flash",
+    ...resolved,
+    audioData: resolved.audioData.slice(0),
   };
 }
