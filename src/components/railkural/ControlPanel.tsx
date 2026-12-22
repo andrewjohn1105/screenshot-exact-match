@@ -24,7 +24,7 @@ import { PLATFORM_NUMBERS, SAMPLE_TRAINS } from "@/lib/railkural/sample-data";
 import { useRailKural } from "@/lib/railkural/store";
 import type { Language } from "@/lib/railkural/types";
 
-import { ChoiceButton, Panel } from "./ui-bits";
+import { ChoiceButton, Panel, RadioGroup } from "./ui-bits";
 
 function Field({
   id,
@@ -226,7 +226,7 @@ export function ControlPanel() {
               aria-invalid={Boolean(errors.trainNumber)}
               value={form.trainNumber}
               onChange={(event) =>
-                updateForm({ trainNumber: event.target.value.replace(/\D/g, "") })
+                updateForm({ trainNumber: event.target.value.replace(/\D/g, "").slice(0, 6) })
               }
             />
           </Field>
@@ -245,22 +245,19 @@ export function ControlPanel() {
           <p id="type-label" className="mb-1.5 text-sm font-medium">
             Announcement type
           </p>
-          <div
-            role="radiogroup"
-            aria-labelledby="type-label"
-            className="grid grid-cols-2 gap-2 sm:grid-cols-3"
-          >
+          <RadioGroup ariaLabelledBy="type-label" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {ANNOUNCEMENT_TYPES.map((item) => (
               <ChoiceButton
                 key={item.id}
                 mode="radio"
                 selected={form.type === item.id}
+                tabIndex={form.type === item.id ? 0 : -1}
                 onClick={() => updateForm({ type: item.id })}
               >
                 {item.label}
               </ChoiceButton>
             ))}
-          </div>
+          </RadioGroup>
           <p className="mt-1.5 text-xs text-muted-foreground">{info.hint}.</p>
         </div>
 
@@ -376,24 +373,26 @@ export function ControlPanel() {
               </span>
             )}
           </p>
-          <div
-            role="radiogroup"
-            aria-labelledby="platform-label"
-            className="grid grid-cols-6 gap-2"
-          >
-            {PLATFORM_NUMBERS.map((number) => (
-              <ChoiceButton
-                key={number}
-                mode="radio"
-                label={`Platform ${number}`}
-                selected={form.platform === number}
-                onClick={() => updateForm({ platform: number })}
-                className="px-0 font-mono"
-              >
-                {number}
-              </ChoiceButton>
-            ))}
-          </div>
+          <RadioGroup ariaLabelledBy="platform-label" className="grid grid-cols-6 gap-2">
+            {PLATFORM_NUMBERS.map((number, idx) => {
+              const hasPlatformSelection =
+                form.platform !== null && PLATFORM_NUMBERS.includes(form.platform);
+              const isSelected = form.platform === number;
+              return (
+                <ChoiceButton
+                  key={number}
+                  mode="radio"
+                  label={`Platform ${number}`}
+                  selected={isSelected}
+                  tabIndex={isSelected || (!hasPlatformSelection && idx === 0) ? 0 : -1}
+                  onClick={() => updateForm({ platform: number })}
+                  className="px-0 font-mono"
+                >
+                  {number}
+                </ChoiceButton>
+              );
+            })}
+          </RadioGroup>
           {errors.platform ? (
             <p role="alert" className="mt-1.5 text-xs font-medium text-stop">
               {errors.platform}
@@ -479,10 +478,11 @@ export function ControlPanel() {
             <p id="voice-label" className="mb-1.5 text-sm font-medium">
               Voice
             </p>
-            <div role="radiogroup" aria-labelledby="voice-label" className="grid grid-cols-2 gap-2">
+            <RadioGroup ariaLabelledBy="voice-label" className="grid grid-cols-2 gap-2">
               <ChoiceButton
                 mode="radio"
                 selected={form.voice === "male"}
+                tabIndex={form.voice === "male" ? 0 : -1}
                 onClick={() => updateForm({ voice: "male" })}
               >
                 Male
@@ -490,11 +490,12 @@ export function ControlPanel() {
               <ChoiceButton
                 mode="radio"
                 selected={form.voice === "female"}
+                tabIndex={form.voice === "female" ? 0 : -1}
                 onClick={() => updateForm({ voice: "female" })}
               >
                 Female
               </ChoiceButton>
-            </div>
+            </RadioGroup>
           </div>
         </div>
 
@@ -549,38 +550,65 @@ export function ControlPanel() {
             </Button>
           </div>
           {naming ? (
-            <div className="grid gap-2 rounded-xl border bg-secondary/30 p-3">
-              <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-                <Input
-                  aria-label="Template name"
-                  placeholder="Template name"
-                  value={templateName}
-                  onChange={(event) => setTemplateName(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      submitTemplate();
-                    }
-                  }}
-                />
+            <div className="grid gap-2.5 rounded-xl border bg-secondary/30 p-3">
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
+                <div className="grid gap-1">
+                  <label
+                    htmlFor="control-template-name"
+                    className="text-[11px] font-medium text-muted-foreground"
+                  >
+                    Template name
+                  </label>
+                  <Input
+                    id="control-template-name"
+                    aria-label="Template name"
+                    placeholder="Template name"
+                    value={templateName}
+                    onChange={(event) => setTemplateName(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        submitTemplate();
+                      }
+                    }}
+                  />
+                </div>
                 <Button type="button" variant="secondary" onClick={submitTemplate}>
                   Save
                 </Button>
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
-                <Input
-                  aria-label="Template category"
-                  placeholder="Category (optional, e.g. Morning)"
-                  maxLength={40}
-                  value={templateCategory}
-                  onChange={(event) => setTemplateCategory(event.target.value)}
-                />
-                <Input
-                  aria-label="Template tags"
-                  placeholder="Tags (comma-separated, optional)"
-                  value={templateTags}
-                  onChange={(event) => setTemplateTags(event.target.value)}
-                />
+                <div className="grid gap-1">
+                  <label
+                    htmlFor="control-template-category"
+                    className="text-[11px] font-medium text-muted-foreground"
+                  >
+                    Category (optional)
+                  </label>
+                  <Input
+                    id="control-template-category"
+                    aria-label="Template category"
+                    placeholder="e.g. Morning"
+                    maxLength={40}
+                    value={templateCategory}
+                    onChange={(event) => setTemplateCategory(event.target.value)}
+                  />
+                </div>
+                <div className="grid gap-1">
+                  <label
+                    htmlFor="control-template-tags"
+                    className="text-[11px] font-medium text-muted-foreground"
+                  >
+                    Tags (comma-separated, optional)
+                  </label>
+                  <Input
+                    id="control-template-tags"
+                    aria-label="Template tags"
+                    placeholder="express, daily"
+                    value={templateTags}
+                    onChange={(event) => setTemplateTags(event.target.value)}
+                  />
+                </div>
               </div>
             </div>
           ) : (

@@ -5,7 +5,9 @@ import {
   putCachedAudio,
   resolveCanonicalTtsSettings,
   shortLanguageFromCode,
+  type TtsCacheWriteResult,
 } from "./audio-cache";
+import { prepareSpeechTextForTts } from "./pronunciation";
 import { isNavigatorOffline, reportNetworkFailure, reportNetworkSuccess } from "./pwa";
 import type { Language, Voice } from "./types";
 
@@ -97,17 +99,27 @@ export interface SarvamFetchSuccess {
   provider: string;
   cacheStatus: "hit" | "miss";
   cacheKey?: string;
+  cacheWriteResult?: TtsCacheWriteResult;
 }
 
 export class SarvamClientError extends Error {
   readonly status: number;
   readonly code: string;
+  readonly retryAfterSeconds?: number;
 
-  constructor(message: string, status: number, code = "SARVAM_REQUEST_FAILED") {
+  constructor(
+    message: string,
+    status: number,
+    code = "SARVAM_REQUEST_FAILED",
+    retryAfterSeconds?: number,
+  ) {
     super(message);
     this.name = "SarvamClientError";
     this.status = status;
     this.code = code;
+    if (retryAfterSeconds !== undefined) {
+      this.retryAfterSeconds = retryAfterSeconds;
+    }
   }
 }
 
@@ -174,6 +186,8 @@ export async function fetchSarvamSpeech({
 }: SarvamFetchParams): Promise<SarvamFetchSuccess> {
   throwIfAborted(signal);
 
+  const spokenText = prepareSpeechTextForTts(text, languageCode) || text.trim();
+
   const canonicalSettings = resolveCanonicalTtsSettings({
     languageCode,
     voice,
@@ -186,7 +200,7 @@ export async function fetchSarvamSpeech({
   // 1. Check bounded IndexedDB audio cache first when supported
   if (cacheActive) {
     cacheKey = await computeTtsCacheKey({
-      text,
+      text: spokenText,
       settings: canonicalSettings,
     });
     throwIfAborted(signal);
@@ -237,7 +251,7 @@ export async function fetchSarvamSpeech({
       model?: SarvamModelId;
       speaker?: string;
     } = {
-      text,
+      text: spokenText,
       languageCode,
       voice,
     };
@@ -267,7 +281,26 @@ export async function fetchSarvamSpeech({
 
     if (!response.ok) {
       let message = `Voice server returned ${response.status}.`;
-      let code = response.status === 503 ? "SARVAM_UNCONFIGURED" : "SARVAM_UPSTREAM_ERROR";
+      let code =
+        response.status === 503
+          ? "SARVAM_UNCONFIGURED"
+          : response.status === 429
+            ? "TTS_RATE_LIMITED"
+            : response.status === 402
+              ? "SARVAM_QUOTA_EXCEEDED"
+              : response.status === 504
+                ? "SARVAM_TIMEOUT"
+                : response.status === 413
+                  ? "PAYLOAD_TOO_LARGE"
+                  : "SARVAM_UPSTREAM_ERROR";
+
+      const rawRetryAfter = response.headers?.get("retry-after");
+      const parsedRetry = rawRetryAfter ? Number(rawRetryAfter.trim()) : NaN;
+      const retryAfterSeconds =
+        Number.isFinite(parsedRetry) && parsedRetry > 0
+          ? Math.max(1, Math.min(120, Math.ceil(parsedRetry)))
+          : undefined;
+
       try {
         const errPayload = (await response.json()) as { error?: unknown; code?: unknown };
         if (typeof errPayload.error === "string" && errPayload.error.length > 0) {
@@ -279,7 +312,7 @@ export async function fetchSarvamSpeech({
       } catch {
         // Non-JSON error response
       }
-      throw new SarvamClientError(message, response.status, code);
+      throw new SarvamClientError(message, response.status, code, retryAfterSeconds);
     }
 
     reportNetworkSuccess();
@@ -292,12 +325,13 @@ export async function fetchSarvamSpeech({
     const resolvedSpeaker = response.headers.get("X-TTS-Speaker") ?? canonicalSettings.speaker;
     const resolvedProvider = response.headers.get("X-TTS-Provider") ?? canonicalSettings.model;
 
+    let cacheWriteResult: TtsCacheWriteResult | undefined;
     if (cacheActive && cacheKey) {
-      await putCachedAudio({
+      cacheWriteResult = await putCachedAudio({
         key: cacheKey,
         language: shortLanguageFromCode(languageCode),
         voicePersona: resolvedSpeaker,
-        audioData: audioData.slice(0),
+        audioData,
         speaker: resolvedSpeaker,
         provider: resolvedProvider,
         settings: canonicalSettings,
@@ -310,6 +344,7 @@ export async function fetchSarvamSpeech({
       provider: resolvedProvider,
       cacheStatus: "miss",
       ...(cacheKey ? { cacheKey } : {}),
+      ...(cacheWriteResult ? { cacheWriteResult } : {}),
     };
   };
 

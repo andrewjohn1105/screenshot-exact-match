@@ -14,7 +14,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { ChoiceButton, PageHeader, Panel } from "@/components/railkural/ui-bits";
+import { ChoiceButton, PageHeader, Panel, RadioGroup } from "@/components/railkural/ui-bits";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
@@ -281,11 +281,12 @@ export function PreferencesPage() {
                               key={option.id}
                               type="button"
                               aria-pressed={isSelected}
+                              aria-label={`${title} default female voice ${option.label}`}
                               data-testid={`pref-voice-${lang}-${option.id}`}
                               onClick={() =>
                                 updatePreferences({ auditionVoices: { [lang]: option.id } })
                               }
-                              className={`cursor-pointer rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                              className={`cursor-pointer rounded-md border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden ${
                                 isSelected
                                   ? "border-primary bg-primary/15 text-primary"
                                   : "border-border bg-background/60 text-muted-foreground hover:text-foreground"
@@ -298,11 +299,12 @@ export function PreferencesPage() {
                         <button
                           type="button"
                           aria-pressed={selected === "default"}
+                          aria-label={`${title} default female voice Default (v4)`}
                           data-testid={`pref-voice-${lang}-default`}
                           onClick={() =>
                             updatePreferences({ auditionVoices: { [lang]: "default" } })
                           }
-                          className={`cursor-pointer rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                          className={`cursor-pointer rounded-md border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden ${
                             selected === "default"
                               ? "border-primary bg-primary/15 text-primary"
                               : "border-border bg-background/60 text-muted-foreground hover:text-foreground"
@@ -461,15 +463,15 @@ export function PreferencesPage() {
                 <p id="pref-voice-gender-label" className="mb-1.5 text-sm font-medium">
                   Default voice gender
                 </p>
-                <div
-                  role="radiogroup"
-                  aria-labelledby="pref-voice-gender-label"
+                <RadioGroup
+                  ariaLabelledBy="pref-voice-gender-label"
                   className="grid grid-cols-2 gap-2"
                 >
                   <ChoiceButton
                     mode="radio"
                     label="Default voice Male"
                     selected={formPreferences.voice === "male"}
+                    tabIndex={formPreferences.voice === "male" ? 0 : -1}
                     onClick={() => updatePreferences({ formPreferences: { voice: "male" } })}
                   >
                     Male
@@ -478,11 +480,12 @@ export function PreferencesPage() {
                     mode="radio"
                     label="Default voice Female"
                     selected={formPreferences.voice === "female"}
+                    tabIndex={formPreferences.voice === "female" ? 0 : -1}
                     onClick={() => updatePreferences({ formPreferences: { voice: "female" } })}
                   >
                     Female
                   </ChoiceButton>
-                </div>
+                </RadioGroup>
               </div>
 
               <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border bg-secondary/30 p-3.5">
@@ -673,7 +676,7 @@ export function PreferencesPage() {
                           aria-pressed={active}
                           data-testid={`pref-cache-limit-${presetMb}`}
                           onClick={() => updatePreferences({ audioCacheMaxMb: presetMb })}
-                          className={`cursor-pointer rounded-md border px-2.5 py-1 font-mono text-xs font-medium transition-colors tabular-nums ${
+                          className={`cursor-pointer rounded-md border px-2.5 py-1 font-mono text-xs font-medium transition-colors tabular-nums focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden ${
                             active
                               ? "border-primary bg-primary/15 text-primary"
                               : "border-border bg-background/60 text-muted-foreground hover:text-foreground"
@@ -691,6 +694,33 @@ export function PreferencesPage() {
                   Browser SpeechSynthesis fallback is never saved to cache. Generating new uncached
                   Sarvam voices requires an internet connection.
                 </p>
+
+                <div
+                  data-testid="pref-cache-diagnostics"
+                  className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/50 bg-background/40 px-2.5 py-1.5 font-mono text-[11px] text-muted-foreground tabular-nums"
+                >
+                  <span>
+                    Hits {audioCacheStats.diagnostics?.hits ?? 0} · Misses{" "}
+                    {audioCacheStats.diagnostics?.misses ?? 0} · Evicted{" "}
+                    {audioCacheStats.diagnostics?.evictedCount ?? 0}
+                  </span>
+                  <span>
+                    {audioCacheStats.storageEstimate?.supported &&
+                    audioCacheStats.storageEstimate.remainingBytes !== null
+                      ? `Browser storage free: ${formatBytesCompact(audioCacheStats.storageEstimate.remainingBytes)}`
+                      : "Browser quota estimate unavailable"}
+                  </span>
+                </div>
+
+                {audioCacheStats.diagnostics?.lastStatusMessage ? (
+                  <p
+                    role="status"
+                    data-testid="pref-cache-quota-notice"
+                    className="mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-xs text-foreground"
+                  >
+                    {audioCacheStats.diagnostics.lastStatusMessage}
+                  </p>
+                ) : null}
 
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
                   {!confirmClearCache ? (

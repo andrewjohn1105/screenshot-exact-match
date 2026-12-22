@@ -45,8 +45,59 @@ function safeStringify(value: unknown): string {
   }
 }
 
+export function isClientAbortError(error: unknown, depth = 0): boolean {
+  if (error == null || depth > 5) return false;
+  if (
+    typeof DOMException !== "undefined" &&
+    error instanceof DOMException &&
+    error.name === "AbortError"
+  ) {
+    return true;
+  }
+  if (!(error instanceof Error)) return false;
+
+  const { code, cause } = error as { code?: unknown; cause?: unknown };
+  if (error.name === "AbortError" || code === "ERR_STREAM_PREMATURE_CLOSE") {
+    return true;
+  }
+
+  const msg = error.message.trim().toLowerCase();
+  if (msg === "aborted" || msg === "the request was aborted." || msg === "request aborted") {
+    return true;
+  }
+  if (code === "ECONNRESET" && msg.includes("aborted")) {
+    return true;
+  }
+
+  if (cause !== undefined && cause !== error) {
+    return isClientAbortError(cause, depth + 1);
+  }
+  return false;
+}
+
 function isErrorLike(value: unknown): value is Error {
   return value instanceof Error;
+}
+
+function isClientAbortLogArgs(args: unknown[]): boolean {
+  if (args.length === 0) return false;
+  let sawAbort = false;
+  for (const arg of args) {
+    if (isErrorLike(arg)) {
+      if (!isClientAbortError(arg)) return false;
+      sawAbort = true;
+      continue;
+    }
+    if (
+      arg != null &&
+      typeof arg === "object" &&
+      "cause" in arg &&
+      isClientAbortError((arg as { cause?: unknown }).cause)
+    ) {
+      sawAbort = true;
+    }
+  }
+  return sawAbort;
 }
 
 // Wrap console.error so errors logged by any layer — including h3's internal
@@ -54,6 +105,9 @@ function isErrorLike(value: unknown): value is Error {
 // recorded for consumeLastCapturedError and expanded before serialization.
 const originalConsoleError = console.error.bind(console);
 console.error = (...args: unknown[]) => {
+  if (isClientAbortLogArgs(args)) {
+    return;
+  }
   const expanded = args.map((arg) => {
     if (!isErrorLike(arg)) return arg;
     record(arg);
@@ -63,10 +117,18 @@ console.error = (...args: unknown[]) => {
 };
 
 if (typeof globalThis.addEventListener === "function") {
-  globalThis.addEventListener("error", (event) => record((event as ErrorEvent).error ?? event));
-  globalThis.addEventListener("unhandledrejection", (event) =>
-    record((event as PromiseRejectionEvent).reason),
-  );
+  globalThis.addEventListener("error", (event) => {
+    const err = (event as ErrorEvent).error ?? event;
+    if (!isClientAbortError(err)) {
+      record(err);
+    }
+  });
+  globalThis.addEventListener("unhandledrejection", (event) => {
+    const reason = (event as PromiseRejectionEvent).reason;
+    if (!isClientAbortError(reason)) {
+      record(reason);
+    }
+  });
 }
 
 export function consumeLastCapturedError(): unknown {

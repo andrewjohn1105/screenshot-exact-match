@@ -1,4 +1,4 @@
-import { getOrderedLanguages, validateForm } from "./announcements";
+import { getOrderedLanguages, normalizeTrainNumber, validateForm } from "./announcements";
 import { FEMALE_AUDITION_CATALOG } from "./speech-engine";
 import type {
   AnnouncementForm,
@@ -120,7 +120,7 @@ export function encodeSharePreset(
 
   const wire: WireSharePresetV1 = {
     ver: 1,
-    n: form.trainNumber.trim().slice(0, 6),
+    n: normalizeTrainNumber(form.trainNumber).slice(0, 6),
     nm: form.trainName.trim().slice(0, 60),
     t: form.type,
     pf: form.platform,
@@ -203,7 +203,8 @@ export function parseSharePresetParam(rawParam: string): ParseSharePresetResult 
     };
   }
 
-  const trainNumber = typeof parsedRaw["n"] === "string" ? parsedRaw["n"].trim() : "";
+  const trainNumber =
+    typeof parsedRaw["n"] === "string" ? normalizeTrainNumber(parsedRaw["n"]) : "";
   const trainName = typeof parsedRaw["nm"] === "string" ? parsedRaw["nm"].trim() : "";
   const typeRaw = parsedRaw["t"];
   const platformRaw = parsedRaw["pf"];

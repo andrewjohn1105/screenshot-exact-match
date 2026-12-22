@@ -185,103 +185,193 @@ export function HistoryPage() {
                         </p>
                       ) : null}
                       <div className="grid gap-2 sm:grid-cols-[7rem_minmax(0,1fr)]">
-                        <Input
-                          aria-label="Clone train number"
-                          className="font-mono"
-                          maxLength={6}
-                          value={cloneForm.trainNumber}
-                          onChange={(event) =>
-                            updateCloneField({
-                              trainNumber: event.target.value.replace(/\D/g, ""),
-                            })
-                          }
-                        />
-                        <Input
-                          aria-label="Clone train name"
-                          value={cloneForm.trainName}
-                          onChange={(event) => updateCloneField({ trainName: event.target.value })}
-                        />
-                      </div>
-                      <div className="grid gap-2 sm:grid-cols-3">
-                        <select
-                          aria-label="Clone announcement type"
-                          className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
-                          value={cloneForm.type}
-                          onChange={(event) =>
-                            updateCloneField({
-                              type: event.target.value as AnnouncementForm["type"],
-                            })
-                          }
-                        >
-                          {ANNOUNCEMENT_TYPES.map((item) => (
-                            <option key={item.id} value={item.id}>
-                              {item.label}
-                            </option>
-                          ))}
-                        </select>
-                        <select
-                          aria-label="Clone platform number"
-                          className="h-9 rounded-md border border-input bg-background px-2.5 font-mono text-sm"
-                          value={cloneForm.platform ?? ""}
-                          onChange={(event) =>
-                            updateCloneField({
-                              platform: event.target.value ? Number(event.target.value) : null,
-                            })
-                          }
-                        >
-                          {PLATFORM_NUMBERS.map((pf) => (
-                            <option key={pf} value={pf}>
-                              Platform {pf}
-                            </option>
-                          ))}
-                        </select>
-                        {cloneForm.type === "late" ? (
+                        <div className="grid gap-1">
+                          <label
+                            htmlFor={`clone-train-num-${entry.id}`}
+                            className="text-[11px] font-medium text-muted-foreground"
+                          >
+                            Train no.
+                          </label>
                           <Input
-                            aria-label="Clone delay minutes"
+                            id={`clone-train-num-${entry.id}`}
+                            aria-label="Clone train number"
                             inputMode="numeric"
-                            placeholder="Delay (min)"
                             className="font-mono"
-                            value={cloneForm.delayMinutes}
+                            maxLength={6}
+                            value={cloneForm.trainNumber}
                             onChange={(event) =>
                               updateCloneField({
-                                delayMinutes: event.target.value.replace(/\D/g, ""),
+                                trainNumber: event.target.value.replace(/\D/g, "").slice(0, 6),
                               })
                             }
                           />
-                        ) : (
-                          <div className="flex items-center gap-2 rounded-md border border-input bg-background px-2.5 text-xs">
-                            <Switch
-                              checked={cloneForm.playAd}
-                              onCheckedChange={(checked) => updateCloneField({ playAd: checked })}
+                        </div>
+                        <div className="grid gap-1">
+                          <label
+                            htmlFor={`clone-train-name-${entry.id}`}
+                            className="text-[11px] font-medium text-muted-foreground"
+                          >
+                            Train name
+                          </label>
+                          <Input
+                            id={`clone-train-name-${entry.id}`}
+                            aria-label="Clone train name"
+                            value={cloneForm.trainName}
+                            onChange={(event) =>
+                              updateCloneField({ trainName: event.target.value })
+                            }
+                          />
+                        </div>
+                      </div>
+                      <div className="grid gap-2 sm:grid-cols-3">
+                        <div className="grid gap-1">
+                          <label
+                            htmlFor={`clone-type-${entry.id}`}
+                            className="text-[11px] font-medium text-muted-foreground"
+                          >
+                            Type
+                          </label>
+                          <select
+                            id={`clone-type-${entry.id}`}
+                            aria-label="Clone announcement type"
+                            className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
+                            value={cloneForm.type}
+                            onChange={(event) => {
+                              const nextType = event.target.value as AnnouncementForm["type"];
+                              updateCloneField({
+                                type: nextType,
+                                platform:
+                                  typeInfo(nextType).needsPlatform && cloneForm.platform === null
+                                    ? 1
+                                    : cloneForm.platform,
+                              });
+                            }}
+                          >
+                            {ANNOUNCEMENT_TYPES.map((item) => (
+                              <option key={item.id} value={item.id}>
+                                {item.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="grid gap-1">
+                          <label
+                            htmlFor={`clone-platform-${entry.id}`}
+                            className="text-[11px] font-medium text-muted-foreground"
+                          >
+                            Platform
+                          </label>
+                          <select
+                            id={`clone-platform-${entry.id}`}
+                            aria-label="Clone platform number"
+                            className="h-9 rounded-md border border-input bg-background px-2.5 font-mono text-sm"
+                            value={cloneForm.platform ?? ""}
+                            onChange={(event) =>
+                              updateCloneField({
+                                platform: event.target.value ? Number(event.target.value) : null,
+                              })
+                            }
+                          >
+                            {!typeInfo(cloneForm.type).needsPlatform ||
+                            cloneForm.platform === null ? (
+                              <option value="">-- (None)</option>
+                            ) : null}
+                            {PLATFORM_NUMBERS.map((pf) => (
+                              <option key={pf} value={pf}>
+                                Platform {pf}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        {cloneForm.type === "late" ? (
+                          <div className="grid gap-1">
+                            <label
+                              htmlFor={`clone-delay-${entry.id}`}
+                              className="text-[11px] font-medium text-muted-foreground"
+                            >
+                              Delay (min)
+                            </label>
+                            <Input
+                              id={`clone-delay-${entry.id}`}
+                              aria-label="Clone delay minutes"
+                              inputMode="numeric"
+                              placeholder="Delay (min)"
+                              className="font-mono"
+                              value={cloneForm.delayMinutes}
+                              onChange={(event) =>
+                                updateCloneField({
+                                  delayMinutes: event.target.value.replace(/\D/g, ""),
+                                })
+                              }
                             />
-                            <span>Include ad</span>
+                          </div>
+                        ) : (
+                          <div className="flex items-end">
+                            <label
+                              htmlFor={`clone-play-ad-${entry.id}`}
+                              className="flex h-9 w-full items-center gap-2 rounded-md border border-input bg-background px-2.5 text-xs"
+                            >
+                              <Switch
+                                id={`clone-play-ad-${entry.id}`}
+                                checked={cloneForm.playAd}
+                                onCheckedChange={(checked) => updateCloneField({ playAd: checked })}
+                              />
+                              <span>Include ad</span>
+                            </label>
                           </div>
                         )}
                       </div>
                       <div className="grid gap-2 sm:grid-cols-2">
-                        <Input
-                          aria-label="Clone origin station"
-                          value={cloneForm.station}
-                          onChange={(event) => updateCloneField({ station: event.target.value })}
-                        />
-                        <Input
-                          aria-label="Clone destination"
-                          value={cloneForm.destination}
-                          onChange={(event) =>
-                            updateCloneField({ destination: event.target.value })
-                          }
-                        />
+                        <div className="grid gap-1">
+                          <label
+                            htmlFor={`clone-origin-${entry.id}`}
+                            className="text-[11px] font-medium text-muted-foreground"
+                          >
+                            Origin station
+                          </label>
+                          <Input
+                            id={`clone-origin-${entry.id}`}
+                            aria-label="Clone origin station"
+                            value={cloneForm.station}
+                            onChange={(event) => updateCloneField({ station: event.target.value })}
+                          />
+                        </div>
+                        <div className="grid gap-1">
+                          <label
+                            htmlFor={`clone-dest-${entry.id}`}
+                            className="text-[11px] font-medium text-muted-foreground"
+                          >
+                            Destination
+                          </label>
+                          <Input
+                            id={`clone-dest-${entry.id}`}
+                            aria-label="Clone destination"
+                            value={cloneForm.destination}
+                            onChange={(event) =>
+                              updateCloneField({ destination: event.target.value })
+                            }
+                          />
+                        </div>
                       </div>
                       {cloneForm.playAd ? (
-                        <Input
-                          aria-label="Clone custom advertisement"
-                          placeholder="Custom advertisement text (optional)"
-                          maxLength={300}
-                          value={cloneForm.customAdText ?? ""}
-                          onChange={(event) =>
-                            updateCloneField({ customAdText: event.target.value })
-                          }
-                        />
+                        <div className="grid gap-1">
+                          <label
+                            htmlFor={`clone-ad-${entry.id}`}
+                            className="text-[11px] font-medium text-muted-foreground"
+                          >
+                            Custom advertisement (optional)
+                          </label>
+                          <Input
+                            id={`clone-ad-${entry.id}`}
+                            aria-label="Clone custom advertisement"
+                            placeholder="Custom advertisement text (optional)"
+                            maxLength={300}
+                            value={cloneForm.customAdText ?? ""}
+                            onChange={(event) =>
+                              updateCloneField({ customAdText: event.target.value })
+                            }
+                          />
+                        </div>
                       ) : null}
                       <div className="flex flex-wrap gap-2">
                         <Button type="button" size="sm" onClick={() => handleGenerateClone(false)}>

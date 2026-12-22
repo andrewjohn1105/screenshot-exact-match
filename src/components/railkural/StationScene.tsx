@@ -129,7 +129,7 @@ export function StationScene({ form }: { form: AnnouncementForm }) {
 
   return (
     <section
-      aria-label="2.5D station simulation viewport and camera controls"
+      aria-label="Station simulation viewport and camera controls"
       className="overflow-hidden rounded-2xl border bg-card shadow-lg shadow-background/40"
     >
       {/* 3D WebGL Simulation Viewport (falls back to 2.5D SVG if WebGL unavailable) */}

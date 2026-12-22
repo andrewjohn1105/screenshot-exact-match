@@ -18,7 +18,11 @@ export function statusFor(form: AnnouncementForm): TrainStatus {
     case "departing":
       return { text: "DEPARTING", tone: "go", trainPresent: true };
     case "late":
-      return { text: `LATE ${Number(form.delayMinutes) || 0} MIN`, tone: "stop", trainPresent: false };
+      return {
+        text: `LATE ${Number(form.delayMinutes) || 0} MIN`,
+        tone: "stop",
+        trainPresent: false,
+      };
     case "cancelled":
       return { text: "CANCELLED", tone: "stop", trainPresent: false };
     case "coach_position":

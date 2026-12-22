@@ -36,6 +36,7 @@ import { MAX_RECENT_TRAINS, STORAGE_KEYS } from "@/lib/railkural/storage";
 import { RailKuralProvider, useRailKural } from "@/lib/railkural/store";
 import type { SampleTrain } from "@/lib/railkural/types";
 import { PreferencesPage } from "@/routes/preferences";
+import { RequestsPage } from "@/routes/requests";
 
 function makeCustomTrain(number: string, name = `Special ${number}`): SampleTrain {
   return {
@@ -482,5 +483,88 @@ describe("Phase 6 Step 3: Favourite & Recent Trains + Train Editor", () => {
       });
       container.remove();
     }
+  });
+
+  it("preserves leading zeros and rejects malformed or all-zero train numbers across TrainDatabase, Requests, favourites, and recents", async () => {
+    let storeRef!: ReturnType<typeof useRailKural>;
+    const first = render(
+      <RailKuralProvider>
+        <StoreHarness
+          onReady={(s) => {
+            storeRef = s;
+          }}
+        />
+        <TrainDatabase />
+        <RequestsPage />
+      </RailKuralProvider>,
+    );
+
+    const addTrainForm = screen.getByRole("button", { name: /Save train/i }).closest("form")!;
+
+    // Rejects all-zero train number in TrainDatabase
+    fireEvent.change(within(addTrainForm).getByLabelText("Train number"), {
+      target: { value: "00000" },
+    });
+    fireEvent.change(within(addTrainForm).getByLabelText("Train name"), {
+      target: { value: "Bad Special" },
+    });
+    fireEvent.change(within(addTrainForm).getByLabelText("Origin station"), {
+      target: { value: "Chennai" },
+    });
+    fireEvent.change(within(addTrainForm).getByLabelText("Destination station"), {
+      target: { value: "Madurai" },
+    });
+    fireEvent.click(within(addTrainForm).getByRole("button", { name: /Save train/i }));
+    expect(screen.getByTestId("add-train-error")).toHaveTextContent(/all zeros/i);
+
+    // Accepts leading-zero train number 06001 and preserves exact string
+    fireEvent.change(within(addTrainForm).getByLabelText("Train number"), {
+      target: { value: "06001" },
+    });
+    fireEvent.change(within(addTrainForm).getByLabelText("Train name"), {
+      target: { value: "Tambaram Special" },
+    });
+    fireEvent.click(within(addTrainForm).getByRole("button", { name: /Save train/i }));
+    expect(screen.getByText("06001")).toBeInTheDocument();
+    expect(screen.getByText("Tambaram Special")).toBeInTheDocument();
+
+    // Favourites/recents reject malformed & preserve leading zeros
+    act(() => {
+      storeRef.toggleFavouriteTrain("00000");
+      storeRef.toggleFavouriteTrain("06001");
+      storeRef.recordRecentTrain("123");
+      storeRef.recordRecentTrain("06001");
+    });
+    expect(storeRef.favouriteTrains).toEqual(["06001"]);
+    expect(storeRef.recentTrains).toEqual(["06001"]);
+
+    // RequestsPage uses canonical 4-6 digit validation and preserves leading zeros
+    const requestForm = screen.getByRole("button", { name: /Add request/i }).closest("form")!;
+    const reqNumInput = within(requestForm).getByLabelText(/Train number/i);
+    const reqNameInput = within(requestForm).getByLabelText(/Train name/i);
+
+    fireEvent.change(reqNumInput, { target: { value: "0000" } });
+    fireEvent.change(reqNameInput, { target: { value: "Invalid Request" } });
+    fireEvent.click(within(requestForm).getByRole("button", { name: /Add request/i }));
+    expect(within(requestForm).getByRole("alert")).toHaveTextContent(/all zeros/i);
+
+    fireEvent.change(reqNumInput, { target: { value: "06001" } });
+    fireEvent.change(reqNameInput, { target: { value: "Tambaram Special" } });
+    fireEvent.click(within(requestForm).getByRole("button", { name: /Add request/i }));
+    expect(screen.getAllByText("06001").length).toBeGreaterThanOrEqual(2);
+
+    first.unmount();
+
+    // Verify 06001 custom train, favourite, recent, and request survive reload with leading zero intact
+    render(
+      <RailKuralProvider>
+        <StoreHarness />
+      </RailKuralProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("favs-json")).toHaveTextContent('["06001"]');
+      expect(screen.getByTestId("recents-json")).toHaveTextContent('["06001"]');
+      expect(screen.getByTestId("customs-json")).toHaveTextContent('"number":"06001"');
+    });
   });
 });

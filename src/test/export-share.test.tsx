@@ -735,6 +735,41 @@ describe("Phase 6 Step 5 — WAV Export, TXT Export & Shareable Preset URLs", ()
       .replace(/\//g, "_")
       .replace(/=+$/g, "");
     expect(parseSharePresetParam(badToken).ok).toBe(false);
+
+    // All-zero train number rejected in share preset
+    const allZeroBytes = new TextEncoder().encode(
+      JSON.stringify({
+        ver: 1,
+        n: "00000",
+        nm: "Zero Express",
+        t: "arriving",
+        pf: 1,
+        st: "Chennai Egmore",
+        ds: "Madurai",
+        l: ["ta"],
+        vc: "female",
+        ad: false,
+      }),
+    );
+    const allZeroToken = btoa(String.fromCharCode(...allZeroBytes))
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/g, "");
+    expect(parseSharePresetParam(allZeroToken).ok).toBe(false);
+
+    // Leading-zero train number round-trips intact through share URL & filenames
+    const leadingZeroUrl = buildSharePresetUrl(
+      { ...form, trainNumber: "06001" },
+      "https://railkural.example",
+    );
+    const leadingParam = new URL(leadingZeroUrl).searchParams.get(SHARE_QUERY_PARAM)!;
+    const decodedLeading = parseSharePresetParam(leadingParam);
+    expect(decodedLeading.ok).toBe(true);
+    if (decodedLeading.ok) {
+      expect(decodedLeading.preset.form.trainNumber).toBe("06001");
+    }
+    expect(buildWavFilename("06001", "full")).toBe("RailKural_06001_Full_Announcement.wav");
+    expect(buildTextFilename("06001")).toBe("RailKural_06001_Scripts.txt");
   });
 
   it("keeps live playback completely unaffected during WAV export and disables only the active export button", async () => {

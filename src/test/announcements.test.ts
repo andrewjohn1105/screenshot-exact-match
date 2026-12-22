@@ -3,8 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   generateAnnouncement,
   getOrderedLanguages,
+  isValidTrainNumber,
+  normalizeTrainNumber,
   spellDigits,
   validateForm,
+  validateTrainNumber,
 } from "@/lib/railkural/announcements";
 import { DEFAULT_FORM } from "@/lib/railkural/sample-data";
 import type { AnnouncementForm } from "@/lib/railkural/types";
@@ -52,9 +55,9 @@ describe("announcement script", () => {
     );
 
     expect(script.sections[1]?.text).toBe(
-      "यात्रीगण कृपया ध्यान दें। गाड़ी संख्या एक दो छह तीन चार, कन्याकुमारी सुपरफास्ट एक्सप्रेस, कन्याकुमारी से नागरकोविल, तिरुनेलवेली, मदुरै, तिरुच्चिराप्पल्ली, विलुप्पुरम और ताम्बरम होते हुए चेन्नई एगमोर जाने वाली, थोड़ी ही देर में चेन्नई एगमोर के प्लेटफ़ॉर्म क्रमांक तीन पर आ रही है।",
+      "यात्रीगण कृपया ध्यान दें। गाड़ी संख्या एक दो छह तीन चार, कन्याकुमारी सुपरफास्ट एक्सप्रेस, कन्याकुमारी से नागरकोविल, तिरुनेलवेली, मदुरै, तिरुच्चिराप्पल्ली, विलुप्पुरम और ताम्बरम होते हुए चेन्नई एगमोर जाने वाली, थोड़ी ही देर में कन्याकुमारी के प्लेटफ़ॉर्म क्रमांक तीन पर आ रही है।",
     );
-    expect(script.sections[1]?.text).toContain("चेन्नई एगमोर के प्लेटफ़ॉर्म क्रमांक तीन पर आ रही है।");
+    expect(script.sections[1]?.text).toContain("कन्याकुमारी के प्लेटफ़ॉर्म क्रमांक तीन पर आ रही है।");
 
     expect(script.sections[2]?.text).toBe(
       "May I have your attention please. Train number one two six three four, Kanyakumari Superfast Express, from Kanyakumari to Chennai Egmore via Nagercoil, Tirunelveli, Madurai, Tiruchchirappalli, Villupuram and Tambaram, is arriving shortly on platform number three.",
@@ -114,10 +117,60 @@ describe("announcement script", () => {
     expect(script.sections[3]?.text).toContain("platform number five");
   });
 
-  it("spells train numbers digit by digit in Tamil, Hindi, and English", () => {
+  it("spells train numbers digit by digit in Tamil, Hindi, and English including leading zeros", () => {
     expect(spellDigits("12634", "ta")).toBe("ஒன்று, இரண்டு, ஆறு, மூன்று, நான்கு");
     expect(spellDigits("12634", "hi")).toBe("एक दो छह तीन चार");
     expect(spellDigits("12634", "en")).toBe("one two six three four");
+    expect(spellDigits("06001", "ta")).toBe("பூஜ்ஜியம், ஆறு, பூஜ்ஜியம், பூஜ்ஜியம், ஒன்று");
+    expect(spellDigits("06001", "hi")).toBe("शून्य छह शून्य शून्य एक");
+    expect(spellDigits("06001", "en")).toBe("zero six zero zero one");
+  });
+
+  it("generates grammatically accurate Hindi scripts across all announcement types", () => {
+    const hiForm: AnnouncementForm = {
+      ...base,
+      trainNumber: "02631",
+      trainName: "Nellai Express",
+      station: "Chennai Egmore",
+      destination: "Tirunelveli",
+      via: "Tambaram, Madurai",
+      platform: 5,
+      languages: ["hi"],
+      playAd: false,
+      delayMinutes: "25",
+      coaches: "SLR, GS, S1, B1",
+    };
+
+    const onPlatform = generateAnnouncement({ ...hiForm, type: "on_platform" }).sections[0]?.text;
+    expect(onPlatform).toBe(
+      "यात्रीगण कृपया ध्यान दें। गाड़ी संख्या शून्य दो छह तीन एक, नेल्लै एक्सप्रेस, चेन्नई एगमोर से ताम्बरम और मदुरै होते हुए तिरुनेलवेली जाने वाली, प्लेटफ़ॉर्म क्रमांक पांच पर खड़ी है।",
+    );
+
+    const arriving = generateAnnouncement({ ...hiForm, type: "arriving" }).sections[0]?.text;
+    expect(arriving).toBe(
+      "यात्रीगण कृपया ध्यान दें। गाड़ी संख्या शून्य दो छह तीन एक, नेल्लै एक्सप्रेस, चेन्नई एगमोर से ताम्बरम और मदुरै होते हुए तिरुनेलवेली जाने वाली, थोड़ी ही देर में चेन्नई एगमोर के प्लेटफ़ॉर्म क्रमांक पांच पर आ रही है।",
+    );
+
+    const departing = generateAnnouncement({ ...hiForm, type: "departing" }).sections[0]?.text;
+    expect(departing).toBe(
+      "यात्रीगण कृपया ध्यान दें। गाड़ी संख्या शून्य दो छह तीन एक, नेल्लै एक्सप्रेस, चेन्नई एगमोर से ताम्बरम और मदुरै होते हुए तिरुनेलवेली जाने वाली, चेन्नई एगमोर के प्लेटफ़ॉर्म क्रमांक पांच से रवाना होने के लिए तैयार है। यात्रियों से अनुरोध है कि वे अपना स्थान ग्रहण करें।",
+    );
+
+    const late = generateAnnouncement({ ...hiForm, type: "late" }).sections[0]?.text;
+    expect(late).toBe(
+      "यात्रीगण कृपया ध्यान दें। गाड़ी संख्या शून्य दो छह तीन एक, नेल्लै एक्सप्रेस, चेन्नई एगमोर से ताम्बरम और मदुरै होते हुए तिरुनेलवेली जाने वाली, अपने निर्धारित समय से 25 मिनट की देरी से चल रही है। आपको हुई असुविधा के लिए हमें खेद है।",
+    );
+
+    const cancelled = generateAnnouncement({ ...hiForm, type: "cancelled" }).sections[0]?.text;
+    expect(cancelled).toBe(
+      "यात्रीगण कृपया ध्यान दें। गाड़ी संख्या शून्य दो छह तीन एक, नेल्लै एक्सप्रेस, चेन्नई एगमोर से ताम्बरम और मदुरै होते हुए तिरुनेलवेली जाने वाली, आज रद्द कर दी गई है। आपको हुई असुविधा के लिए हमें खेद है।",
+    );
+
+    const coachPos = generateAnnouncement({ ...hiForm, type: "coach_position" }).sections[0]?.text;
+    expect(coachPos).toBe(
+      "यात्रीगण कृपया ध्यान दें। प्लेटफ़ॉर्म क्रमांक पांच पर, चेन्नई एगमोर से ताम्बरम और मदुरै होते हुए तिरुनेलवेली जाने वाली, गाड़ी संख्या शून्य दो छह तीन एक, नेल्लै एक्सप्रेस के डिब्बों की स्थिति इंजन से पीछे की ओर इस प्रकार है: SLR, GS, S1, B1।",
+    );
+    expect(coachPos).not.toContain("जाने वाली के डिब्बों");
   });
 });
 
@@ -140,6 +193,22 @@ describe("form validation", () => {
           .join(" "),
       );
     }
+  });
+
+  it("accepts leading-zero train numbers without stripping zeros and rejects all-zero or malformed values", () => {
+    for (const leadingZero of ["06001", "02631", "00412", " 06001 "]) {
+      expect(validateTrainNumber(leadingZero)).toBeUndefined();
+      expect(isValidTrainNumber(leadingZero)).toBe(true);
+      expect(validateForm({ ...base, trainNumber: leadingZero })).toEqual({});
+    }
+    expect(normalizeTrainNumber(" 06001 ")).toBe("06001");
+
+    for (const invalid of ["", "123", "1234567", "12A34", "12 34", "0000", "00000", "000000"]) {
+      expect(isValidTrainNumber(invalid)).toBe(false);
+      expect(validateTrainNumber(invalid)).toBeDefined();
+      expect(validateForm({ ...base, trainNumber: invalid })).toHaveProperty("trainNumber");
+    }
+    expect(validateTrainNumber("00000")).toMatch(/all zeros/i);
   });
 
   it("rejects train numbers outside the four-to-six digit range", () => {

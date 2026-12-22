@@ -9,6 +9,7 @@ import {
   EmptyState,
   PageHeader,
   Panel,
+  RadioGroup,
 } from "@/components/railkural/ui-bits";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -228,7 +229,7 @@ export function TrainDatabase() {
 
   return (
     <>
-      <PageHeader eyebrow="Phase 2 · Train Database" title="Train Finder & Database">
+      <PageHeader eyebrow="Train Database" title="Train Finder & Database">
         Search built-in demo trains, star favourites, revisit recent trains, or manage your own
         custom train records in this browser.
       </PageHeader>
@@ -242,77 +243,160 @@ export function TrainDatabase() {
 
       <Panel title="Add a train" className="mb-5">
         <form onSubmit={saveNew} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Input
-            aria-label="Train number"
-            placeholder="Train number (4–6 digits)"
-            value={addDraft.number}
-            onChange={(e) => {
-              setAddError(null);
-              setAddDraft((prev) => ({
-                ...prev,
-                number: e.target.value.replace(/\D/g, "").slice(0, 6),
-              }));
-            }}
-          />
-          <Input
-            aria-label="Train name"
-            placeholder="Train name"
-            value={addDraft.name}
-            onChange={(e) => {
-              setAddError(null);
-              setAddDraft((prev) => ({ ...prev, name: e.target.value }));
-            }}
-          />
-          <Input
-            aria-label="Origin station"
-            placeholder="Origin station"
-            value={addDraft.origin}
-            onChange={(e) => {
-              setAddError(null);
-              setAddDraft((prev) => ({ ...prev, origin: e.target.value }));
-            }}
-          />
-          <Input
-            aria-label="Destination station"
-            placeholder="Destination station"
-            value={addDraft.destination}
-            onChange={(e) => {
-              setAddError(null);
-              setAddDraft((prev) => ({ ...prev, destination: e.target.value }));
-            }}
-          />
-          <Input
-            aria-label="Via stations"
-            placeholder="Via stations (comma-separated)"
-            value={addDraft.via}
-            onChange={(e) => setAddDraft((prev) => ({ ...prev, via: e.target.value }))}
-          />
-          <Input
-            aria-label="Coach composition"
-            placeholder="Coaches (e.g. S1,S2,B1)"
-            value={addDraft.coaches}
-            onChange={(e) => setAddDraft((prev) => ({ ...prev, coaches: e.target.value }))}
-          />
-          <Input
-            aria-label="Departure time"
-            placeholder="Departure (HH:MM)"
-            value={addDraft.departs}
-            onChange={(e) => setAddDraft((prev) => ({ ...prev, departs: e.target.value }))}
-          />
-          <Input
-            aria-label="Arrival time"
-            placeholder="Arrival (HH:MM)"
-            value={addDraft.arrives}
-            onChange={(e) => setAddDraft((prev) => ({ ...prev, arrives: e.target.value }))}
-          />
-          <Input
-            aria-label="Platform number"
-            type="number"
-            min="1"
-            max="12"
-            value={addDraft.platform}
-            onChange={(e) => setAddDraft((prev) => ({ ...prev, platform: e.target.value }))}
-          />
+          <div className="grid gap-1">
+            <label
+              htmlFor="add-train-number"
+              className="text-[11px] font-medium text-muted-foreground"
+            >
+              Train number
+            </label>
+            <Input
+              id="add-train-number"
+              aria-label="Train number"
+              inputMode="numeric"
+              maxLength={6}
+              placeholder="4–6 digits"
+              value={addDraft.number}
+              onChange={(e) => {
+                setAddError(null);
+                setAddDraft((prev) => ({
+                  ...prev,
+                  number: e.target.value.replace(/\D/g, "").slice(0, 6),
+                }));
+              }}
+            />
+          </div>
+          <div className="grid gap-1">
+            <label
+              htmlFor="add-train-name"
+              className="text-[11px] font-medium text-muted-foreground"
+            >
+              Train name
+            </label>
+            <Input
+              id="add-train-name"
+              aria-label="Train name"
+              placeholder="Train name"
+              value={addDraft.name}
+              onChange={(e) => {
+                setAddError(null);
+                setAddDraft((prev) => ({ ...prev, name: e.target.value }));
+              }}
+            />
+          </div>
+          <div className="grid gap-1">
+            <label
+              htmlFor="add-train-origin"
+              className="text-[11px] font-medium text-muted-foreground"
+            >
+              Origin station
+            </label>
+            <Input
+              id="add-train-origin"
+              aria-label="Origin station"
+              placeholder="Origin station"
+              value={addDraft.origin}
+              onChange={(e) => {
+                setAddError(null);
+                setAddDraft((prev) => ({ ...prev, origin: e.target.value }));
+              }}
+            />
+          </div>
+          <div className="grid gap-1">
+            <label
+              htmlFor="add-train-destination"
+              className="text-[11px] font-medium text-muted-foreground"
+            >
+              Destination station
+            </label>
+            <Input
+              id="add-train-destination"
+              aria-label="Destination station"
+              placeholder="Destination station"
+              value={addDraft.destination}
+              onChange={(e) => {
+                setAddError(null);
+                setAddDraft((prev) => ({ ...prev, destination: e.target.value }));
+              }}
+            />
+          </div>
+          <div className="grid gap-1">
+            <label
+              htmlFor="add-train-via"
+              className="text-[11px] font-medium text-muted-foreground"
+            >
+              Via stations (optional)
+            </label>
+            <Input
+              id="add-train-via"
+              aria-label="Via stations"
+              placeholder="Comma-separated"
+              value={addDraft.via}
+              onChange={(e) => setAddDraft((prev) => ({ ...prev, via: e.target.value }))}
+            />
+          </div>
+          <div className="grid gap-1">
+            <label
+              htmlFor="add-train-coaches"
+              className="text-[11px] font-medium text-muted-foreground"
+            >
+              Coaches (optional)
+            </label>
+            <Input
+              id="add-train-coaches"
+              aria-label="Coach composition"
+              placeholder="e.g. S1,S2,B1"
+              value={addDraft.coaches}
+              onChange={(e) => setAddDraft((prev) => ({ ...prev, coaches: e.target.value }))}
+            />
+          </div>
+          <div className="grid gap-1">
+            <label
+              htmlFor="add-train-departs"
+              className="text-[11px] font-medium text-muted-foreground"
+            >
+              Departure (optional)
+            </label>
+            <Input
+              id="add-train-departs"
+              aria-label="Departure time"
+              placeholder="HH:MM"
+              value={addDraft.departs}
+              onChange={(e) => setAddDraft((prev) => ({ ...prev, departs: e.target.value }))}
+            />
+          </div>
+          <div className="grid gap-1">
+            <label
+              htmlFor="add-train-arrives"
+              className="text-[11px] font-medium text-muted-foreground"
+            >
+              Arrival (optional)
+            </label>
+            <Input
+              id="add-train-arrives"
+              aria-label="Arrival time"
+              placeholder="HH:MM"
+              value={addDraft.arrives}
+              onChange={(e) => setAddDraft((prev) => ({ ...prev, arrives: e.target.value }))}
+            />
+          </div>
+          <div className="grid gap-1">
+            <label
+              htmlFor="add-train-platform"
+              className="text-[11px] font-medium text-muted-foreground"
+            >
+              Platform number (1–12)
+            </label>
+            <Input
+              id="add-train-platform"
+              aria-label="Platform number"
+              type="number"
+              min="1"
+              max="12"
+              value={addDraft.platform}
+              onChange={(e) => setAddDraft((prev) => ({ ...prev, platform: e.target.value }))}
+            />
+          </div>
           {addError ? (
             <p
               role="alert"
@@ -344,19 +428,20 @@ export function TrainDatabase() {
           />
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div role="radiogroup" aria-label="Filter trains" className="flex flex-wrap gap-2">
+          <RadioGroup ariaLabel="Filter trains" className="flex flex-wrap gap-2">
             {filterOptions.map((item) => (
               <ChoiceButton
                 key={item.id}
                 mode="radio"
                 label={`${item.label} (${item.count})`}
                 selected={filter === item.id}
+                tabIndex={filter === item.id ? 0 : -1}
                 onClick={() => setFilter(item.id)}
               >
                 {item.label} ({item.count})
               </ChoiceButton>
             ))}
-          </div>
+          </RadioGroup>
           {filter === "recent" && knownRecents.length > 0 ? (
             <Button
               type="button"
@@ -447,89 +532,172 @@ export function TrainDatabase() {
                     data-testid={`edit-form-${train.number}`}
                   >
                     <div className="grid gap-2 sm:grid-cols-[7.5rem_minmax(0,1fr)]">
-                      <Input
-                        aria-label="Edit train number"
-                        placeholder="Number (4–6 digits)"
-                        value={editDraft.number}
-                        onChange={(e) => {
-                          setEditError(null);
-                          setEditDraft((prev) => ({
-                            ...prev,
-                            number: e.target.value.replace(/\D/g, "").slice(0, 6),
-                          }));
-                        }}
-                      />
-                      <Input
-                        aria-label="Edit train name"
-                        placeholder="Train name"
-                        value={editDraft.name}
-                        onChange={(e) => {
-                          setEditError(null);
-                          setEditDraft((prev) => ({ ...prev, name: e.target.value }));
-                        }}
-                      />
+                      <div className="grid gap-1">
+                        <label
+                          htmlFor={`edit-train-num-${train.number}`}
+                          className="text-[11px] font-medium text-muted-foreground"
+                        >
+                          Train no.
+                        </label>
+                        <Input
+                          id={`edit-train-num-${train.number}`}
+                          aria-label="Edit train number"
+                          inputMode="numeric"
+                          maxLength={6}
+                          placeholder="4–6 digits"
+                          value={editDraft.number}
+                          onChange={(e) => {
+                            setEditError(null);
+                            setEditDraft((prev) => ({
+                              ...prev,
+                              number: e.target.value.replace(/\D/g, "").slice(0, 6),
+                            }));
+                          }}
+                        />
+                      </div>
+                      <div className="grid gap-1">
+                        <label
+                          htmlFor={`edit-train-name-${train.number}`}
+                          className="text-[11px] font-medium text-muted-foreground"
+                        >
+                          Train name
+                        </label>
+                        <Input
+                          id={`edit-train-name-${train.number}`}
+                          aria-label="Edit train name"
+                          placeholder="Train name"
+                          value={editDraft.name}
+                          onChange={(e) => {
+                            setEditError(null);
+                            setEditDraft((prev) => ({ ...prev, name: e.target.value }));
+                          }}
+                        />
+                      </div>
                     </div>
                     <div className="grid gap-2 sm:grid-cols-2">
+                      <div className="grid gap-1">
+                        <label
+                          htmlFor={`edit-train-origin-${train.number}`}
+                          className="text-[11px] font-medium text-muted-foreground"
+                        >
+                          Origin station
+                        </label>
+                        <Input
+                          id={`edit-train-origin-${train.number}`}
+                          aria-label="Edit origin station"
+                          placeholder="Origin station"
+                          value={editDraft.origin}
+                          onChange={(e) => {
+                            setEditError(null);
+                            setEditDraft((prev) => ({ ...prev, origin: e.target.value }));
+                          }}
+                        />
+                      </div>
+                      <div className="grid gap-1">
+                        <label
+                          htmlFor={`edit-train-dest-${train.number}`}
+                          className="text-[11px] font-medium text-muted-foreground"
+                        >
+                          Destination station
+                        </label>
+                        <Input
+                          id={`edit-train-dest-${train.number}`}
+                          aria-label="Edit destination station"
+                          placeholder="Destination station"
+                          value={editDraft.destination}
+                          onChange={(e) => {
+                            setEditError(null);
+                            setEditDraft((prev) => ({ ...prev, destination: e.target.value }));
+                          }}
+                        />
+                      </div>
+                    </div>
+                    <div className="grid gap-1">
+                      <label
+                        htmlFor={`edit-train-via-${train.number}`}
+                        className="text-[11px] font-medium text-muted-foreground"
+                      >
+                        Via stations (optional)
+                      </label>
                       <Input
-                        aria-label="Edit origin station"
-                        placeholder="Origin station"
-                        value={editDraft.origin}
-                        onChange={(e) => {
-                          setEditError(null);
-                          setEditDraft((prev) => ({ ...prev, origin: e.target.value }));
-                        }}
-                      />
-                      <Input
-                        aria-label="Edit destination station"
-                        placeholder="Destination station"
-                        value={editDraft.destination}
-                        onChange={(e) => {
-                          setEditError(null);
-                          setEditDraft((prev) => ({ ...prev, destination: e.target.value }));
-                        }}
+                        id={`edit-train-via-${train.number}`}
+                        aria-label="Edit via stations"
+                        placeholder="Comma-separated"
+                        value={editDraft.via}
+                        onChange={(e) => setEditDraft((prev) => ({ ...prev, via: e.target.value }))}
                       />
                     </div>
-                    <Input
-                      aria-label="Edit via stations"
-                      placeholder="Via stations (comma-separated)"
-                      value={editDraft.via}
-                      onChange={(e) => setEditDraft((prev) => ({ ...prev, via: e.target.value }))}
-                    />
-                    <Input
-                      aria-label="Edit coach composition"
-                      placeholder="Coaches (comma-separated)"
-                      value={editDraft.coaches}
-                      onChange={(e) =>
-                        setEditDraft((prev) => ({ ...prev, coaches: e.target.value }))
-                      }
-                    />
+                    <div className="grid gap-1">
+                      <label
+                        htmlFor={`edit-train-coaches-${train.number}`}
+                        className="text-[11px] font-medium text-muted-foreground"
+                      >
+                        Coaches (optional)
+                      </label>
+                      <Input
+                        id={`edit-train-coaches-${train.number}`}
+                        aria-label="Edit coach composition"
+                        placeholder="Comma-separated"
+                        value={editDraft.coaches}
+                        onChange={(e) =>
+                          setEditDraft((prev) => ({ ...prev, coaches: e.target.value }))
+                        }
+                      />
+                    </div>
                     <div className="grid gap-2 sm:grid-cols-3">
-                      <Input
-                        aria-label="Edit departure time"
-                        placeholder="Dep HH:MM"
-                        value={editDraft.departs}
-                        onChange={(e) =>
-                          setEditDraft((prev) => ({ ...prev, departs: e.target.value }))
-                        }
-                      />
-                      <Input
-                        aria-label="Edit arrival time"
-                        placeholder="Arr HH:MM"
-                        value={editDraft.arrives}
-                        onChange={(e) =>
-                          setEditDraft((prev) => ({ ...prev, arrives: e.target.value }))
-                        }
-                      />
-                      <Input
-                        aria-label="Edit platform number"
-                        type="number"
-                        min="1"
-                        max="12"
-                        value={editDraft.platform}
-                        onChange={(e) =>
-                          setEditDraft((prev) => ({ ...prev, platform: e.target.value }))
-                        }
-                      />
+                      <div className="grid gap-1">
+                        <label
+                          htmlFor={`edit-train-dep-${train.number}`}
+                          className="text-[11px] font-medium text-muted-foreground"
+                        >
+                          Departure
+                        </label>
+                        <Input
+                          id={`edit-train-dep-${train.number}`}
+                          aria-label="Edit departure time"
+                          placeholder="HH:MM"
+                          value={editDraft.departs}
+                          onChange={(e) =>
+                            setEditDraft((prev) => ({ ...prev, departs: e.target.value }))
+                          }
+                        />
+                      </div>
+                      <div className="grid gap-1">
+                        <label
+                          htmlFor={`edit-train-arr-${train.number}`}
+                          className="text-[11px] font-medium text-muted-foreground"
+                        >
+                          Arrival
+                        </label>
+                        <Input
+                          id={`edit-train-arr-${train.number}`}
+                          aria-label="Edit arrival time"
+                          placeholder="HH:MM"
+                          value={editDraft.arrives}
+                          onChange={(e) =>
+                            setEditDraft((prev) => ({ ...prev, arrives: e.target.value }))
+                          }
+                        />
+                      </div>
+                      <div className="grid gap-1">
+                        <label
+                          htmlFor={`edit-train-pf-${train.number}`}
+                          className="text-[11px] font-medium text-muted-foreground"
+                        >
+                          Platform
+                        </label>
+                        <Input
+                          id={`edit-train-pf-${train.number}`}
+                          aria-label="Edit platform number"
+                          type="number"
+                          min="1"
+                          max="12"
+                          value={editDraft.platform}
+                          onChange={(e) =>
+                            setEditDraft((prev) => ({ ...prev, platform: e.target.value }))
+                          }
+                        />
+                      </div>
                     </div>
                     {editError ? (
                       <p

@@ -72,14 +72,14 @@ export const SCRIPT_TEMPLATES: Record<Language, Record<AnnouncementType, string>
     on_platform:
       "यात्रीगण कृपया ध्यान दें। गाड़ी संख्या {number}, {name}, {route}, प्लेटफ़ॉर्म क्रमांक {platform} पर खड़ी है।",
     arriving:
-      "यात्रीगण कृपया ध्यान दें। गाड़ी संख्या {number}, {name}, {route}, थोड़ी ही देर में {destination} के प्लेटफ़ॉर्म क्रमांक {platform} पर आ रही है।",
+      "यात्रीगण कृपया ध्यान दें। गाड़ी संख्या {number}, {name}, {route}, थोड़ी ही देर में {station} के प्लेटफ़ॉर्म क्रमांक {platform} पर आ रही है।",
     departing:
       "यात्रीगण कृपया ध्यान दें। गाड़ी संख्या {number}, {name}, {route}, {station} के प्लेटफ़ॉर्म क्रमांक {platform} से रवाना होने के लिए तैयार है। यात्रियों से अनुरोध है कि वे अपना स्थान ग्रहण करें।",
     late: "यात्रीगण कृपया ध्यान दें। गाड़ी संख्या {number}, {name}, {route}, अपने निर्धारित समय से {delay} मिनट की देरी से चल रही है। आपको हुई असुविधा के लिए हमें खेद है।",
     cancelled:
       "यात्रीगण कृपया ध्यान दें। गाड़ी संख्या {number}, {name}, {route}, आज रद्द कर दी गई है। आपको हुई असुविधा के लिए हमें खेद है।",
     coach_position:
-      "यात्रीगण कृपया ध्यान दें। प्लेटफ़ॉर्म क्रमांक {platform} पर गाड़ी संख्या {number}, {name}, {route} के डिब्बों की स्थिति, इंजन से, इस प्रकार है: {coaches}।",
+      "यात्रीगण कृपया ध्यान दें। प्लेटफ़ॉर्म क्रमांक {platform} पर, {route}, गाड़ी संख्या {number}, {name} के डिब्बों की स्थिति इंजन से पीछे की ओर इस प्रकार है: {coaches}।",
   },
   en: {
     on_platform:
@@ -146,10 +146,34 @@ export function parseList(text: string): string[] {
     .filter((item) => item.length > 0);
 }
 
+export const TRAIN_NUMBER_PATTERN = /^\d{4,6}$/;
+
+/** Preserves leading zeros while trimming surrounding whitespace. */
+export function normalizeTrainNumber(value: string): string {
+  return value.trim();
+}
+
+export function validateTrainNumber(value: string): string | undefined {
+  const clean = normalizeTrainNumber(value);
+  if (!TRAIN_NUMBER_PATTERN.test(clean)) {
+    return "Enter a train number with 4 to 6 digits.";
+  }
+  if (/^0+$/.test(clean)) {
+    return "Train number cannot be all zeros.";
+  }
+  return undefined;
+}
+
+export function isValidTrainNumber(value: string): boolean {
+  return validateTrainNumber(value) === undefined;
+}
+
 /** Train numbers are read out digit by digit on station announcements. */
 export function spellDigits(value: string, lang: Language): string {
   const separator = lang === "ta" ? ", " : " ";
-  return [...value.trim()].map((char) => DIGITS[lang][Number(char)] ?? char).join(separator);
+  return [...normalizeTrainNumber(value)]
+    .map((char) => (/^\d$/.test(char) ? (DIGITS[lang][Number(char)] ?? char) : char))
+    .join(separator);
 }
 
 function platformWord(platform: number | null, lang: Language): string {
@@ -229,20 +253,20 @@ export function validateForm(form: AnnouncementForm): FormErrors {
   const errors: FormErrors = {};
   const info = typeInfo(form.type);
 
-  if (!/^\d{4,6}$/.test(form.trainNumber.trim()))
-    errors.trainNumber = "Enter a train number with 4 to 6 digits.";
+  const trainNumberError = validateTrainNumber(form.trainNumber);
+  if (trainNumberError) errors.trainNumber = trainNumberError;
 
   const name = form.trainName.trim();
   if (name.length < 2) errors.trainName = "Enter the train name.";
   else if (name.length > 60) errors.trainName = "Keep the train name under 60 characters.";
 
   const station = form.station.trim();
-  if (station.length < 2) errors.station = "Enter the station where this is announced.";
+  if (station.length < 2) errors.station = "Enter the origin station.";
 
   const destination = form.destination.trim();
   if (destination.length < 2) errors.destination = "Enter the destination station.";
   else if (destination.toLowerCase() === station.toLowerCase())
-    errors.destination = "The destination must differ from the station.";
+    errors.destination = "The destination must differ from the origin station.";
 
   if (parseList(form.via).length > 10) errors.via = "List at most 10 intermediate stations.";
 

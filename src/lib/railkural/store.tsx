@@ -11,7 +11,17 @@ import {
   type SetStateAction,
 } from "react";
 
-import { generateAnnouncement, getOrderedLanguages, validateForm } from "./announcements";
+import { toast } from "sonner";
+
+import {
+  generateAnnouncement,
+  getOrderedLanguages,
+  isValidTrainNumber,
+  normalizeTrainNumber,
+  validateForm,
+  validateTrainNumber,
+} from "./announcements";
+import { INTRO_SOUND_PATH, StationAudioEngine } from "./audio-engine";
 import {
   clearAudioCache,
   DEFAULT_AUDIO_CACHE_MAX_MB,
@@ -19,6 +29,8 @@ import {
   getAudioCacheStats,
   MAX_AUDIO_CACHE_MAX_MB,
   MIN_AUDIO_CACHE_MAX_MB,
+  releaseActiveCacheKey,
+  retainActiveCacheKey,
   setConfiguredAudioCacheMaxMb,
   subscribeAudioCacheChanges,
   type AudioCacheStats,
@@ -31,6 +43,7 @@ import {
   initializePwaLifecycle,
   markUpdateDeferredForActivePlayback,
   promptPwaInstall,
+  restoreDeferredUpdateToAvailable,
   subscribePwaSnapshot,
   type PwaRuntimeSnapshot,
 } from "./pwa";
@@ -46,7 +59,21 @@ import {
   moveQueueItem,
   normalizeRepeatConfig,
   validateRepeatConfig,
+  validateWorkflowStages,
 } from "./queue";
+import {
+  chooseVoice,
+  languageTag,
+  refreshBrowserVoices,
+  TAMIL_UNAVAILABLE_MESSAGE,
+} from "./speech";
+import { prepareSpeechTextForTts } from "./pronunciation";
+import {
+  FEMALE_AUDITION_CATALOG,
+  fetchSarvamSpeech,
+  SarvamClientError,
+  type SarvamModelId,
+} from "./speech-engine";
 import {
   DEFAULT_AMBIENCE_ENABLED,
   DEFAULT_AMBIENCE_LEVEL,
@@ -79,6 +106,8 @@ import {
 import { SHARE_QUERY_PARAM, parseSharePresetParam } from "./share";
 import type {
   AnnouncementForm,
+  AudioSessionState,
+  AudioSyncStatus,
   FormErrors,
   FormPreferences,
   HistoryEntry,
@@ -94,8 +123,23 @@ import type {
   SimulationPreferences,
   TrainRequest,
   UserPreferences,
+  VoiceEngineMode,
   WorkflowStageDraft,
 } from "./types";
+
+interface QueuedUtterance {
+  utterance: SpeechSynthesisUtterance;
+  sectionIndex: number;
+}
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "AbortError";
+}
+
+function getSpeechSynthesis(): SpeechSynthesis | null {
+  if (typeof window === "undefined") return null;
+  return window.speechSynthesis ?? null;
+}
 
 function demoTemplates(): SavedTemplate[] {
   const vaigai = SAMPLE_TRAINS.find((train) => train.number === "12635");
@@ -313,6 +357,14 @@ interface RailKuralStore {
   resetPreferences: () => void;
   playbackState: PlaybackSyncState;
   setPlaybackState: Dispatch<SetStateAction<PlaybackSyncState>>;
+  audioSession: AudioSessionState;
+  browserVoices: SpeechSynthesisVoice[];
+  refreshBrowserSpeechVoices: () => void;
+  playAudio: () => Promise<void>;
+  pauseAudio: () => void;
+  resumeAudio: () => void;
+  stopAudio: () => void;
+  dismissAudioSession: () => void;
   pendingSharedPreset: SharedPresetPayload | null;
   sharedPresetError: string | null;
   applySharedPreset: () => boolean;
@@ -370,6 +422,24 @@ const INITIAL_PLAYBACK_STATE: PlaybackSyncState = {
   sessionCounter: 0,
 };
 
+const INITIAL_AUDIO_SESSION: AudioSessionState = {
+  phase: "idle",
+  status: "idle",
+  entryId: null,
+  entry: null,
+  queueItemId: null,
+  activeSectionId: null,
+  activeSectionLabel: null,
+  sectionIndex: -1,
+  totalSections: 0,
+  isPlayingIntro: false,
+  engineMode: "idle",
+  activeProvider: null,
+  engineDetail: null,
+  speechError: null,
+  sessionCounter: 0,
+};
+
 const RailKuralContext = createContext<RailKuralStore | null>(null);
 
 export function RailKuralProvider({ children }: { children: ReactNode }) {
@@ -389,6 +459,11 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
   const [paEffectsEnabled, setPaEffectsEnabledState] = useState(DEFAULT_PA_EFFECTS_ENABLED);
   const [auditionVoices, setAuditionVoicesState] = useState<Record<Language, string>>(() => ({
     ...DEFAULT_AUDITION_VOICES,
+  }));
+  const [formPreferencesState, setFormPreferencesState] = useState<FormPreferences>(() => ({
+    languages: [...DEFAULT_FORM_PREFERENCES.languages],
+    voice: DEFAULT_FORM_PREFERENCES.voice,
+    playAd: DEFAULT_FORM_PREFERENCES.playAd,
   }));
   const [simulationPreferences, setSimulationPreferencesState] = useState<SimulationPreferences>(
     () => ({ ...DEFAULT_SIMULATION_PREFERENCES }),
@@ -413,6 +488,8 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
     supported: false,
   });
   const [playbackState, setPlaybackStateRaw] = useState<PlaybackSyncState>(INITIAL_PLAYBACK_STATE);
+  const [audioSession, setAudioSession] = useState<AudioSessionState>(INITIAL_AUDIO_SESSION);
+  const [browserVoices, setBrowserVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [pendingPlayRequest, setPendingPlayRequest] = useState<PlayRequest | null>(null);
   const [pendingSharedPreset, setPendingSharedPreset] = useState<SharedPresetPayload | null>(null);
   const [sharedPresetError, setSharedPresetError] = useState<string | null>(null);
@@ -443,7 +520,42 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
   const autoplayUnlockedRef = useRef(false);
   const isPageVisibleRef = useRef(true);
   const playbackControllerRef = useRef<QueuePlaybackController | null>(null);
+  const externalPlaybackControllerRef = useRef<QueuePlaybackController | null>(null);
   const startingQueueRef = useRef(false);
+
+  // Persistent audio engine & active playback session state owned by RailKuralProvider.
+  const audioEngineRef = useRef<StationAudioEngine | null>(null);
+  const speechQueueRef = useRef<QueuedUtterance[]>([]);
+  const speechIndexRef = useRef(0);
+  const audioSessionIdRef = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const engineModeRef = useRef<VoiceEngineMode>("idle");
+  const activeAudioEntryIdRef = useRef<string | null>(null);
+  const protectedCacheKeysRef = useRef<Set<string>>(new Set());
+  const isPlayingIntroRef = useRef(false);
+  const generatedRef = useRef<HistoryEntry | null>(generated);
+  generatedRef.current = generated;
+  const isStale = generated !== null && JSON.stringify(generated.form) !== JSON.stringify(form);
+  const isStaleRef = useRef(isStale);
+  isStaleRef.current = isStale;
+  const volumeRef = useRef(volume);
+  volumeRef.current = volume;
+  const introEnabledRef = useRef(introEnabled);
+  introEnabledRef.current = introEnabled;
+  const ambienceEnabledRef = useRef(ambienceEnabled);
+  ambienceEnabledRef.current = ambienceEnabled;
+  const ambienceLevelRef = useRef(ambienceLevel);
+  ambienceLevelRef.current = ambienceLevel;
+  const paEffectsEnabledRef = useRef(paEffectsEnabled);
+  paEffectsEnabledRef.current = paEffectsEnabled;
+  const auditionVoicesRef = useRef(auditionVoices);
+  auditionVoicesRef.current = auditionVoices;
+  const playAudioRef = useRef<() => Promise<void>>(async () => {});
+  const pauseAudioRef = useRef<() => void>(() => {});
+  const resumeAudioRef = useRef<() => void>(() => {});
+  const cancelPlaybackRef = useRef<
+    (clearError?: boolean, options?: { silent?: boolean; markCancelled?: boolean }) => void
+  >(() => {});
 
   const commitQueue = useCallback(
     (updater: (current: QueuedAnnouncement[]) => QueuedAnnouncement[]): QueuedAnnouncement[] => {
@@ -476,11 +588,9 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setPlaybackState: Dispatch<SetStateAction<PlaybackSyncState>> = useCallback((action) => {
-    setPlaybackStateRaw((prev) => {
-      const next = typeof action === "function" ? action(prev) : action;
-      playbackStateRef.current = next;
-      return next;
-    });
+    const next = typeof action === "function" ? action(playbackStateRef.current) : action;
+    playbackStateRef.current = next;
+    setPlaybackStateRaw(next);
   }, []);
 
   useEffect(() => {
@@ -611,11 +721,13 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
         savedPrefs.defaultStation && !dirty.has("station") ? savedPrefs.defaultStation : undefined;
 
       if (nextFormPrefs !== undefined && !dirty.has("formPreferences")) {
-        prefsRef.current.formPreferences = {
+        const syncedFormPrefs: FormPreferences = {
           languages: [...nextFormPrefs.languages],
           voice: nextFormPrefs.voice,
           playAd: nextFormPrefs.playAd,
         };
+        prefsRef.current.formPreferences = syncedFormPrefs;
+        setFormPreferencesState(syncedFormPrefs);
       }
 
       if ((nextFormPrefs !== undefined && !dirty.has("formPreferences")) || nextStation) {
@@ -723,6 +835,8 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
     const busy = playbackState.status !== "idle" || activeQueueItemId !== null;
     if (busy && pwaStatus.updateStatus === "available") {
       markUpdateDeferredForActivePlayback();
+    } else if (!busy && pwaStatus.updateStatus === "deferred") {
+      restoreDeferredUpdateToAvailable();
     }
   }, [playbackState.status, activeQueueItemId, pwaStatus.updateStatus]);
 
@@ -791,6 +905,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
         playAd: nextForm.playAd,
       };
       dirtySlicesRef.current.add("formPreferences");
+      setFormPreferencesState(nextFormPrefs);
       persistPreferencesPatch({ formPreferences: nextFormPrefs });
     },
     [persistPreferencesPatch],
@@ -857,12 +972,19 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       }
 
       const target = override
-        ? { ...override, languages: [...override.languages] }
-        : { ...form, languages: [...form.languages] };
+        ? {
+            ...override,
+            trainNumber: normalizeTrainNumber(override.trainNumber),
+            languages: [...override.languages],
+          }
+        : {
+            ...form,
+            trainNumber: normalizeTrainNumber(form.trainNumber),
+            languages: [...form.languages],
+          };
       if (override) {
         dirtySlicesRef.current.add("station");
         setForm(target);
-        persistFormPreferencesFrom(target);
       }
       if (Object.keys(validateForm(target)).length > 0) {
         setShowErrors(true);
@@ -886,7 +1008,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       savePersistedHistory(next);
       return entry;
     },
-    [commitQueue, form, persistFormPreferencesFrom, setQueueAutoAdvanceMode],
+    [commitQueue, form, setQueueAutoAdvanceMode],
   );
 
   const generate = useCallback(
@@ -975,7 +1097,11 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
         id: crypto.randomUUID(),
         name: cleanName,
         demo: false,
-        form: { ...sourceForm, languages: [...sourceForm.languages] },
+        form: {
+          ...sourceForm,
+          trainNumber: normalizeTrainNumber(sourceForm.trainNumber),
+          languages: [...sourceForm.languages],
+        },
         ...(cleanCategory ? { category: cleanCategory } : {}),
         ...(cleanTags.length > 0 ? { tags: cleanTags } : {}),
         updatedAt: Date.now(),
@@ -1018,8 +1144,18 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
           : (existing.category ?? "");
       const nextTags = patch.tags !== undefined ? normalizeTags(patch.tags) : (existing.tags ?? []);
       const nextForm = patch.form
-        ? { ...patch.form, languages: [...patch.form.languages] }
+        ? {
+            ...patch.form,
+            trainNumber: normalizeTrainNumber(patch.form.trainNumber),
+            languages: [...patch.form.languages],
+          }
         : existing.form;
+      if (patch.form) {
+        const formErr = Object.values(validateForm(nextForm)).find(Boolean);
+        if (formErr) {
+          return { ok: false, error: formErr };
+        }
+      }
 
       const updated: SavedTemplate = {
         id: existing.id,
@@ -1103,8 +1239,11 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
 
   const addRequest = useCallback(
     (request: Pick<TrainRequest, "trainNumber" | "trainName" | "note">) => {
+      const cleanNumber = normalizeTrainNumber(request.trainNumber);
+      if (!isValidTrainNumber(cleanNumber)) return;
       const nextRequest: TrainRequest = {
         ...request,
+        trainNumber: cleanNumber,
         id: crypto.randomUUID(),
         createdAt: Date.now(),
       };
@@ -1129,11 +1268,11 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const normalizeCustomTrain = (train: SampleTrain): SampleTrain | null => {
-    const cleanNumber = train.number.trim();
+    const cleanNumber = normalizeTrainNumber(train.number);
     const cleanName = train.name.trim();
     const cleanOrigin = train.origin.trim();
     const cleanDestination = train.destination.trim();
-    if (!/^\d{4,6}$/.test(cleanNumber) || !cleanName || !cleanOrigin || !cleanDestination) {
+    if (!isValidTrainNumber(cleanNumber) || !cleanName || !cleanOrigin || !cleanDestination) {
       return null;
     }
     const platformRaw = Number.isFinite(train.platform) ? Math.round(train.platform) : 1;
@@ -1151,11 +1290,15 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
   };
 
   const addCustomTrain = useCallback((train: SampleTrain): CustomTrainMutationResult => {
+    const trainNumError = validateTrainNumber(train.number);
+    if (trainNumError) {
+      return { ok: false, error: trainNumError };
+    }
     const normalized = normalizeCustomTrain(train);
     if (!normalized) {
       return {
         ok: false,
-        error: "Enter a 4–6 digit number, train name, origin and destination.",
+        error: "Enter a train number with 4 to 6 digits, train name, origin and destination.",
       };
     }
     if (SAMPLE_TRAINS.some((item) => item.number === normalized.number)) {
@@ -1202,11 +1345,16 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: "Built-in demo trains cannot be edited." };
       }
 
+      const trainNumError = validateTrainNumber(updated.number);
+      if (trainNumError) {
+        return { ok: false, error: trainNumError };
+      }
+
       const normalized = normalizeCustomTrain(updated);
       if (!normalized) {
         return {
           ok: false,
-          error: "Enter a 4–6 digit number, train name, origin and destination.",
+          error: "Enter a train number with 4 to 6 digits, train name, origin and destination.",
         };
       }
       if (SAMPLE_TRAINS.some((item) => item.number === normalized.number)) {
@@ -1332,8 +1480,8 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const toggleFavouriteTrain = useCallback((trainNumber: string) => {
-    const clean = trainNumber.trim();
-    if (!clean) return;
+    const clean = normalizeTrainNumber(trainNumber);
+    if (!isValidTrainNumber(clean)) return;
     dirtySlicesRef.current.add("favouriteTrains");
     const base = hydratedRef.current
       ? favouriteTrainsRef.current
@@ -1348,8 +1496,8 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const recordRecentTrain = useCallback((trainNumber: string) => {
-    const clean = trainNumber.trim();
-    if (!/^\d{4,6}$/.test(clean)) return;
+    const clean = normalizeTrainNumber(trainNumber);
+    if (!isValidTrainNumber(clean)) return;
     dirtySlicesRef.current.add("recentTrains");
     const base = hydratedRef.current
       ? recentTrainsRef.current
@@ -1509,6 +1657,16 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       }
       if (patch.formPreferences !== undefined) {
         dirtySlicesRef.current.add("formPreferences");
+        setFormPreferencesState((prev) => {
+          const ordered = patch.formPreferences?.languages
+            ? getOrderedLanguages(patch.formPreferences.languages)
+            : prev.languages;
+          return {
+            languages: ordered.length > 0 ? ordered : prev.languages,
+            voice: patch.formPreferences?.voice ?? prev.voice,
+            playAd: patch.formPreferences?.playAd ?? prev.playAd,
+          };
+        });
         setForm((current) => {
           const ordered = patch.formPreferences?.languages
             ? getOrderedLanguages(patch.formPreferences.languages)
@@ -1546,6 +1704,11 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
     setAmbienceLevelState(defaults.ambienceLevel);
     setPaEffectsEnabledState(defaults.paEffectsEnabled);
     setAuditionVoicesState(defaults.auditionVoices);
+    setFormPreferencesState({
+      languages: [...defaults.formPreferences.languages],
+      voice: defaults.formPreferences.voice,
+      playAd: defaults.formPreferences.playAd,
+    });
     setSimulationPreferencesState(defaults.simulation);
     setDefaultStationState(defaults.defaultStation);
     const defaultMaxMb = defaults.audioCacheMaxMb ?? DEFAULT_AUDIO_CACHE_MAX_MB;
@@ -1571,14 +1734,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       ambienceLevel,
       paEffectsEnabled,
       auditionVoices,
-      formPreferences: {
-        languages:
-          getOrderedLanguages(form.languages).length > 0
-            ? getOrderedLanguages(form.languages)
-            : [...DEFAULT_FORM_PREFERENCES.languages],
-        voice: form.voice,
-        playAd: form.playAd,
-      },
+      formPreferences: formPreferencesState,
       simulation: simulationPreferences,
       defaultStation,
       audioCacheMaxMb,
@@ -1590,9 +1746,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       ambienceLevel,
       paEffectsEnabled,
       auditionVoices,
-      form.languages,
-      form.voice,
-      form.playAd,
+      formPreferencesState,
       simulationPreferences,
       defaultStation,
       audioCacheMaxMb,
@@ -1719,7 +1873,12 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
 
   const enqueueForm = useCallback(
     (overrideForm?: AnnouncementForm, options?: EnqueueOptions): QueueMutationResult => {
-      const target = overrideForm ?? form;
+      const rawTarget = overrideForm ?? form;
+      const target: AnnouncementForm = {
+        ...rawTarget,
+        trainNumber: normalizeTrainNumber(rawTarget.trainNumber),
+        languages: getOrderedLanguages(rawTarget.languages),
+      };
       const errorsMap = validateForm(target);
       const firstError = Object.values(errorsMap).find(Boolean);
       if (firstError) {
@@ -1769,13 +1928,27 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
 
   const enqueueTrain = useCallback(
     (train: SampleTrain, options?: EnqueueOptions): QueueMutationResult => {
-      const nextForm = applySampleTrain(form, train);
+      const fp = prefsRef.current.formPreferences;
+      const orderedDefaultLangs = getOrderedLanguages(fp.languages);
+      const baseWithDefaults: AnnouncementForm = {
+        ...DEFAULT_FORM,
+        type: form.type,
+        delayMinutes: form.delayMinutes,
+        languages:
+          orderedDefaultLangs.length > 0
+            ? orderedDefaultLangs
+            : [...DEFAULT_FORM_PREFERENCES.languages],
+        voice: fp.voice,
+        playAd: fp.playAd,
+        ...(form.customAdText ? { customAdText: form.customAdText } : {}),
+      };
+      const nextForm = applySampleTrain(baseWithDefaults, train);
       return enqueueForm(nextForm, {
         ...options,
         sourceLabel: options?.sourceLabel ?? `Train ${train.number}`,
       });
     },
-    [enqueueForm, form],
+    [enqueueForm, form.customAdText, form.delayMinutes, form.type],
   );
 
   const enqueueWorkflowStages = useCallback(
@@ -1784,10 +1957,17 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       stages: readonly WorkflowStageDraft[],
       overrideForm?: AnnouncementForm,
     ): WorkflowEnqueueResult => {
-      if (stages.length === 0) {
-        return { ok: false, error: "Keep at least one stage before adding the workflow." };
+      const stagesError = validateWorkflowStages(stages);
+      if (stagesError) {
+        return { ok: false, error: stagesError };
       }
-      const target = overrideForm ?? form;
+
+      const rawTarget = overrideForm ?? form;
+      const target: AnnouncementForm = {
+        ...rawTarget,
+        trainNumber: normalizeTrainNumber(rawTarget.trainNumber),
+        languages: getOrderedLanguages(rawTarget.languages),
+      };
       const errorsMap = validateForm(target);
       const firstError = Object.values(errorsMap).find(Boolean);
       if (firstError) {
@@ -1836,7 +2016,11 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       }
 
       const nextForm = patch.form
-        ? { ...patch.form, languages: [...patch.form.languages] }
+        ? {
+            ...patch.form,
+            trainNumber: normalizeTrainNumber(patch.form.trainNumber),
+            languages: getOrderedLanguages(patch.form.languages),
+          }
         : existing.form;
       const formErr = Object.values(validateForm(nextForm)).find(Boolean);
       if (formErr) {
@@ -1851,12 +2035,13 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: repeatErr };
       }
 
+      const nowMs = Date.now();
       const nextScheduledAt =
         patch.scheduledAt !== undefined ? patch.scheduledAt : existing.scheduledAt;
       if (
         nextScheduledAt !== null &&
         patch.scheduledAt !== undefined &&
-        nextScheduledAt <= Date.now()
+        (!Number.isFinite(nextScheduledAt) || nextScheduledAt <= nowMs)
       ) {
         return {
           ok: false,
@@ -1864,32 +2049,56 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
         };
       }
 
+      const clearsOverdue =
+        existing.status === "overdue" &&
+        patch.scheduledAt !== undefined &&
+        (nextScheduledAt === null || nextScheduledAt > nowMs);
+      const recoversFailed =
+        existing.status === "failed" &&
+        (patch.form !== undefined || patch.scheduledAt !== undefined);
+
       const nextStatus: QueueItemStatus =
         patch.status !== undefined
           ? patch.status
-          : existing.status === "overdue" &&
-              nextScheduledAt !== null &&
-              nextScheduledAt > Date.now()
+          : clearsOverdue || recoversFailed
             ? "pending"
             : existing.status;
+
+      const resolvedStatusNote =
+        "statusNote" in patch
+          ? patch.statusNote
+          : clearsOverdue || recoversFailed
+            ? undefined
+            : existing.statusNote;
+      const resolvedLastError =
+        "lastError" in patch
+          ? patch.lastError
+          : clearsOverdue || recoversFailed
+            ? undefined
+            : existing.lastError;
 
       let updatedItem: QueuedAnnouncement | undefined;
       commitQueue((items) =>
         items.map((item) => {
           if (item.id !== id) return item;
-          updatedItem = {
+          const nextItem: QueuedAnnouncement = {
             ...item,
             form: nextForm,
             scheduledAt: nextScheduledAt,
             repeat: nextRepeat,
             status: nextStatus,
-            ...(patch.statusNote !== undefined
-              ? { statusNote: patch.statusNote }
-              : nextStatus === "pending" && existing.status === "overdue"
-                ? { statusNote: undefined }
-                : {}),
-            ...(patch.lastError !== undefined ? { lastError: patch.lastError } : {}),
           };
+          if (resolvedStatusNote !== undefined) {
+            nextItem.statusNote = resolvedStatusNote;
+          } else {
+            delete nextItem.statusNote;
+          }
+          if (resolvedLastError !== undefined) {
+            nextItem.lastError = resolvedLastError;
+          } else {
+            delete nextItem.lastError;
+          }
+          updatedItem = nextItem;
           return updatedItem;
         }),
       );
@@ -2182,10 +2391,19 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
   );
 
   const registerPlaybackController = useCallback((controller: QueuePlaybackController | null) => {
-    playbackControllerRef.current = controller;
+    externalPlaybackControllerRef.current = controller;
+    if (controller) {
+      playbackControllerRef.current = controller;
+    } else {
+      playbackControllerRef.current = {
+        pause: () => pauseAudioRef.current(),
+        resume: () => resumeAudioRef.current(),
+        stop: (options) => cancelPlaybackRef.current(true, options),
+      };
+    }
   }, []);
 
-  const hasPlaybackController = useCallback(() => playbackControllerRef.current !== null, []);
+  const hasPlaybackController = useCallback(() => true, []);
 
   const notifyPlaybackOutcome = useCallback(
     (report: PlaybackOutcomeReport) => {
@@ -2390,6 +2608,876 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
     };
   }, [hasScheduledPending, commitQueue, startQueueItem]);
 
+  const getAudioEngine = useCallback(() => {
+    const engine = (audioEngineRef.current ??= new StationAudioEngine());
+    engine.setVolume(volumeRef.current / 100);
+    engine.setAmbienceSettings({
+      enabled: ambienceEnabledRef.current,
+      level: ambienceLevelRef.current / 100,
+    });
+    engine.setPaEffectsEnabled(paEffectsEnabledRef.current);
+    return engine;
+  }, []);
+
+  useEffect(() => {
+    audioEngineRef.current?.setVolume(volume / 100);
+  }, [volume]);
+
+  useEffect(() => {
+    audioEngineRef.current?.setAmbienceSettings({
+      enabled: ambienceEnabled,
+      level: ambienceLevel / 100,
+    });
+  }, [ambienceEnabled, ambienceLevel]);
+
+  useEffect(() => {
+    audioEngineRef.current?.setPaEffectsEnabled(paEffectsEnabled);
+  }, [paEffectsEnabled]);
+
+  const retainSessionCacheKey = useCallback((key?: string) => {
+    if (!key || protectedCacheKeysRef.current.has(key)) return;
+    protectedCacheKeysRef.current.add(key);
+    retainActiveCacheKey(key);
+  }, []);
+
+  const releaseAllProtectedCacheKeys = useCallback(() => {
+    if (protectedCacheKeysRef.current.size === 0) return;
+    for (const key of protectedCacheKeysRef.current) {
+      releaseActiveCacheKey(key);
+    }
+    protectedCacheKeysRef.current.clear();
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      releaseAllProtectedCacheKeys();
+    };
+  }, [releaseAllProtectedCacheKeys]);
+
+  const finishActiveAudioEntry = useCallback(
+    (outcome: "completed" | "failed" | "cancelled", error?: string) => {
+      const entryId = activeAudioEntryIdRef.current;
+      activeAudioEntryIdRef.current = null;
+      releaseAllProtectedCacheKeys();
+      if (entryId) {
+        notifyPlaybackOutcome({
+          entryId,
+          outcome,
+          ...(error ? { error } : {}),
+        });
+      }
+    },
+    [notifyPlaybackOutcome, releaseAllProtectedCacheKeys],
+  );
+
+  const syncPlaybackStatus = useCallback(
+    (
+      nextStatus: AudioSyncStatus,
+      patch: Partial<AudioSessionState> = {},
+      incrementSession = false,
+    ) => {
+      setPlaybackState((prev) => {
+        const nextSectionId =
+          patch.activeSectionId !== undefined
+            ? patch.activeSectionId
+            : nextStatus === "idle" || nextStatus === "starting"
+              ? null
+              : prev.activeSectionId;
+        const nextSectionIndex =
+          patch.sectionIndex !== undefined
+            ? patch.sectionIndex
+            : nextStatus === "idle" || nextStatus === "starting"
+              ? -1
+              : prev.sectionIndex;
+        return {
+          status: nextStatus,
+          activeSectionId: nextSectionId,
+          sectionIndex: nextSectionIndex,
+          sessionCounter: incrementSession ? prev.sessionCounter + 1 : prev.sessionCounter,
+        };
+      });
+
+      setAudioSession((prev) => ({
+        ...prev,
+        ...patch,
+        status: nextStatus,
+        sessionCounter: incrementSession ? prev.sessionCounter + 1 : prev.sessionCounter,
+      }));
+    },
+    [setPlaybackState],
+  );
+
+  const cancelPlayback = useCallback(
+    (clearError = true, options?: { silent?: boolean; markCancelled?: boolean }) => {
+      const pendingEntryId = activeAudioEntryIdRef.current;
+      const wasActive = playbackStateRef.current.status !== "idle" || pendingEntryId !== null;
+      activeAudioEntryIdRef.current = null;
+      isPlayingIntroRef.current = false;
+      audioSessionIdRef.current += 1;
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+      speechQueueRef.current = [];
+      speechIndexRef.current = 0;
+      audioEngineRef.current?.stopAll();
+      getSpeechSynthesis()?.cancel();
+      releaseAllProtectedCacheKeys();
+
+      syncPlaybackStatus("idle", {
+        phase: options?.markCancelled && wasActive ? "cancelled" : "idle",
+        activeSectionId: null,
+        activeSectionLabel: null,
+        sectionIndex: -1,
+        isPlayingIntro: false,
+        ...(clearError ? { speechError: null } : {}),
+      });
+
+      if (!options?.silent && pendingEntryId) {
+        notifyPlaybackOutcome({ entryId: pendingEntryId, outcome: "cancelled" });
+      }
+    },
+    [notifyPlaybackOutcome, releaseAllProtectedCacheKeys, syncPlaybackStatus],
+  );
+
+  cancelPlaybackRef.current = cancelPlayback;
+
+  const speakNextBrowser = useCallback(
+    (entry: HistoryEntry, sessionId: number) => {
+      if (audioSessionIdRef.current !== sessionId) return;
+      const item = speechQueueRef.current[speechIndexRef.current];
+      if (!item) {
+        speechQueueRef.current = [];
+        speechIndexRef.current = 0;
+        audioEngineRef.current?.stopAll();
+        isPlayingIntroRef.current = false;
+        syncPlaybackStatus("idle", {
+          phase: "completed",
+          activeSectionId: null,
+          activeSectionLabel: null,
+          sectionIndex: -1,
+          isPlayingIntro: false,
+        });
+        finishActiveAudioEntry("completed");
+        return;
+      }
+
+      const { utterance, sectionIndex } = item;
+      const sec = entry.script.sections[sectionIndex];
+      utterance.volume = Math.max(0, Math.min(1, volumeRef.current / 100));
+      setPlaybackState((prev) => ({
+        ...prev,
+        activeSectionId: sec?.id ?? null,
+        sectionIndex,
+      }));
+      setAudioSession((prev) => ({
+        ...prev,
+        activeSectionId: sec?.id ?? null,
+        activeSectionLabel: sec?.label ?? null,
+        sectionIndex,
+      }));
+
+      utterance.onstart = () => {
+        if (audioSessionIdRef.current !== sessionId) return;
+        isPlayingIntroRef.current = false;
+        syncPlaybackStatus("playing", {
+          phase: "playing",
+          isPlayingIntro: false,
+          activeSectionId: sec?.id ?? null,
+          activeSectionLabel: sec?.label ?? null,
+          sectionIndex,
+        });
+        if (audioEngineRef.current?.isSupported()) {
+          void audioEngineRef.current.startAmbience().catch((error) => {
+            const detail = error instanceof Error ? error.message : String(error);
+            console.warn("[RailKural Audio] Ambience failed to start:", detail);
+          });
+        }
+      };
+
+      utterance.onend = () => {
+        if (audioSessionIdRef.current !== sessionId) return;
+        speechIndexRef.current += 1;
+        speakNextBrowser(entry, sessionId);
+      };
+
+      utterance.onerror = (event) => {
+        const errorCode = event?.error || "unknown-error";
+        utterance.onstart = null;
+        utterance.onend = null;
+        utterance.onerror = null;
+        if (audioSessionIdRef.current !== sessionId) return;
+
+        const isCancelled = errorCode === "canceled" || errorCode === "interrupted";
+        const message = isCancelled
+          ? "Playback cancelled."
+          : `Speech synthesis error: ${errorCode}`;
+        if (!isCancelled) {
+          toast.error(message);
+        }
+        audioEngineRef.current?.stopAll();
+        getSpeechSynthesis()?.cancel();
+        speechQueueRef.current = [];
+        speechIndexRef.current = 0;
+        isPlayingIntroRef.current = false;
+        syncPlaybackStatus("idle", {
+          phase: isCancelled ? "cancelled" : "failed",
+          activeSectionId: null,
+          activeSectionLabel: null,
+          sectionIndex: -1,
+          isPlayingIntro: false,
+          ...(isCancelled ? {} : { speechError: message }),
+        });
+        finishActiveAudioEntry(
+          isCancelled ? "cancelled" : "failed",
+          isCancelled ? undefined : message,
+        );
+      };
+
+      const synthesis = getSpeechSynthesis();
+      if (!synthesis) {
+        if (audioSessionIdRef.current !== sessionId) return;
+        const msg = "Browser speech synthesis is not available.";
+        audioEngineRef.current?.stopAll();
+        isPlayingIntroRef.current = false;
+        syncPlaybackStatus("idle", {
+          phase: "failed",
+          activeSectionId: null,
+          activeSectionLabel: null,
+          sectionIndex: -1,
+          isPlayingIntro: false,
+          speechError: msg,
+        });
+        finishActiveAudioEntry("failed", msg);
+        return;
+      }
+
+      try {
+        synthesis.speak(utterance);
+      } catch (error) {
+        if (audioSessionIdRef.current !== sessionId) return;
+        const detail = error instanceof Error ? error.message : String(error);
+        const message = `Speech synthesis error: ${detail}`;
+        toast.error(message);
+        audioEngineRef.current?.stopAll();
+        speechQueueRef.current = [];
+        speechIndexRef.current = 0;
+        isPlayingIntroRef.current = false;
+        syncPlaybackStatus("idle", {
+          phase: "failed",
+          activeSectionId: null,
+          activeSectionLabel: null,
+          sectionIndex: -1,
+          isPlayingIntro: false,
+          speechError: message,
+        });
+        finishActiveAudioEntry("failed", message);
+      }
+    },
+    [finishActiveAudioEntry, setPlaybackState, syncPlaybackStatus],
+  );
+
+  const startBrowserFallback = useCallback(
+    async (
+      entry: HistoryEntry,
+      sessionId: number,
+      signal: AbortSignal,
+      startIndex: number,
+      fallbackReason: string | null,
+    ) => {
+      engineModeRef.current = "browser-fallback";
+      const engineDetailMsg = fallbackReason
+        ? `Browser SpeechSynthesis fallback (${fallbackReason})`
+        : "Browser SpeechSynthesis fallback";
+      setAudioSession((prev) => ({
+        ...prev,
+        engineMode: "browser-fallback",
+        engineDetail: engineDetailMsg,
+      }));
+
+      const synthesis = getSpeechSynthesis();
+      if (!synthesis || typeof SpeechSynthesisUtterance === "undefined") {
+        if (audioSessionIdRef.current !== sessionId) return;
+        const message =
+          fallbackReason ??
+          "This browser environment does not provide speech synthesis. Set SARVAM_API_KEY on the server or open the app in Chrome.";
+        audioEngineRef.current?.stopAll();
+        toast.error(message);
+        isPlayingIntroRef.current = false;
+        syncPlaybackStatus("idle", {
+          phase: "failed",
+          activeSectionId: null,
+          activeSectionLabel: null,
+          sectionIndex: -1,
+          isPlayingIntro: false,
+          speechError: message,
+        });
+        finishActiveAudioEntry("failed", message);
+        return;
+      }
+
+      synthesis.cancel();
+
+      const availableVoices = await refreshBrowserVoices(synthesis);
+      if (audioSessionIdRef.current !== sessionId || signal.aborted) return;
+      setBrowserVoices(availableVoices);
+
+      const nextQueue: QueuedUtterance[] = [];
+      let missingTamilVoice = false;
+
+      for (let i = startIndex; i < entry.script.sections.length; i++) {
+        const section = entry.script.sections[i];
+        if (!section) continue;
+        const lang = languageTag(section.id);
+        const voice = chooseVoice(availableVoices, lang, entry.form.voice);
+
+        if (section.id === "ta" && !voice) {
+          missingTamilVoice = true;
+          continue;
+        }
+
+        const spokenText = prepareSpeechTextForTts(section.text, lang) || section.text;
+        const utterance = new SpeechSynthesisUtterance(spokenText);
+        utterance.lang = lang;
+        utterance.rate = 0.88;
+        utterance.pitch = 1;
+        utterance.volume = Math.max(0, Math.min(1, volumeRef.current / 100));
+        if (voice) utterance.voice = voice;
+        nextQueue.push({ utterance, sectionIndex: i });
+      }
+
+      if (missingTamilVoice) {
+        setAudioSession((prev) => ({
+          ...prev,
+          speechError: TAMIL_UNAVAILABLE_MESSAGE,
+        }));
+        toast.error(TAMIL_UNAVAILABLE_MESSAGE);
+      }
+
+      if (nextQueue.length === 0) {
+        audioEngineRef.current?.stopAll();
+        speechQueueRef.current = [];
+        speechIndexRef.current = 0;
+        isPlayingIntroRef.current = false;
+        const failMsg = missingTamilVoice
+          ? TAMIL_UNAVAILABLE_MESSAGE
+          : "No announcement language is selected. Select at least one language and generate again.";
+        if (!missingTamilVoice) {
+          toast.error(failMsg);
+        }
+        syncPlaybackStatus("idle", {
+          phase: "failed",
+          activeSectionId: null,
+          activeSectionLabel: null,
+          sectionIndex: -1,
+          isPlayingIntro: false,
+          speechError: failMsg,
+        });
+        finishActiveAudioEntry("failed", failMsg);
+        return;
+      }
+
+      speechQueueRef.current = nextQueue;
+      speechIndexRef.current = 0;
+      speakNextBrowser(entry, sessionId);
+    },
+    [finishActiveAudioEntry, speakNextBrowser, syncPlaybackStatus],
+  );
+
+  const playAudio = useCallback(async () => {
+    if (
+      playbackStateRef.current.status === "starting" ||
+      playbackStateRef.current.status === "playing"
+    ) {
+      return;
+    }
+    const entry = generatedRef.current;
+    if (!entry || isStaleRef.current) {
+      toast.error("Generate a fresh announcement before playing it.");
+      return;
+    }
+    if (entry.script.sections.length === 0) {
+      toast.error(
+        "No announcement language is selected. Select at least one language and generate again.",
+      );
+      return;
+    }
+
+    cancelPlayback(true, { silent: true });
+    const sessionId = ++audioSessionIdRef.current;
+    const abortController = new AbortController();
+    abortControllerRef.current = abortController;
+
+    const engine = getAudioEngine();
+    engine.setVolume(volumeRef.current / 100);
+    activeAudioEntryIdRef.current = entry.id;
+    isPlayingIntroRef.current = false;
+
+    syncPlaybackStatus(
+      "starting",
+      {
+        phase: "loading",
+        entryId: entry.id,
+        entry,
+        queueItemId: activeQueueItemIdRef.current,
+        activeSectionId: null,
+        activeSectionLabel: null,
+        sectionIndex: -1,
+        totalSections: entry.script.sections.length,
+        isPlayingIntro: false,
+        engineDetail: null,
+        speechError: null,
+      },
+      true,
+    );
+
+    let webAudioReady = false;
+    let webAudioFallbackReason: string | null = null;
+
+    if (!engine.isSupported()) {
+      webAudioFallbackReason = "Web Audio unavailable";
+    } else {
+      try {
+        await engine.ensureRunning();
+        if (audioSessionIdRef.current !== sessionId || abortController.signal.aborted) {
+          return;
+        }
+        await engine.startAmbience();
+        if (audioSessionIdRef.current !== sessionId || abortController.signal.aborted) {
+          return;
+        }
+        webAudioReady = true;
+      } catch (error) {
+        if (audioSessionIdRef.current !== sessionId || abortController.signal.aborted) {
+          return;
+        }
+        webAudioFallbackReason = error instanceof Error ? error.message : String(error);
+        console.warn(
+          "[RailKural Audio] AudioContext resume failed on Play:",
+          webAudioFallbackReason,
+        );
+      }
+    }
+
+    type PreparedSection =
+      | {
+          ok: true;
+          audioBuffer: AudioBuffer;
+          speaker: string;
+          providerModel: SarvamModelId;
+          languageCode: string;
+          cacheStatus: "hit" | "miss";
+        }
+      | {
+          ok: false;
+          kind: "speaker-error" | "offline-miss" | "fallback";
+          message: string;
+          isUnconfigured?: boolean;
+          aborted?: boolean;
+        };
+
+    const preparedCache = new Map<number, Promise<PreparedSection>>();
+
+    const prepareSection = async (sectionIndex: number): Promise<PreparedSection> => {
+      const section = entry.script.sections[sectionIndex];
+      if (!section || audioSessionIdRef.current !== sessionId || abortController.signal.aborted) {
+        return { ok: false, kind: "fallback", message: "Playback aborted", aborted: true };
+      }
+
+      const sectionLang: Language = section.id === "ad" ? "en" : section.id;
+      const requestedPersona =
+        entry.form.voice === "female" ? auditionVoicesRef.current[sectionLang] : "male-default";
+      const useBulbulV4Alternative =
+        entry.form.voice === "female" && requestedPersona === "default";
+      const useBulbulV3Female = entry.form.voice === "female" && requestedPersona !== "default";
+
+      if (useBulbulV3Female) {
+        const isValidForLanguage = FEMALE_AUDITION_CATALOG[sectionLang].some(
+          (opt) => opt.id === requestedPersona,
+        );
+        if (!isValidForLanguage) {
+          return {
+            ok: false,
+            kind: "speaker-error",
+            message: `Speaker "${requestedPersona}" is not valid for ${languageTag(section.id)} on bulbul:v3.`,
+          };
+        }
+      }
+
+      try {
+        const sarvamResult = await fetchSarvamSpeech({
+          text: section.text,
+          languageCode: languageTag(section.id),
+          voice: entry.form.voice,
+          ...(useBulbulV3Female
+            ? { model: "bulbul:v3" as const, speaker: requestedPersona }
+            : useBulbulV4Alternative
+              ? { model: "bulbul:v4-flash" as const }
+              : {}),
+          signal: abortController.signal,
+        });
+
+        if (audioSessionIdRef.current !== sessionId || abortController.signal.aborted) {
+          return { ok: false, kind: "fallback", message: "Playback aborted", aborted: true };
+        }
+        if (sarvamResult.cacheKey) {
+          retainSessionCacheKey(sarvamResult.cacheKey);
+        }
+
+        const audioBuffer = await engine.decodeAudio(sarvamResult.audioData);
+        if (audioSessionIdRef.current !== sessionId || abortController.signal.aborted) {
+          return { ok: false, kind: "fallback", message: "Playback aborted", aborted: true };
+        }
+
+        const providerModel: SarvamModelId =
+          sarvamResult.provider === "bulbul:v3" ? "bulbul:v3" : "bulbul:v4-flash";
+
+        return {
+          ok: true,
+          audioBuffer,
+          speaker: sarvamResult.speaker,
+          providerModel,
+          languageCode: languageTag(section.id),
+          cacheStatus: sarvamResult.cacheStatus,
+        };
+      } catch (error) {
+        if (isAbortError(error) || audioSessionIdRef.current !== sessionId) {
+          return { ok: false, kind: "fallback", message: "Playback aborted", aborted: true };
+        }
+        if (error instanceof SarvamClientError && error.code === "OFFLINE_CACHE_MISS") {
+          return { ok: false, kind: "offline-miss", message: error.message };
+        }
+        if (
+          error instanceof SarvamClientError &&
+          (error.code === "UNSUPPORTED_SPEAKER" || error.status === 400)
+        ) {
+          return { ok: false, kind: "speaker-error", message: error.message };
+        }
+        const reason =
+          error instanceof SarvamClientError
+            ? error.message
+            : error instanceof Error
+              ? error.message
+              : "Sarvam TTS unavailable";
+        return {
+          ok: false,
+          kind: "fallback",
+          message: reason,
+          isUnconfigured:
+            error instanceof SarvamClientError && error.code === "SARVAM_UNCONFIGURED",
+        };
+      }
+    };
+
+    const getPreparedSection = (sectionIndex: number): Promise<PreparedSection> => {
+      let cached = preparedCache.get(sectionIndex);
+      if (!cached) {
+        cached = prepareSection(sectionIndex);
+        preparedCache.set(sectionIndex, cached);
+      }
+      return cached;
+    };
+
+    // Start TRAN.mp3 intro and simultaneously preload + decode the first announcement section (Tamil)
+    if (introEnabledRef.current) {
+      const introPromise = engine.playIntroSound(INTRO_SOUND_PATH, {
+        signal: abortController.signal,
+        onStart: () => {
+          if (audioSessionIdRef.current === sessionId) {
+            isPlayingIntroRef.current = true;
+            syncPlaybackStatus("playing", {
+              phase: "intro-playing",
+              isPlayingIntro: true,
+              activeSectionId: null,
+              activeSectionLabel: null,
+              sectionIndex: -1,
+            });
+          }
+        },
+      });
+
+      if (webAudioReady && entry.script.sections.length > 0) {
+        void getPreparedSection(0);
+      }
+
+      try {
+        await introPromise;
+      } catch (error) {
+        if (isAbortError(error) || audioSessionIdRef.current !== sessionId) {
+          return;
+        }
+      } finally {
+        if (audioSessionIdRef.current === sessionId) {
+          isPlayingIntroRef.current = false;
+          setAudioSession((prev) => ({
+            ...prev,
+            isPlayingIntro: false,
+          }));
+        }
+      }
+      if (audioSessionIdRef.current !== sessionId || abortController.signal.aborted) {
+        return;
+      }
+    }
+
+    if (!webAudioReady) {
+      await startBrowserFallback(
+        entry,
+        sessionId,
+        abortController.signal,
+        0,
+        webAudioFallbackReason,
+      );
+      return;
+    }
+
+    for (let sectionIndex = 0; sectionIndex < entry.script.sections.length; sectionIndex++) {
+      if (audioSessionIdRef.current !== sessionId || abortController.signal.aborted) {
+        return;
+      }
+
+      const prepared = await getPreparedSection(sectionIndex);
+      if (audioSessionIdRef.current !== sessionId || abortController.signal.aborted) {
+        return;
+      }
+
+      if (!prepared.ok) {
+        if (prepared.aborted) {
+          return;
+        }
+        if (prepared.kind === "speaker-error" || prepared.kind === "offline-miss") {
+          toast.error(prepared.message);
+          engine.stopAll();
+          isPlayingIntroRef.current = false;
+          syncPlaybackStatus("idle", {
+            phase: "failed",
+            activeSectionId: null,
+            activeSectionLabel: null,
+            sectionIndex: -1,
+            isPlayingIntro: false,
+            speechError: prepared.message,
+          });
+          finishActiveAudioEntry("failed", prepared.message);
+          return;
+        }
+        if (!prepared.isUnconfigured) {
+          toast.error(prepared.message);
+        }
+        setAudioSession((prev) => ({
+          ...prev,
+          activeProvider: null,
+          ...(prepared.isUnconfigured ? {} : { speechError: prepared.message }),
+        }));
+        await startBrowserFallback(
+          entry,
+          sessionId,
+          abortController.signal,
+          sectionIndex,
+          prepared.message,
+        );
+        return;
+      }
+
+      try {
+        const sec = entry.script.sections[sectionIndex];
+        engineModeRef.current = "sarvam";
+        const audioChainLabel = paEffectsEnabledRef.current
+          ? "Classic Railway PA"
+          : "Clean Studio Audio";
+        const cacheTag = prepared.cacheStatus === "hit" ? " · Cached offline" : "";
+        const nextEngineDetail =
+          prepared.providerModel === "bulbul:v3"
+            ? `Sarvam Bulbul v3 · ${prepared.languageCode} · speaker: ${prepared.speaker} · pace 0.90 · temp 0.40 · ${audioChainLabel}${cacheTag}`
+            : `Sarvam Bulbul V4 Flash · ${prepared.languageCode} · speaker: ${prepared.speaker} · ${audioChainLabel}${cacheTag}`;
+
+        isPlayingIntroRef.current = false;
+        syncPlaybackStatus("playing", {
+          phase: "playing",
+          isPlayingIntro: false,
+          engineMode: "sarvam",
+          activeProvider: prepared.providerModel,
+          engineDetail: nextEngineDetail,
+          activeSectionId: sec?.id ?? null,
+          activeSectionLabel: sec?.label ?? null,
+          sectionIndex,
+        });
+
+        await engine.playVoiceBuffer(prepared.audioBuffer, {
+          signal: abortController.signal,
+          onStart: () => {
+            if (audioSessionIdRef.current === sessionId) {
+              syncPlaybackStatus("playing", {
+                phase: "playing",
+                isPlayingIntro: false,
+                activeSectionId: sec?.id ?? null,
+                activeSectionLabel: sec?.label ?? null,
+                sectionIndex,
+              });
+            }
+          },
+        });
+      } catch (error) {
+        if (isAbortError(error) || audioSessionIdRef.current !== sessionId) {
+          return;
+        }
+        const reason = error instanceof Error ? error.message : "Audio playback error";
+        toast.error(reason);
+        setAudioSession((prev) => ({
+          ...prev,
+          activeProvider: null,
+          speechError: reason,
+        }));
+        await startBrowserFallback(entry, sessionId, abortController.signal, sectionIndex, reason);
+        return;
+      }
+    }
+
+    if (audioSessionIdRef.current === sessionId) {
+      engine.stopAll();
+      isPlayingIntroRef.current = false;
+      syncPlaybackStatus("idle", {
+        phase: "completed",
+        activeSectionId: null,
+        activeSectionLabel: null,
+        sectionIndex: -1,
+        isPlayingIntro: false,
+      });
+      finishActiveAudioEntry("completed");
+    }
+  }, [
+    cancelPlayback,
+    finishActiveAudioEntry,
+    getAudioEngine,
+    retainSessionCacheKey,
+    startBrowserFallback,
+    syncPlaybackStatus,
+  ]);
+
+  playAudioRef.current = playAudio;
+
+  const pauseAudio = useCallback(() => {
+    if (playbackStateRef.current.status !== "playing") return;
+    void audioEngineRef.current?.pause().catch((error) => {
+      const detail = error instanceof Error ? error.message : String(error);
+      console.warn("[RailKural Audio] AudioContext pause failed:", detail);
+      setAudioSession((prev) => ({
+        ...prev,
+        speechError: `Audio pause error: ${detail}`,
+      }));
+    });
+    if (engineModeRef.current === "browser-fallback") {
+      getSpeechSynthesis()?.pause();
+    }
+    syncPlaybackStatus("paused", { phase: "paused" });
+  }, [syncPlaybackStatus]);
+
+  pauseAudioRef.current = pauseAudio;
+
+  const resumeAudio = useCallback(() => {
+    if (playbackStateRef.current.status !== "paused") return;
+    void audioEngineRef.current?.resume().catch((error) => {
+      const detail = error instanceof Error ? error.message : String(error);
+      console.warn("[RailKural Audio] AudioContext resume failed:", detail);
+      setAudioSession((prev) => ({
+        ...prev,
+        speechError: `Audio resume error: ${detail}`,
+      }));
+    });
+    if (engineModeRef.current === "browser-fallback") {
+      getSpeechSynthesis()?.resume();
+    }
+    syncPlaybackStatus("playing", {
+      phase: isPlayingIntroRef.current ? "intro-playing" : "playing",
+    });
+  }, [syncPlaybackStatus]);
+
+  resumeAudioRef.current = resumeAudio;
+
+  const stopAudio = useCallback(() => {
+    cancelPlayback(true, { markCancelled: true });
+  }, [cancelPlayback]);
+
+  const dismissAudioSession = useCallback(() => {
+    if (playbackStateRef.current.status !== "idle") return;
+    setAudioSession((prev) => ({
+      ...prev,
+      phase: "idle",
+      speechError: null,
+    }));
+  }, []);
+
+  const refreshBrowserSpeechVoices = useCallback(() => {
+    const synthesis = getSpeechSynthesis();
+    if (!synthesis) return;
+    setBrowserVoices(synthesis.getVoices());
+  }, []);
+
+  // Wire persistent application-level playback controller on mount (route-independent).
+  if (externalPlaybackControllerRef.current === null && playbackControllerRef.current === null) {
+    playbackControllerRef.current = {
+      pause: () => pauseAudioRef.current(),
+      resume: () => resumeAudioRef.current(),
+      stop: (options) => cancelPlaybackRef.current(true, options),
+    };
+  }
+
+  // Single browser voices listener, safe unload stop, and full resource cleanup ONLY on app unmount.
+  useEffect(() => {
+    const synthesis = getSpeechSynthesis();
+    const loadVoices = () => {
+      if (synthesis) {
+        setBrowserVoices(synthesis.getVoices());
+      }
+    };
+    if (synthesis) {
+      loadVoices();
+      synthesis.addEventListener("voiceschanged", loadVoices);
+    }
+
+    const handlePageHide = () => {
+      audioEngineRef.current?.stopAll();
+      getSpeechSynthesis()?.cancel();
+      if (
+        activeQueueItemIdRef.current !== null ||
+        queueRef.current.some((q) => q.status === "playing")
+      ) {
+        const safeQueue = applyHydrationOverdueCheck(queueRef.current, Date.now());
+        queueRef.current = safeQueue;
+        savePersistedQueue(safeQueue);
+      }
+    };
+
+    window.addEventListener("pagehide", handlePageHide);
+    window.addEventListener("beforeunload", handlePageHide);
+
+    return () => {
+      if (synthesis) {
+        synthesis.removeEventListener("voiceschanged", loadVoices);
+      }
+      window.removeEventListener("pagehide", handlePageHide);
+      window.removeEventListener("beforeunload", handlePageHide);
+      cancelPlaybackRef.current(true, { silent: true });
+      audioEngineRef.current?.dispose();
+      audioEngineRef.current = null;
+      playbackControllerRef.current = null;
+    };
+  }, []);
+
+  // Cancel active playback if script/voice selection changes in the console (never on route navigation).
+  const languagesKey = form.languages.join(",");
+  useEffect(() => {
+    cancelPlaybackRef.current(true);
+  }, [generated, isStale, languagesKey, form.voice]);
+
+  // Execute pending play triggers directly inside RailKuralProvider regardless of active route.
+  useEffect(() => {
+    if (!pendingPlayRequest || !generated) return;
+    if (isStale || pendingPlayRequest.entryId !== generated.id) {
+      consumePlayRequest(pendingPlayRequest.token);
+      return;
+    }
+    consumePlayRequest(pendingPlayRequest.token);
+    void playAudioRef.current();
+  }, [pendingPlayRequest, generated, isStale, consumePlayRequest]);
+
   const value = useMemo<RailKuralStore>(
     () => ({
       form,
@@ -2399,7 +3487,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       resetFormToDefaults,
       errors: showErrors ? validateForm(form) : {},
       generated,
-      isStale: generated !== null && JSON.stringify(generated.form) !== JSON.stringify(form),
+      isStale,
       generate,
       generateAndPlay,
       pendingPlayRequest,
@@ -2443,6 +3531,14 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       resetPreferences,
       playbackState,
       setPlaybackState,
+      audioSession,
+      browserVoices,
+      refreshBrowserSpeechVoices,
+      playAudio,
+      pauseAudio,
+      resumeAudio,
+      stopAudio,
+      dismissAudioSession,
       pendingSharedPreset,
       sharedPresetError,
       applySharedPreset,
@@ -2493,6 +3589,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       resetFormToDefaults,
       showErrors,
       generated,
+      isStale,
       generate,
       generateAndPlay,
       pendingPlayRequest,
@@ -2536,6 +3633,14 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       resetPreferences,
       playbackState,
       setPlaybackState,
+      audioSession,
+      browserVoices,
+      refreshBrowserSpeechVoices,
+      playAudio,
+      pauseAudio,
+      resumeAudio,
+      stopAudio,
+      dismissAudioSession,
       pendingSharedPreset,
       sharedPresetError,
       applySharedPreset,

@@ -20,6 +20,15 @@ export interface PwaRuntimeSnapshot {
   updateMessage: string | null;
 }
 
+export interface OfflineRuntimeDiagnostics {
+  swSupported: boolean;
+  swRegistered: boolean;
+  networkStatus: NetworkConnectionStatus;
+  updateStatus: PwaUpdateStatus;
+  deferredCount: number;
+  lastUpdateCheckAt: number | null;
+}
+
 type PwaListener = (snapshot: PwaRuntimeSnapshot) => void;
 
 const INSTALL_DISMISSED_KEY = "railkural.pwa-install-dismissed.v1";
@@ -31,6 +40,8 @@ let cleanupListeners: (() => void) | null = null;
 let waitingWorker: ServiceWorker | null = null;
 let reloadOnControllerChange = false;
 let reconnectingTimer: ReturnType<typeof setTimeout> | null = null;
+let deferredCount = 0;
+let lastUpdateCheckAt: number | null = null;
 
 const listeners = new Set<PwaListener>();
 
@@ -59,6 +70,17 @@ function emit(): void {
 
 export function getPwaSnapshot(): PwaRuntimeSnapshot {
   return { ...state };
+}
+
+export function getOfflineRuntimeDiagnostics(): OfflineRuntimeDiagnostics {
+  return {
+    swSupported: state.swSupported,
+    swRegistered: state.swRegistered,
+    networkStatus: getNetworkStatus(),
+    updateStatus: state.updateStatus,
+    deferredCount,
+    lastUpdateCheckAt,
+  };
 }
 
 export function subscribePwaSnapshot(listener: PwaListener): () => void {
@@ -235,11 +257,15 @@ export async function registerRailKuralServiceWorker(): Promise<ServiceWorkerReg
 }
 
 export async function checkForServiceWorkerUpdate(): Promise<boolean> {
+  if (isNavigatorOffline()) {
+    return false;
+  }
   if (!swRegistration) {
     const reg = await registerRailKuralServiceWorker();
     if (!reg) return false;
     swRegistration = reg;
   }
+  lastUpdateCheckAt = Date.now();
   try {
     await swRegistration.update();
     if (swRegistration.waiting && navigator.serviceWorker?.controller) {
@@ -261,6 +287,7 @@ export async function checkForServiceWorkerUpdate(): Promise<boolean> {
 export function markUpdateDeferredForActivePlayback(): void {
   if (!waitingWorker) return;
   if (state.updateStatus !== "deferred") {
+    deferredCount += 1;
     state = {
       ...state,
       updateStatus: "deferred",
@@ -269,6 +296,26 @@ export function markUpdateDeferredForActivePlayback(): void {
     };
     emit();
   }
+}
+
+export function restoreDeferredUpdateToAvailable(): void {
+  if (state.updateStatus !== "deferred") return;
+  const pending = waitingWorker ?? swRegistration?.waiting ?? null;
+  if (pending) {
+    waitingWorker = pending;
+    state = {
+      ...state,
+      updateStatus: "available",
+      updateMessage: "A new version of RailKural is ready to install.",
+    };
+  } else {
+    state = {
+      ...state,
+      updateStatus: "idle",
+      updateMessage: null,
+    };
+  }
+  emit();
 }
 
 export function applyServiceWorkerUpdate(options: {
@@ -435,6 +482,8 @@ export function __resetPwaForTests(): void {
   swRegistration = null;
   waitingWorker = null;
   reloadOnControllerChange = false;
+  deferredCount = 0;
+  lastUpdateCheckAt = null;
   state = {
     networkStatus: isNavigatorOffline() ? "offline" : "online",
     isStandalone: false,

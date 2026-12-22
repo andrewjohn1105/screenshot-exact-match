@@ -328,29 +328,59 @@ export function TemplatesPage() {
               {consoleForm.trainNumber} {consoleForm.trainName}).
             </p>
             <div className="grid gap-2 sm:grid-cols-3">
-              <Input
-                aria-label="New template name"
-                placeholder="Template name (required)"
-                value={newName}
-                onChange={(event) => setNewName(event.target.value)}
-              />
-              <Input
-                aria-label="New template category"
-                placeholder="Category (e.g. Peak Hour)"
-                maxLength={40}
-                value={newCategory}
-                onChange={(event) => setNewCategory(event.target.value)}
-              />
-              <Input
-                aria-label="New template tags"
-                placeholder="Tags (comma-separated)"
-                value={newTags}
-                onChange={(event) => setNewTags(event.target.value)}
-              />
+              <div className="grid gap-1">
+                <label
+                  htmlFor="new-tpl-name"
+                  className="text-[11px] font-medium text-muted-foreground"
+                >
+                  Template name
+                </label>
+                <Input
+                  id="new-tpl-name"
+                  aria-label="New template name"
+                  placeholder="Required"
+                  value={newName}
+                  onChange={(event) => setNewName(event.target.value)}
+                />
+              </div>
+              <div className="grid gap-1">
+                <label
+                  htmlFor="new-tpl-cat"
+                  className="text-[11px] font-medium text-muted-foreground"
+                >
+                  Category (optional)
+                </label>
+                <Input
+                  id="new-tpl-cat"
+                  aria-label="New template category"
+                  placeholder="e.g. Peak Hour"
+                  maxLength={40}
+                  value={newCategory}
+                  onChange={(event) => setNewCategory(event.target.value)}
+                />
+              </div>
+              <div className="grid gap-1">
+                <label
+                  htmlFor="new-tpl-tags"
+                  className="text-[11px] font-medium text-muted-foreground"
+                >
+                  Tags (optional)
+                </label>
+                <Input
+                  id="new-tpl-tags"
+                  aria-label="New template tags"
+                  placeholder="Comma-separated"
+                  value={newTags}
+                  onChange={(event) => setNewTags(event.target.value)}
+                />
+              </div>
             </div>
             <div className="grid gap-2 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center">
-              <label className="inline-flex items-center gap-2 text-xs font-medium">
-                <Switch checked={newPlayAd} onCheckedChange={setNewPlayAd} />
+              <label
+                htmlFor="new-tpl-play-ad"
+                className="inline-flex items-center gap-2 text-xs font-medium"
+              >
+                <Switch id="new-tpl-play-ad" checked={newPlayAd} onCheckedChange={setNewPlayAd} />
                 Include advertisement
               </label>
               <Input
@@ -398,133 +428,248 @@ export function TemplatesPage() {
                       ) : null}
 
                       <div className="grid gap-2">
-                        <Input
-                          aria-label="Edit template name"
-                          placeholder="Template name"
-                          value={draft.name}
-                          onChange={(event) =>
-                            setDraft((prev) =>
-                              prev ? { ...prev, name: event.target.value } : prev,
-                            )
-                          }
-                        />
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className="grid gap-1">
+                          <label
+                            htmlFor={`edit-tpl-name-${template.id}`}
+                            className="text-[11px] font-medium text-muted-foreground"
+                          >
+                            Template name
+                          </label>
                           <Input
-                            aria-label="Edit template category"
-                            placeholder="Category"
-                            maxLength={40}
-                            value={draft.category}
+                            id={`edit-tpl-name-${template.id}`}
+                            aria-label="Edit template name"
+                            placeholder="Template name"
+                            value={draft.name}
                             onChange={(event) =>
                               setDraft((prev) =>
-                                prev ? { ...prev, category: event.target.value } : prev,
+                                prev ? { ...prev, name: event.target.value } : prev,
                               )
                             }
                           />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="grid gap-1">
+                            <label
+                              htmlFor={`edit-tpl-cat-${template.id}`}
+                              className="text-[11px] font-medium text-muted-foreground"
+                            >
+                              Category
+                            </label>
+                            <Input
+                              id={`edit-tpl-cat-${template.id}`}
+                              aria-label="Edit template category"
+                              placeholder="Category"
+                              maxLength={40}
+                              value={draft.category}
+                              onChange={(event) =>
+                                setDraft((prev) =>
+                                  prev ? { ...prev, category: event.target.value } : prev,
+                                )
+                              }
+                            />
+                          </div>
+                          <div className="grid gap-1">
+                            <label
+                              htmlFor={`edit-tpl-tags-${template.id}`}
+                              className="text-[11px] font-medium text-muted-foreground"
+                            >
+                              Tags
+                            </label>
+                            <Input
+                              id={`edit-tpl-tags-${template.id}`}
+                              aria-label="Edit template tags"
+                              placeholder="Comma-separated"
+                              value={draft.tagsText}
+                              onChange={(event) =>
+                                setDraft((prev) =>
+                                  prev ? { ...prev, tagsText: event.target.value } : prev,
+                                )
+                              }
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-[6rem_minmax(0,1fr)] gap-2">
+                        <div className="grid gap-1">
+                          <label
+                            htmlFor={`edit-tpl-num-${template.id}`}
+                            className="text-[11px] font-medium text-muted-foreground"
+                          >
+                            Train no.
+                          </label>
                           <Input
-                            aria-label="Edit template tags"
-                            placeholder="Tags (comma-separated)"
-                            value={draft.tagsText}
+                            id={`edit-tpl-num-${template.id}`}
+                            aria-label="Edit template train number"
+                            inputMode="numeric"
+                            className="font-mono"
+                            maxLength={6}
+                            value={draft.form.trainNumber}
                             onChange={(event) =>
-                              setDraft((prev) =>
-                                prev ? { ...prev, tagsText: event.target.value } : prev,
-                              )
+                              updateDraftForm({
+                                trainNumber: event.target.value.replace(/\D/g, "").slice(0, 6),
+                              })
+                            }
+                          />
+                        </div>
+                        <div className="grid gap-1">
+                          <label
+                            htmlFor={`edit-tpl-tname-${template.id}`}
+                            className="text-[11px] font-medium text-muted-foreground"
+                          >
+                            Train name
+                          </label>
+                          <Input
+                            id={`edit-tpl-tname-${template.id}`}
+                            aria-label="Edit template train name"
+                            value={draft.form.trainName}
+                            onChange={(event) => updateDraftForm({ trainName: event.target.value })}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="grid gap-1">
+                          <label
+                            htmlFor={`edit-tpl-type-${template.id}`}
+                            className="text-[11px] font-medium text-muted-foreground"
+                          >
+                            Type
+                          </label>
+                          <select
+                            id={`edit-tpl-type-${template.id}`}
+                            aria-label="Edit template announcement type"
+                            className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
+                            value={draft.form.type}
+                            onChange={(event) => {
+                              const nextType = event.target.value as AnnouncementForm["type"];
+                              updateDraftForm({
+                                type: nextType,
+                                platform:
+                                  typeInfo(nextType).needsPlatform && draft.form.platform === null
+                                    ? 1
+                                    : draft.form.platform,
+                              });
+                            }}
+                          >
+                            {ANNOUNCEMENT_TYPES.map((t) => (
+                              <option key={t.id} value={t.id}>
+                                {t.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="grid gap-1">
+                          <label
+                            htmlFor={`edit-tpl-pf-${template.id}`}
+                            className="text-[11px] font-medium text-muted-foreground"
+                          >
+                            Platform
+                          </label>
+                          <select
+                            id={`edit-tpl-pf-${template.id}`}
+                            aria-label="Edit template platform"
+                            className="h-9 rounded-md border border-input bg-background px-2.5 font-mono text-sm"
+                            value={draft.form.platform ?? ""}
+                            onChange={(event) =>
+                              updateDraftForm({
+                                platform: event.target.value ? Number(event.target.value) : null,
+                              })
+                            }
+                          >
+                            {!typeInfo(draft.form.type).needsPlatform ||
+                            draft.form.platform === null ? (
+                              <option value="">-- (None)</option>
+                            ) : null}
+                            {PLATFORM_NUMBERS.map((pf) => (
+                              <option key={pf} value={pf}>
+                                Platform {pf}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      {draft.form.type === "late" ? (
+                        <div className="grid gap-1">
+                          <label
+                            htmlFor={`edit-tpl-delay-${template.id}`}
+                            className="text-[11px] font-medium text-muted-foreground"
+                          >
+                            Delay (min)
+                          </label>
+                          <Input
+                            id={`edit-tpl-delay-${template.id}`}
+                            aria-label="Edit template delay minutes"
+                            inputMode="numeric"
+                            placeholder="Delay minutes"
+                            className="font-mono"
+                            value={draft.form.delayMinutes}
+                            onChange={(event) =>
+                              updateDraftForm({
+                                delayMinutes: event.target.value.replace(/\D/g, ""),
+                              })
+                            }
+                          />
+                        </div>
+                      ) : null}
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="grid gap-1">
+                          <label
+                            htmlFor={`edit-tpl-origin-${template.id}`}
+                            className="text-[11px] font-medium text-muted-foreground"
+                          >
+                            Origin
+                          </label>
+                          <Input
+                            id={`edit-tpl-origin-${template.id}`}
+                            aria-label="Edit template origin"
+                            placeholder="Origin station"
+                            value={draft.form.station}
+                            onChange={(event) => updateDraftForm({ station: event.target.value })}
+                          />
+                        </div>
+                        <div className="grid gap-1">
+                          <label
+                            htmlFor={`edit-tpl-dest-${template.id}`}
+                            className="text-[11px] font-medium text-muted-foreground"
+                          >
+                            Destination
+                          </label>
+                          <Input
+                            id={`edit-tpl-dest-${template.id}`}
+                            aria-label="Edit template destination"
+                            placeholder="Destination"
+                            value={draft.form.destination}
+                            onChange={(event) =>
+                              updateDraftForm({ destination: event.target.value })
                             }
                           />
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-[6rem_minmax(0,1fr)] gap-2">
-                        <Input
-                          aria-label="Edit template train number"
-                          className="font-mono"
-                          maxLength={6}
-                          value={draft.form.trainNumber}
-                          onChange={(event) =>
-                            updateDraftForm({
-                              trainNumber: event.target.value.replace(/\D/g, ""),
-                            })
-                          }
-                        />
-                        <Input
-                          aria-label="Edit template train name"
-                          value={draft.form.trainName}
-                          onChange={(event) => updateDraftForm({ trainName: event.target.value })}
-                        />
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2">
-                        <select
-                          aria-label="Edit template announcement type"
-                          className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
-                          value={draft.form.type}
-                          onChange={(event) =>
-                            updateDraftForm({
-                              type: event.target.value as AnnouncementForm["type"],
-                            })
-                          }
+                      <div className="grid gap-1">
+                        <label
+                          htmlFor={`edit-tpl-via-${template.id}`}
+                          className="text-[11px] font-medium text-muted-foreground"
                         >
-                          {ANNOUNCEMENT_TYPES.map((t) => (
-                            <option key={t.id} value={t.id}>
-                              {t.label}
-                            </option>
-                          ))}
-                        </select>
-                        <select
-                          aria-label="Edit template platform"
-                          className="h-9 rounded-md border border-input bg-background px-2.5 font-mono text-sm"
-                          value={draft.form.platform ?? ""}
-                          onChange={(event) =>
-                            updateDraftForm({
-                              platform: event.target.value ? Number(event.target.value) : null,
-                            })
-                          }
-                        >
-                          {PLATFORM_NUMBERS.map((pf) => (
-                            <option key={pf} value={pf}>
-                              Platform {pf}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      {draft.form.type === "late" ? (
+                          Intermediate stations (optional)
+                        </label>
                         <Input
-                          aria-label="Edit template delay minutes"
-                          inputMode="numeric"
-                          placeholder="Delay minutes"
-                          className="font-mono"
-                          value={draft.form.delayMinutes}
-                          onChange={(event) =>
-                            updateDraftForm({
-                              delayMinutes: event.target.value.replace(/\D/g, ""),
-                            })
-                          }
-                        />
-                      ) : null}
-
-                      <div className="grid grid-cols-2 gap-2">
-                        <Input
-                          aria-label="Edit template origin"
-                          placeholder="Origin station"
-                          value={draft.form.station}
-                          onChange={(event) => updateDraftForm({ station: event.target.value })}
-                        />
-                        <Input
-                          aria-label="Edit template destination"
-                          placeholder="Destination"
-                          value={draft.form.destination}
-                          onChange={(event) => updateDraftForm({ destination: event.target.value })}
+                          id={`edit-tpl-via-${template.id}`}
+                          aria-label="Edit template intermediate stations"
+                          placeholder="Comma-separated"
+                          value={draft.form.via}
+                          onChange={(event) => updateDraftForm({ via: event.target.value })}
                         />
                       </div>
 
-                      <Input
-                        aria-label="Edit template intermediate stations"
-                        placeholder="Intermediate stations (comma-separated)"
-                        value={draft.form.via}
-                        onChange={(event) => updateDraftForm({ via: event.target.value })}
-                      />
-
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <div
+                        className="flex flex-wrap items-center gap-1.5"
+                        role="group"
+                        aria-label="Edit template languages"
+                      >
                         {LANGUAGES.map((lang) => {
                           const active = draft.form.languages.includes(lang.id);
                           return (
@@ -532,6 +677,7 @@ export function TemplatesPage() {
                               key={lang.id}
                               type="button"
                               size="sm"
+                              aria-pressed={active}
                               variant={active ? "default" : "outline"}
                               className="h-7 px-2 text-xs"
                               onClick={() => toggleDraftLanguage(lang.id)}
@@ -543,9 +689,13 @@ export function TemplatesPage() {
                       </div>
 
                       <div className="grid gap-2 rounded-lg border bg-secondary/40 p-2.5">
-                        <label className="flex items-center justify-between gap-2 text-xs font-medium">
+                        <label
+                          htmlFor={`edit-tpl-play-ad-${template.id}`}
+                          className="flex items-center justify-between gap-2 text-xs font-medium"
+                        >
                           <span>Play advertisement first</span>
                           <Switch
+                            id={`edit-tpl-play-ad-${template.id}`}
                             checked={draft.form.playAd}
                             onCheckedChange={(checked) => updateDraftForm({ playAd: checked })}
                           />

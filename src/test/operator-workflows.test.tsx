@@ -37,6 +37,7 @@ import { DEFAULT_FORM } from "@/lib/railkural/sample-data";
 import { MAX_HISTORY_ENTRIES, STORAGE_KEYS } from "@/lib/railkural/storage";
 import { RailKuralProvider, useRailKural } from "@/lib/railkural/store";
 import type { HistoryEntry, SampleTrain, SavedTemplate } from "@/lib/railkural/types";
+import { AboutPage } from "@/routes/about";
 import { HistoryPage } from "@/routes/history";
 import { PreferencesPage } from "@/routes/preferences";
 import { TemplatesPage } from "@/routes/templates";
@@ -711,5 +712,60 @@ describe("Phase 6 Step 4: Operator workflows and advanced templates", () => {
       act(() => root.unmount());
       container.remove();
     }
+  });
+
+  it("enforces train-number validation when editing templates and renders up-to-date About copy", () => {
+    let storeApi!: ReturnType<typeof useRailKural>;
+    function Probe() {
+      storeApi = useRailKural();
+      return null;
+    }
+
+    render(
+      <RailKuralProvider>
+        <Probe />
+        <AboutPage />
+      </RailKuralProvider>,
+    );
+
+    let created: SavedTemplate | null = null;
+    act(() => {
+      created = storeApi.saveTemplate("Special Service", {
+        form: { ...DEFAULT_FORM, trainNumber: "06001" },
+      });
+    });
+    expect(created).not.toBeNull();
+    expect(created!.form.trainNumber).toBe("06001");
+
+    let invalidShort!: ReturnType<typeof storeApi.updateTemplate>;
+    act(() => {
+      invalidShort = storeApi.updateTemplate(created!.id, {
+        form: { ...created!.form, trainNumber: "12" },
+      });
+    });
+    expect(invalidShort.ok).toBe(false);
+    expect(invalidShort.error).toMatch(/4 to 6 digits/i);
+
+    let invalidZeros!: ReturnType<typeof storeApi.updateTemplate>;
+    act(() => {
+      invalidZeros = storeApi.updateTemplate(created!.id, {
+        form: { ...created!.form, trainNumber: "00000" },
+      });
+    });
+    expect(invalidZeros.ok).toBe(false);
+    expect(invalidZeros.error).toMatch(/all zeros/i);
+
+    let validUpdate!: ReturnType<typeof storeApi.updateTemplate>;
+    act(() => {
+      validUpdate = storeApi.updateTemplate(created!.id, {
+        form: { ...created!.form, trainNumber: "02631" },
+      });
+    });
+    expect(validUpdate.ok).toBe(true);
+    expect(storeApi.templates.find((t) => t.id === created!.id)?.form.trainNumber).toBe("02631");
+
+    expect(screen.queryByText(/Phase 1/i)).toBeNull();
+    expect(screen.queryByText(/MP3 download/i)).toBeNull();
+    expect(screen.getByText(/WAV or TXT exports/i)).toBeInTheDocument();
   });
 });

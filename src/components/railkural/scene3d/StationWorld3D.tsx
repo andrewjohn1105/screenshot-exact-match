@@ -31,6 +31,8 @@ import {
 } from "./LedSignTextures";
 import { disposeObjectTree } from "./materials";
 
+export const WEBGL_CONTEXT_RESTORE_TIMEOUT_MS = 3500;
+
 export interface StationWorld3DProps {
   form: AnnouncementForm;
   activeCamera: CameraAngleId;
@@ -245,12 +247,16 @@ export function StationWorld3D({
     }
 
     let disposed = false;
+    let contextLost = false;
     let rafId = 0;
     let timeoutId = 0;
+    let recoveryTimer = 0;
     let resizeObserver: ResizeObserver | null = null;
     let renderer: THREE.WebGLRenderer | null = null;
     let scene: THREE.Scene | null = null;
     let envRenderTarget: THREE.WebGLRenderTarget | null = null;
+    let canvasElement: HTMLCanvasElement | null = null;
+    let cleanupContextListeners: (() => void) | null = null;
 
     void (async () => {
       try {
@@ -277,11 +283,12 @@ export function StationWorld3D({
         const initialWidth = Math.max(container.clientWidth || 960, 1);
         const initialHeight = Math.max(container.clientHeight || 504, 1);
         renderer.setSize(initialWidth, initialHeight, false);
-        renderer.domElement.style.width = "100%";
-        renderer.domElement.style.height = "100%";
-        renderer.domElement.style.display = "block";
-        renderer.domElement.setAttribute("aria-label", "3D Indian railway station simulation");
-        container.replaceChildren(renderer.domElement);
+        canvasElement = renderer.domElement;
+        canvasElement.style.width = "100%";
+        canvasElement.style.height = "100%";
+        canvasElement.style.display = "block";
+        canvasElement.setAttribute("aria-label", "3D Indian railway station simulation");
+        container.replaceChildren(canvasElement);
 
         scene = new THREE.Scene();
         sceneRef.current = scene;
@@ -415,10 +422,97 @@ export function StationWorld3D({
           }
         };
 
+        const pauseRenderingForContextLoss = () => {
+          if (disposed || contextLost) return;
+          contextLost = true;
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+          window.clearTimeout(timeoutId);
+          timeoutId = 0;
+          window.clearTimeout(recoveryTimer);
+          recoveryTimer = window.setTimeout(() => {
+            if (!disposed && contextLost) {
+              onUnsupportedRef.current?.();
+            }
+          }, WEBGL_CONTEXT_RESTORE_TIMEOUT_MS);
+        };
+
+        const handleContextLost = (event: Event) => {
+          event.preventDefault();
+          pauseRenderingForContextLoss();
+        };
+
+        const handleContextRestored = () => {
+          window.clearTimeout(recoveryTimer);
+          recoveryTimer = 0;
+          if (disposed || !contextLost || !renderer || !scene) return;
+          contextLost = false;
+
+          try {
+            renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+            renderer.setClearColor(STATION_SKY_COLOR, 1);
+            resizeRenderer();
+
+            envRenderTarget?.dispose();
+            const restorePmrem = new THREE.PMREMGenerator(renderer);
+            const restoreRoomEnv = new RoomEnvironment();
+            envRenderTarget = restorePmrem.fromScene(restoreRoomEnv, 0.04);
+            scene.environment = envRenderTarget.texture;
+            restoreRoomEnv.dispose();
+            restorePmrem.dispose();
+
+            stationRig.platformLedMaterial.map = ledRenderer.texture;
+            stationRig.platformLedMaterial.emissiveMap = ledRenderer.texture;
+            stationRig.platformLedMaterial.needsUpdate = true;
+            applySignageTextures(
+              fontsReadyRef.current ? stationRig : null,
+              trainRigRef.current,
+              formRef.current,
+              maxAnisotropy,
+            );
+            ledDirtyRef.current = true;
+            ledTransitionElapsedRef.current = 1;
+
+            if (!isSoftwareGl) {
+              renderer.compile(scene, camera);
+            }
+
+            clock.getDelta();
+            lastWallMs = performance.now();
+            window.cancelAnimationFrame(rafId);
+            rafId = 0;
+            window.clearTimeout(timeoutId);
+            timeoutId = 0;
+            tick();
+          } catch {
+            if (!disposed) {
+              onUnsupportedRef.current?.();
+            }
+          }
+        };
+
+        canvasElement.addEventListener("webglcontextlost", handleContextLost);
+        canvasElement.addEventListener("webglcontextrestored", handleContextRestored);
+        cleanupContextListeners = () => {
+          canvasElement?.removeEventListener("webglcontextlost", handleContextLost);
+          canvasElement?.removeEventListener("webglcontextrestored", handleContextRestored);
+          canvasElement = null;
+        };
+
         const tick = () => {
-          if (disposed || !renderer || !scene) return;
+          if (disposed || contextLost || !renderer || !scene) return;
           window.cancelAnimationFrame(rafId);
           window.clearTimeout(timeoutId);
+
+          const glContext = renderer.getContext?.() as WebGLRenderingContext | undefined;
+          if (
+            glContext &&
+            typeof glContext.isContextLost === "function" &&
+            glContext.isContextLost()
+          ) {
+            pauseRenderingForContextLoss();
+            return;
+          }
 
           const rawDelta = Math.min(clock.getDelta(), 0.1);
           const activeDelta = pausedRef.current || reducedMotion ? 0 : rawDelta;
@@ -558,6 +652,9 @@ export function StationWorld3D({
       disposed = true;
       window.cancelAnimationFrame(rafId);
       window.clearTimeout(timeoutId);
+      window.clearTimeout(recoveryTimer);
+      cleanupContextListeners?.();
+      cleanupContextListeners = null;
       resizeObserver?.disconnect();
       ledRendererRef.current?.dispose();
       ledRendererRef.current = null;

@@ -1,11 +1,18 @@
 import { createStart, createCsrfMiddleware, createMiddleware } from "@tanstack/react-start";
 
+import { isClientAbortError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 
-const errorMiddleware = createMiddleware().server(async ({ next }) => {
+const errorMiddleware = createMiddleware().server(async ({ next, request }) => {
+  if (request.signal?.aborted) {
+    return new Response(null, { status: 499 });
+  }
   try {
     return await next();
   } catch (error) {
+    if (request.signal?.aborted || isClientAbortError(error)) {
+      return new Response(null, { status: 499 });
+    }
     if (error != null && typeof error === "object" && "statusCode" in error) {
       throw error;
     }

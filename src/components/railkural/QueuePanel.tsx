@@ -22,11 +22,17 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import { Panel } from "@/components/railkural/ui-bits";
+import { Panel, RadioGroup } from "@/components/railkural/ui-bits";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { ANNOUNCEMENT_TYPES, typeInfo, validateForm } from "@/lib/railkural/announcements";
+import {
+  ANNOUNCEMENT_TYPES,
+  LANGUAGES,
+  getOrderedLanguages,
+  typeInfo,
+  validateForm,
+} from "@/lib/railkural/announcements";
 import {
   buildWorkflowStageDrafts,
   DEFAULT_REPEAT_CONFIG,
@@ -37,42 +43,78 @@ import {
   formatScheduledDisplay,
   MAX_REPEAT_COUNT,
   MAX_REPEAT_INTERVAL_MIN,
+  MAX_WORKFLOW_OFFSET_MINUTES,
   MIN_REPEAT_COUNT,
   MIN_REPEAT_INTERVAL_MIN,
   normalizeRepeatConfig,
   REPEAT_PRESET_MINUTES,
   validateRepeatConfig,
   validateScheduleInput,
+  validateWorkflowStages,
   WORKFLOW_PRESETS,
 } from "@/lib/railkural/queue";
 import { PLATFORM_NUMBERS } from "@/lib/railkural/sample-data";
 import { useRailKural } from "@/lib/railkural/store";
 import type {
   AnnouncementForm,
-  QueueItemStatus,
+  Language,
   QueuedAnnouncement,
   QueueRepeatConfig,
   WorkflowPresetId,
   WorkflowStageDraft,
 } from "@/lib/railkural/types";
 
-const STATUS_LABELS: Record<QueueItemStatus, string> = {
-  pending: "Queued",
-  playing: "Playing",
-  completed: "Completed",
-  cancelled: "Cancelled",
-  failed: "Failed",
-  overdue: "Overdue",
-};
+type QueueStatusFilter = "all" | "ready" | "scheduled" | "overdue" | "failed" | "completed";
 
-const STATUS_TEXT_CLASS: Record<QueueItemStatus, string> = {
-  pending: "text-foreground",
-  playing: "text-go font-semibold",
-  completed: "text-muted-foreground",
-  cancelled: "text-muted-foreground",
-  failed: "text-stop font-semibold",
-  overdue: "text-amber-500 font-semibold",
-};
+function isFutureScheduled(item: QueuedAnnouncement, nowMs: number): boolean {
+  return item.status === "pending" && item.scheduledAt !== null && item.scheduledAt > nowMs;
+}
+
+function getDisplayStatus(
+  item: QueuedAnnouncement,
+  nowMs: number,
+): { label: string; badgeClass: string } {
+  if (item.status === "playing") {
+    return {
+      label: "Playing",
+      badgeClass: "border-go/45 bg-go/15 text-go font-semibold",
+    };
+  }
+  if (isFutureScheduled(item, nowMs)) {
+    return {
+      label: "Scheduled",
+      badgeClass: "border-primary/40 bg-primary/15 text-primary font-semibold",
+    };
+  }
+  if (item.status === "pending") {
+    return {
+      label: "Ready",
+      badgeClass: "border-border bg-secondary/70 text-foreground font-medium",
+    };
+  }
+  if (item.status === "overdue") {
+    return {
+      label: "Overdue",
+      badgeClass: "border-amber-500/45 bg-amber-500/15 text-amber-500 font-semibold",
+    };
+  }
+  if (item.status === "failed") {
+    return {
+      label: "Failed",
+      badgeClass: "border-destructive/45 bg-destructive/15 text-stop font-semibold",
+    };
+  }
+  if (item.status === "completed") {
+    return {
+      label: "Completed",
+      badgeClass: "border-border bg-muted/50 text-muted-foreground",
+    };
+  }
+  return {
+    label: "Cancelled",
+    badgeClass: "border-border bg-muted/40 text-muted-foreground",
+  };
+}
 
 interface EditQueueDraft {
   form: AnnouncementForm;
@@ -138,10 +180,11 @@ export function QueuePanel() {
   );
   const [workflowError, setWorkflowError] = useState<string | null>(null);
 
-  // Inline queue item edit
+  // Inline queue item edit & list filter
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<EditQueueDraft | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<QueueStatusFilter>("all");
 
   const hasFutureScheduled = useMemo(
     () => queue.some((item) => item.status === "pending" && item.scheduledAt !== null),
@@ -161,14 +204,37 @@ export function QueuePanel() {
   );
   const nextScheduled = useMemo(() => findNextScheduledQueueItem(queue, nowMs), [queue, nowMs]);
   const nextEligible = useMemo(() => findNextEligibleQueueItem(queue, nowMs), [queue, nowMs]);
-  const pendingCount = useMemo(
-    () => queue.filter((item) => item.status === "pending").length,
-    [queue],
-  );
-  const overdueCount = useMemo(
-    () => queue.filter((item) => item.status === "overdue").length,
-    [queue],
-  );
+
+  const statusCounts = useMemo(() => {
+    let ready = 0;
+    let scheduled = 0;
+    let playing = 0;
+    let overdue = 0;
+    let failed = 0;
+    let completed = 0;
+    for (const item of queue) {
+      if (item.status === "playing") playing += 1;
+      else if (isFutureScheduled(item, nowMs)) scheduled += 1;
+      else if (item.status === "pending") ready += 1;
+      else if (item.status === "overdue") overdue += 1;
+      else if (item.status === "failed") failed += 1;
+      else if (item.status === "completed") completed += 1;
+    }
+    return { ready, scheduled, playing, overdue, failed, completed };
+  }, [queue, nowMs]);
+
+  const filteredQueue = useMemo(() => {
+    if (statusFilter === "all") return queue;
+    return queue.filter((item) => {
+      if (statusFilter === "ready") {
+        return item.status === "pending" && !isFutureScheduled(item, nowMs);
+      }
+      if (statusFilter === "scheduled") {
+        return isFutureScheduled(item, nowMs);
+      }
+      return item.status === statusFilter;
+    });
+  }, [queue, statusFilter, nowMs]);
 
   const isAudioActive = playbackState.status === "starting" || playbackState.status === "playing";
   const isPaused = playbackState.status === "paused";
@@ -234,17 +300,25 @@ export function QueuePanel() {
   };
 
   const updateWorkflowStage = (stageId: string, patch: Partial<WorkflowStageDraft>) => {
+    setWorkflowError(null);
     setWorkflowStages((prev) =>
       prev.map((stage) => (stage.id === stageId ? { ...stage, ...patch } : stage)),
     );
   };
 
   const removeWorkflowStage = (stageId: string) => {
+    setWorkflowError(null);
     setWorkflowStages((prev) => (prev.length > 1 ? prev.filter((s) => s.id !== stageId) : prev));
   };
 
   const handleAddWorkflow = (startImmediately: boolean) => {
     setWorkflowError(null);
+    const stagesErr = validateWorkflowStages(workflowStages);
+    if (stagesErr) {
+      setWorkflowError(stagesErr);
+      return;
+    }
+
     const errorsMap = validateForm(form);
     const firstFormErr = Object.values(errorsMap).find(Boolean);
     if (firstFormErr) {
@@ -263,12 +337,24 @@ export function QueuePanel() {
       return;
     }
 
-    toast.success(`Added ${res.items?.length ?? workflowStages.length} workflow stages to queue.`);
+    const addedItems = res.items ?? [];
+    toast.success(`Added ${addedItems.length || workflowStages.length} workflow stages to queue.`);
     setShowWorkflowBuilder(false);
 
     if (startImmediately) {
-      const firstAdded = res.items?.[0];
+      const firstAdded = addedItems[0];
+      const hasDelayedStage = addedItems.some((item) => item.scheduledAt !== null);
+      if (hasDelayedStage) {
+        armScheduler(true);
+      }
       if (firstAdded) {
+        if (firstAdded.scheduledAt !== null) {
+          toast.info(
+            `Stage 1 scheduled for ${formatScheduledDisplay(firstAdded.scheduledAt)} — auto-play armed.`,
+          );
+          routeToDashboardIfNeeded();
+          return;
+        }
         const startRes = playQueueItemNow(firstAdded.id, {
           autoAdvance: true,
           forceRestart: false,
@@ -295,9 +381,40 @@ export function QueuePanel() {
     setEditError(null);
   };
 
+  const toggleEditLanguage = (lang: Language) => {
+    setEditError(null);
+    setEditDraft((prev) => {
+      if (!prev) return prev;
+      const exists = prev.form.languages.includes(lang);
+      const nextRaw = exists
+        ? prev.form.languages.filter((item) => item !== lang)
+        : [...prev.form.languages, lang];
+      const next = getOrderedLanguages(nextRaw);
+      if (next.length === 0) {
+        setEditError("Keep at least one announcement language selected.");
+        return prev;
+      }
+      return {
+        ...prev,
+        form: { ...prev.form, languages: next },
+      };
+    });
+  };
+
   const saveInlineEdit = () => {
     if (!editingId || !editDraft) return;
     setEditError(null);
+
+    const normalizedForm: AnnouncementForm = {
+      ...editDraft.form,
+      languages: getOrderedLanguages(editDraft.form.languages),
+    };
+    const formErrors = validateForm(normalizedForm);
+    const firstFormErr = Object.values(formErrors).find(Boolean);
+    if (firstFormErr) {
+      setEditError(firstFormErr);
+      return;
+    }
 
     let scheduledAt: number | null = null;
     if (editDraft.scheduleInput.trim()) {
@@ -320,7 +437,7 @@ export function QueuePanel() {
     }
 
     const res = updateQueueItem(editingId, {
-      form: editDraft.form,
+      form: normalizedForm,
       scheduledAt,
       repeat: normalizedRepeat,
     });
@@ -383,8 +500,12 @@ export function QueuePanel() {
       aside={
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <span className="font-mono tabular-nums" data-testid="queue-summary-count">
-            Total: {queue.length} · Ready: {pendingCount}
-            {overdueCount > 0 ? ` · Overdue: ${overdueCount}` : ""}
+            Total: {queue.length} · Ready: {statusCounts.ready}
+            {statusCounts.scheduled > 0 ? ` · Scheduled: ${statusCounts.scheduled}` : ""}
+            {statusCounts.playing > 0 ? ` · Playing: ${statusCounts.playing}` : ""}
+            {statusCounts.overdue > 0 ? ` · Overdue: ${statusCounts.overdue}` : ""}
+            {statusCounts.failed > 0 ? ` · Failed: ${statusCounts.failed}` : ""}
+            {statusCounts.completed > 0 ? ` · Done: ${statusCounts.completed}` : ""}
           </span>
         </div>
       }
@@ -727,8 +848,14 @@ export function QueuePanel() {
                         </Button>
                       ))}
                       <div className="flex items-center gap-1">
-                        <span className="text-xs text-muted-foreground">Custom</span>
+                        <label
+                          htmlFor="add-repeat-custom-interval"
+                          className="text-xs text-muted-foreground"
+                        >
+                          Custom
+                        </label>
                         <Input
+                          id="add-repeat-custom-interval"
                           aria-label="Custom repeat interval minutes"
                           type="number"
                           min={MIN_REPEAT_INTERVAL_MIN}
@@ -819,20 +946,26 @@ export function QueuePanel() {
               </Button>
             </div>
 
-            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Workflow presets">
-              {WORKFLOW_PRESETS.map((preset) => (
-                <Button
-                  key={preset.id}
-                  type="button"
-                  size="sm"
-                  variant={workflowPreset === preset.id ? "default" : "outline"}
-                  data-testid={`workflow-preset-${preset.id}`}
-                  onClick={() => selectWorkflowPreset(preset.id)}
-                >
-                  {preset.label}
-                </Button>
-              ))}
-            </div>
+            <RadioGroup className="flex flex-wrap gap-2" ariaLabel="Workflow presets">
+              {WORKFLOW_PRESETS.map((preset) => {
+                const isSelected = workflowPreset === preset.id;
+                return (
+                  <Button
+                    key={preset.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    tabIndex={isSelected ? 0 : -1}
+                    size="sm"
+                    variant={isSelected ? "default" : "outline"}
+                    data-testid={`workflow-preset-${preset.id}`}
+                    onClick={() => selectWorkflowPreset(preset.id)}
+                  >
+                    {preset.label}
+                  </Button>
+                );
+              })}
+            </RadioGroup>
 
             {workflowError ? (
               <p
@@ -849,86 +982,154 @@ export function QueuePanel() {
                 <div
                   key={stage.id}
                   data-testid={`workflow-stage-${idx}`}
-                  className="grid gap-2 rounded-lg border bg-background/70 p-2.5 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_5.5rem_5.5rem_auto] sm:items-center"
+                  className="grid gap-2 rounded-lg border bg-background/70 p-2.5"
                 >
-                  <Input
-                    aria-label={`Stage ${idx + 1} label`}
-                    value={stage.stageLabel}
-                    onChange={(event) =>
-                      updateWorkflowStage(stage.id, { stageLabel: event.target.value })
-                    }
-                  />
-                  <select
-                    aria-label={`Stage ${idx + 1} type`}
-                    className="h-9 rounded-md border border-input bg-background px-2 text-xs"
-                    value={stage.type}
-                    onChange={(event) =>
-                      updateWorkflowStage(stage.id, {
-                        type: event.target.value as AnnouncementForm["type"],
-                      })
-                    }
-                  >
-                    {ANNOUNCEMENT_TYPES.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.label}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label={`Stage ${idx + 1} platform`}
-                    className="h-9 rounded-md border border-input bg-background px-2 font-mono text-xs"
-                    value={stage.platform ?? 1}
-                    onChange={(event) =>
-                      updateWorkflowStage(stage.id, { platform: Number(event.target.value) })
-                    }
-                  >
-                    {PLATFORM_NUMBERS.map((pf) => (
-                      <option key={pf} value={pf}>
-                        PF {pf}
-                      </option>
-                    ))}
-                  </select>
-                  {stage.type === "late" ? (
-                    <Input
-                      aria-label={`Stage ${idx + 1} delay minutes`}
-                      inputMode="numeric"
-                      placeholder="Delay min"
-                      className="font-mono text-xs"
-                      value={stage.delayMinutes}
-                      onChange={(event) =>
-                        updateWorkflowStage(stage.id, {
-                          delayMinutes: event.target.value.replace(/\D/g, ""),
-                        })
-                      }
-                    />
-                  ) : (
-                    <div className="flex items-center gap-1">
+                  <div className="grid gap-2 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_5.5rem_7.5rem_auto] sm:items-end">
+                    <div className="grid gap-1">
+                      <label
+                        htmlFor={`workflow-stage-${idx}-label-input`}
+                        className="text-[11px] font-medium text-muted-foreground"
+                      >
+                        Stage label
+                      </label>
                       <Input
-                        aria-label={`Stage ${idx + 1} delay offset minutes`}
-                        type="number"
-                        min={0}
-                        max={1440}
-                        className="font-mono text-xs"
-                        value={stage.offsetMinutes}
+                        id={`workflow-stage-${idx}-label-input`}
+                        aria-label={`Stage ${idx + 1} label`}
+                        value={stage.stageLabel}
                         onChange={(event) =>
-                          updateWorkflowStage(stage.id, {
-                            offsetMinutes: Math.max(0, Number(event.target.value) || 0),
-                          })
+                          updateWorkflowStage(stage.id, { stageLabel: event.target.value })
                         }
                       />
-                      <span className="text-[11px] text-muted-foreground">m</span>
                     </div>
-                  )}
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    disabled={workflowStages.length <= 1}
-                    aria-label={`Remove stage ${idx + 1}`}
-                    onClick={() => removeWorkflowStage(stage.id)}
-                  >
-                    <Trash2 className="size-3.5" aria-hidden="true" />
-                  </Button>
+                    <div className="grid gap-1">
+                      <label
+                        htmlFor={`workflow-stage-${idx}-type-select`}
+                        className="text-[11px] font-medium text-muted-foreground"
+                      >
+                        Type
+                      </label>
+                      <select
+                        id={`workflow-stage-${idx}-type-select`}
+                        aria-label={`Stage ${idx + 1} type`}
+                        className="h-9 rounded-md border border-input bg-background px-2 text-xs"
+                        value={stage.type}
+                        onChange={(event) =>
+                          updateWorkflowStage(stage.id, {
+                            type: event.target.value as AnnouncementForm["type"],
+                          })
+                        }
+                      >
+                        {ANNOUNCEMENT_TYPES.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="grid gap-1">
+                      <label
+                        htmlFor={`workflow-stage-${idx}-pf-select`}
+                        className="text-[11px] font-medium text-muted-foreground"
+                      >
+                        Platform
+                      </label>
+                      <select
+                        id={`workflow-stage-${idx}-pf-select`}
+                        aria-label={`Stage ${idx + 1} platform`}
+                        className="h-9 rounded-md border border-input bg-background px-2 font-mono text-xs"
+                        value={stage.platform ?? 1}
+                        onChange={(event) =>
+                          updateWorkflowStage(stage.id, { platform: Number(event.target.value) })
+                        }
+                      >
+                        {PLATFORM_NUMBERS.map((pf) => (
+                          <option key={pf} value={pf}>
+                            PF {pf}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="grid gap-1">
+                      <label
+                        htmlFor={`workflow-stage-${idx}-offset-input`}
+                        className="text-[11px] font-medium text-muted-foreground"
+                      >
+                        Offset (min)
+                      </label>
+                      <div className="flex items-center gap-1">
+                        <Input
+                          id={`workflow-stage-${idx}-offset-input`}
+                          aria-label={`Stage ${idx + 1} delay offset minutes`}
+                          data-testid={`workflow-stage-${idx}-offset`}
+                          type="number"
+                          min={0}
+                          max={MAX_WORKFLOW_OFFSET_MINUTES}
+                          step={1}
+                          className="font-mono text-xs"
+                          value={Number.isNaN(stage.offsetMinutes) ? "" : stage.offsetMinutes}
+                          onChange={(event) => {
+                            const raw = event.target.value.trim();
+                            updateWorkflowStage(stage.id, {
+                              offsetMinutes: raw === "" ? Number.NaN : Number(raw),
+                            });
+                          }}
+                        />
+                        <span className="text-[11px] text-muted-foreground">m</span>
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      disabled={workflowStages.length <= 1}
+                      aria-label={`Remove stage ${idx + 1}`}
+                      onClick={() => removeWorkflowStage(stage.id)}
+                    >
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                    </Button>
+                  </div>
+
+                  {stage.type === "late" || stage.type === "coach_position" ? (
+                    <div className="grid gap-2 border-t border-border/50 pt-2 sm:grid-cols-2">
+                      {stage.type === "late" ? (
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] font-medium text-muted-foreground whitespace-nowrap">
+                            Train delay (min):
+                          </span>
+                          <Input
+                            aria-label={`Stage ${idx + 1} delay minutes`}
+                            data-testid={`workflow-stage-${idx}-delay`}
+                            inputMode="numeric"
+                            placeholder="Delay min"
+                            className="h-8 max-w-28 font-mono text-xs"
+                            value={stage.delayMinutes}
+                            onChange={(event) =>
+                              updateWorkflowStage(stage.id, {
+                                delayMinutes: event.target.value.replace(/\D/g, ""),
+                              })
+                            }
+                          />
+                        </div>
+                      ) : null}
+                      {stage.type === "coach_position" ? (
+                        <div className="flex items-center gap-2 sm:col-span-2">
+                          <span className="text-[11px] font-medium text-muted-foreground whitespace-nowrap">
+                            Coaches:
+                          </span>
+                          <Input
+                            aria-label={`Stage ${idx + 1} coaches`}
+                            data-testid={`workflow-stage-${idx}-coaches`}
+                            placeholder="SLR, GS, S1, S2..."
+                            className="h-8 font-mono text-xs"
+                            value={stage.coaches}
+                            onChange={(event) =>
+                              updateWorkflowStage(stage.id, { coaches: event.target.value })
+                            }
+                          />
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
               ))}
             </div>
@@ -957,6 +1158,48 @@ export function QueuePanel() {
           </div>
         ) : null}
 
+        {/* Status filter strip when queue has items */}
+        {queue.length > 0 ? (
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label="Filter queue by status"
+            data-testid="queue-status-filters"
+          >
+            {(
+              [
+                { id: "all", label: "All", count: queue.length },
+                { id: "ready", label: "Ready", count: statusCounts.ready },
+                { id: "scheduled", label: "Scheduled", count: statusCounts.scheduled },
+                { id: "overdue", label: "Overdue", count: statusCounts.overdue },
+                { id: "failed", label: "Failed", count: statusCounts.failed },
+                { id: "completed", label: "Completed", count: statusCounts.completed },
+              ] as const
+            ).map((chip) => {
+              if (chip.id !== "all" && chip.count === 0 && statusFilter !== chip.id) {
+                return null;
+              }
+              const selected = statusFilter === chip.id;
+              return (
+                <button
+                  key={chip.id}
+                  type="button"
+                  aria-pressed={selected}
+                  data-testid={`queue-filter-${chip.id}`}
+                  onClick={() => setStatusFilter(chip.id)}
+                  className={`cursor-pointer rounded-md border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden ${
+                    selected
+                      ? "border-primary bg-primary/15 text-primary"
+                      : "border-border bg-secondary/40 text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {chip.label} ({chip.count})
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+
         {/* Queue list */}
         {queue.length === 0 ? (
           <p
@@ -964,12 +1207,29 @@ export function QueuePanel() {
             data-testid="queue-empty-state"
           >
             No announcements in queue. Use &ldquo;Add current&rdquo;, or queue items from Train
-            Finder, Quick-Access trains, Saved Templates, or History.
+            Finder, Quick-Access trains, Quick Picks, Saved Templates, or History.
           </p>
+        ) : filteredQueue.length === 0 ? (
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed p-4 text-xs text-muted-foreground"
+            data-testid="queue-filter-empty"
+          >
+            <span>No announcements match the selected status filter.</span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setStatusFilter("all")}
+            >
+              Show all ({queue.length})
+            </Button>
+          </div>
         ) : (
           <div className="grid gap-2.5" data-testid="queue-items-list">
-            {queue.map((item, idx) => {
+            {filteredQueue.map((item) => {
+              const idx = queue.findIndex((q) => q.id === item.id);
               const info = typeInfo(item.form.type);
+              const statusMeta = getDisplayStatus(item, nowMs);
               const isEditing = editingId === item.id && editDraft !== null;
               const isItemPlaying = item.status === "playing";
               const canPlayNow = item.status !== "playing";
@@ -986,149 +1246,403 @@ export function QueuePanel() {
                         ? "border-amber-500/45 bg-amber-500/5"
                         : item.status === "failed"
                           ? "border-destructive/45 bg-destructive/5"
-                          : "bg-secondary/20"
+                          : isFutureScheduled(item, nowMs)
+                            ? "border-primary/35 bg-primary/4"
+                            : "bg-secondary/20"
                   }`}
                 >
                   {isEditing && editDraft ? (
                     <div className="grid gap-3" data-testid={`queue-editor-${item.id}`}>
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                           Edit queued announcement
                         </p>
                       </div>
                       {editError ? (
-                        <p role="alert" className="text-xs font-medium text-stop">
+                        <p
+                          role="alert"
+                          data-testid={`edit-queue-error-${item.id}`}
+                          className="text-xs font-medium text-stop"
+                        >
                           {editError}
                         </p>
                       ) : null}
 
                       <div className="grid gap-2 sm:grid-cols-[7.5rem_minmax(0,1fr)_10rem_6.5rem]">
-                        <Input
-                          aria-label="Edit queued train number"
-                          className="font-mono"
-                          maxLength={6}
-                          value={editDraft.form.trainNumber}
-                          onChange={(event) =>
-                            setEditDraft((prev) =>
-                              prev
-                                ? {
-                                    ...prev,
-                                    form: {
-                                      ...prev.form,
-                                      trainNumber: event.target.value.replace(/\D/g, ""),
-                                    },
-                                  }
-                                : prev,
-                            )
-                          }
-                        />
-                        <Input
-                          aria-label="Edit queued train name"
-                          value={editDraft.form.trainName}
-                          onChange={(event) =>
-                            setEditDraft((prev) =>
-                              prev
-                                ? { ...prev, form: { ...prev.form, trainName: event.target.value } }
-                                : prev,
-                            )
-                          }
-                        />
-                        <select
-                          aria-label="Edit queued announcement type"
-                          className="h-9 rounded-md border border-input bg-background px-2 text-xs"
-                          value={editDraft.form.type}
-                          onChange={(event) =>
-                            setEditDraft((prev) =>
-                              prev
-                                ? {
-                                    ...prev,
-                                    form: {
-                                      ...prev.form,
-                                      type: event.target.value as AnnouncementForm["type"],
-                                    },
-                                  }
-                                : prev,
-                            )
-                          }
-                        >
-                          {ANNOUNCEMENT_TYPES.map((t) => (
-                            <option key={t.id} value={t.id}>
-                              {t.label}
-                            </option>
-                          ))}
-                        </select>
-                        <select
-                          aria-label="Edit queued platform"
-                          className="h-9 rounded-md border border-input bg-background px-2 font-mono text-xs"
-                          value={editDraft.form.platform ?? ""}
-                          onChange={(event) =>
-                            setEditDraft((prev) =>
-                              prev
-                                ? {
-                                    ...prev,
-                                    form: {
-                                      ...prev.form,
-                                      platform: event.target.value
-                                        ? Number(event.target.value)
-                                        : null,
-                                    },
-                                  }
-                                : prev,
-                            )
-                          }
-                        >
-                          {PLATFORM_NUMBERS.map((pf) => (
-                            <option key={pf} value={pf}>
-                              PF {pf}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="grid gap-2 sm:grid-cols-3">
-                        <Input
-                          aria-label="Edit queued origin station"
-                          placeholder="Origin"
-                          value={editDraft.form.station}
-                          onChange={(event) =>
-                            setEditDraft((prev) =>
-                              prev
-                                ? { ...prev, form: { ...prev.form, station: event.target.value } }
-                                : prev,
-                            )
-                          }
-                        />
-                        <Input
-                          aria-label="Edit queued destination"
-                          placeholder="Destination"
-                          value={editDraft.form.destination}
-                          onChange={(event) =>
-                            setEditDraft((prev) =>
-                              prev
-                                ? {
-                                    ...prev,
-                                    form: { ...prev.form, destination: event.target.value },
-                                  }
-                                : prev,
-                            )
-                          }
-                        />
-                        {editDraft.form.type === "late" ? (
+                        <div className="grid gap-1">
+                          <label
+                            htmlFor={`edit-queue-num-${item.id}`}
+                            className="text-[11px] font-medium text-muted-foreground"
+                          >
+                            Train no.
+                          </label>
                           <Input
-                            aria-label="Edit queued delay minutes"
+                            id={`edit-queue-num-${item.id}`}
+                            aria-label="Edit queued train number"
                             inputMode="numeric"
-                            placeholder="Delay min"
                             className="font-mono"
-                            value={editDraft.form.delayMinutes}
-                            onChange={(event) =>
+                            maxLength={6}
+                            value={editDraft.form.trainNumber}
+                            onChange={(event) => {
+                              setEditError(null);
                               setEditDraft((prev) =>
                                 prev
                                   ? {
                                       ...prev,
                                       form: {
                                         ...prev.form,
-                                        delayMinutes: event.target.value.replace(/\D/g, ""),
+                                        trainNumber: event.target.value
+                                          .replace(/\D/g, "")
+                                          .slice(0, 6),
                                       },
+                                    }
+                                  : prev,
+                              );
+                            }}
+                          />
+                        </div>
+                        <div className="grid gap-1">
+                          <label
+                            htmlFor={`edit-queue-name-${item.id}`}
+                            className="text-[11px] font-medium text-muted-foreground"
+                          >
+                            Train name
+                          </label>
+                          <Input
+                            id={`edit-queue-name-${item.id}`}
+                            aria-label="Edit queued train name"
+                            value={editDraft.form.trainName}
+                            onChange={(event) => {
+                              setEditError(null);
+                              setEditDraft((prev) =>
+                                prev
+                                  ? {
+                                      ...prev,
+                                      form: { ...prev.form, trainName: event.target.value },
+                                    }
+                                  : prev,
+                              );
+                            }}
+                          />
+                        </div>
+                        <div className="grid gap-1">
+                          <label
+                            htmlFor={`edit-queue-type-${item.id}`}
+                            className="text-[11px] font-medium text-muted-foreground"
+                          >
+                            Type
+                          </label>
+                          <select
+                            id={`edit-queue-type-${item.id}`}
+                            aria-label="Edit queued announcement type"
+                            className="h-9 rounded-md border border-input bg-background px-2 text-xs"
+                            value={editDraft.form.type}
+                            onChange={(event) => {
+                              setEditError(null);
+                              const nextType = event.target.value as AnnouncementForm["type"];
+                              setEditDraft((prev) =>
+                                prev
+                                  ? {
+                                      ...prev,
+                                      form: {
+                                        ...prev.form,
+                                        type: nextType,
+                                        platform:
+                                          typeInfo(nextType).needsPlatform &&
+                                          prev.form.platform === null
+                                            ? 1
+                                            : prev.form.platform,
+                                      },
+                                    }
+                                  : prev,
+                              );
+                            }}
+                          >
+                            {ANNOUNCEMENT_TYPES.map((t) => (
+                              <option key={t.id} value={t.id}>
+                                {t.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="grid gap-1">
+                          <label
+                            htmlFor={`edit-queue-pf-${item.id}`}
+                            className="text-[11px] font-medium text-muted-foreground"
+                          >
+                            Platform
+                          </label>
+                          <select
+                            id={`edit-queue-pf-${item.id}`}
+                            aria-label="Edit queued platform"
+                            className="h-9 rounded-md border border-input bg-background px-2 font-mono text-xs"
+                            value={editDraft.form.platform ?? ""}
+                            onChange={(event) => {
+                              setEditError(null);
+                              setEditDraft((prev) =>
+                                prev
+                                  ? {
+                                      ...prev,
+                                      form: {
+                                        ...prev.form,
+                                        platform: event.target.value
+                                          ? Number(event.target.value)
+                                          : null,
+                                      },
+                                    }
+                                  : prev,
+                              );
+                            }}
+                          >
+                            {!typeInfo(editDraft.form.type).needsPlatform ||
+                            editDraft.form.platform === null ? (
+                              <option value="">-- (None)</option>
+                            ) : null}
+                            {PLATFORM_NUMBERS.map((pf) => (
+                              <option key={pf} value={pf}>
+                                PF {pf}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="grid gap-2 sm:grid-cols-3">
+                        <div className="grid gap-1">
+                          <label
+                            htmlFor={`edit-queue-origin-${item.id}`}
+                            className="text-[11px] font-medium text-muted-foreground"
+                          >
+                            Origin station
+                          </label>
+                          <Input
+                            id={`edit-queue-origin-${item.id}`}
+                            aria-label="Edit queued origin station"
+                            placeholder="Origin"
+                            value={editDraft.form.station}
+                            onChange={(event) => {
+                              setEditError(null);
+                              setEditDraft((prev) =>
+                                prev
+                                  ? { ...prev, form: { ...prev.form, station: event.target.value } }
+                                  : prev,
+                              );
+                            }}
+                          />
+                        </div>
+                        <div className="grid gap-1">
+                          <label
+                            htmlFor={`edit-queue-dest-${item.id}`}
+                            className="text-[11px] font-medium text-muted-foreground"
+                          >
+                            Destination
+                          </label>
+                          <Input
+                            id={`edit-queue-dest-${item.id}`}
+                            aria-label="Edit queued destination"
+                            placeholder="Destination"
+                            value={editDraft.form.destination}
+                            onChange={(event) => {
+                              setEditError(null);
+                              setEditDraft((prev) =>
+                                prev
+                                  ? {
+                                      ...prev,
+                                      form: { ...prev.form, destination: event.target.value },
+                                    }
+                                  : prev,
+                              );
+                            }}
+                          />
+                        </div>
+                        <div className="grid gap-1">
+                          <label
+                            htmlFor={`edit-queue-via-${item.id}`}
+                            className="text-[11px] font-medium text-muted-foreground"
+                          >
+                            Via stations (optional)
+                          </label>
+                          <Input
+                            id={`edit-queue-via-${item.id}`}
+                            aria-label="Edit queued via stations"
+                            placeholder="Tambaram, Villupuram..."
+                            value={editDraft.form.via}
+                            onChange={(event) => {
+                              setEditError(null);
+                              setEditDraft((prev) =>
+                                prev
+                                  ? { ...prev, form: { ...prev.form, via: event.target.value } }
+                                  : prev,
+                              );
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      {editDraft.form.type === "late" ||
+                      editDraft.form.type === "coach_position" ? (
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          {editDraft.form.type === "late" ? (
+                            <div className="grid gap-1">
+                              <label
+                                htmlFor={`edit-queue-delay-${item.id}`}
+                                className="text-[11px] font-medium text-muted-foreground"
+                              >
+                                Delay (minutes)
+                              </label>
+                              <Input
+                                id={`edit-queue-delay-${item.id}`}
+                                aria-label="Edit queued delay minutes"
+                                inputMode="numeric"
+                                placeholder="Delay min"
+                                className="max-w-36 font-mono"
+                                value={editDraft.form.delayMinutes}
+                                onChange={(event) => {
+                                  setEditError(null);
+                                  setEditDraft((prev) =>
+                                    prev
+                                      ? {
+                                          ...prev,
+                                          form: {
+                                            ...prev.form,
+                                            delayMinutes: event.target.value.replace(/\D/g, ""),
+                                          },
+                                        }
+                                      : prev,
+                                  );
+                                }}
+                              />
+                            </div>
+                          ) : null}
+                          {editDraft.form.type === "coach_position" ? (
+                            <div className="grid gap-1 sm:col-span-2">
+                              <label
+                                htmlFor={`edit-queue-coaches-${item.id}`}
+                                className="text-[11px] font-medium text-muted-foreground"
+                              >
+                                Coaches from engine (comma-separated)
+                              </label>
+                              <Input
+                                id={`edit-queue-coaches-${item.id}`}
+                                aria-label="Edit queued coaches"
+                                placeholder="SLR, GS, S1, S2, B1..."
+                                className="font-mono"
+                                value={editDraft.form.coaches}
+                                onChange={(event) => {
+                                  setEditError(null);
+                                  setEditDraft((prev) =>
+                                    prev
+                                      ? {
+                                          ...prev,
+                                          form: { ...prev.form, coaches: event.target.value },
+                                        }
+                                      : prev,
+                                  );
+                                }}
+                              />
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : null}
+
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="grid gap-1">
+                          <span className="text-[11px] font-medium text-muted-foreground">
+                            Languages (Tamil → Hindi → English)
+                          </span>
+                          <div className="grid grid-cols-3 gap-1.5">
+                            {LANGUAGES.map((lang) => {
+                              const selected = editDraft.form.languages.includes(lang.id);
+                              return (
+                                <button
+                                  key={lang.id}
+                                  type="button"
+                                  aria-pressed={selected}
+                                  aria-label={`Edit queued language ${lang.label}`}
+                                  onClick={() => toggleEditLanguage(lang.id)}
+                                  className={`cursor-pointer rounded-md border px-2 py-1.5 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden ${
+                                    selected
+                                      ? "border-primary bg-primary/15 text-primary"
+                                      : "border-border bg-background text-muted-foreground hover:text-foreground"
+                                  }`}
+                                >
+                                  {lang.native}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div className="grid gap-1">
+                          <span className="text-[11px] font-medium text-muted-foreground">
+                            Voice
+                          </span>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {(["female", "male"] as const).map((voiceOption) => {
+                              const selected = editDraft.form.voice === voiceOption;
+                              const label = voiceOption === "female" ? "Female" : "Male";
+                              return (
+                                <button
+                                  key={voiceOption}
+                                  type="button"
+                                  aria-pressed={selected}
+                                  aria-label={`Edit queued voice ${label}`}
+                                  onClick={() =>
+                                    setEditDraft((prev) =>
+                                      prev
+                                        ? {
+                                            ...prev,
+                                            form: { ...prev.form, voice: voiceOption },
+                                          }
+                                        : prev,
+                                    )
+                                  }
+                                  className={`cursor-pointer rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden ${
+                                    selected
+                                      ? "border-primary bg-primary/15 text-primary"
+                                      : "border-border bg-background text-muted-foreground hover:text-foreground"
+                                  }`}
+                                >
+                                  {label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid gap-2 rounded-lg border bg-background/60 p-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <label
+                            htmlFor={`edit-play-ad-${item.id}`}
+                            className="text-xs font-medium"
+                          >
+                            Include advertisement
+                          </label>
+                          <Switch
+                            id={`edit-play-ad-${item.id}`}
+                            aria-label="Edit queued play advertisement"
+                            checked={editDraft.form.playAd}
+                            onCheckedChange={(checked) =>
+                              setEditDraft((prev) =>
+                                prev ? { ...prev, form: { ...prev.form, playAd: checked } } : prev,
+                              )
+                            }
+                          />
+                        </div>
+                        {editDraft.form.playAd ? (
+                          <Input
+                            aria-label="Edit queued custom advertisement text"
+                            maxLength={300}
+                            placeholder="Optional custom advertisement text"
+                            className="h-8 text-xs"
+                            value={editDraft.form.customAdText ?? ""}
+                            onChange={(event) =>
+                              setEditDraft((prev) =>
+                                prev
+                                  ? {
+                                      ...prev,
+                                      form: { ...prev.form, customAdText: event.target.value },
                                     }
                                   : prev,
                               )
@@ -1139,11 +1653,15 @@ export function QueuePanel() {
 
                       <div className="grid gap-3 sm:grid-cols-2">
                         <div className="grid gap-1">
-                          <label className="text-xs font-medium">
+                          <label
+                            htmlFor={`edit-schedule-${item.id}`}
+                            className="text-xs font-medium"
+                          >
                             Local scheduled date &amp; time
                           </label>
                           <div className="flex items-center gap-2">
                             <Input
+                              id={`edit-schedule-${item.id}`}
                               type="datetime-local"
                               aria-label="Edit scheduled local date and time"
                               className="font-mono text-xs"
@@ -1160,11 +1678,12 @@ export function QueuePanel() {
                                 type="button"
                                 size="sm"
                                 variant="ghost"
-                                onClick={() =>
+                                onClick={() => {
+                                  setEditError(null);
                                   setEditDraft((prev) =>
                                     prev ? { ...prev, scheduleInput: "" } : prev,
-                                  )
-                                }
+                                  );
+                                }}
                               >
                                 Clear
                               </Button>
@@ -1174,8 +1693,14 @@ export function QueuePanel() {
 
                         <div className="grid gap-1.5">
                           <div className="flex items-center justify-between gap-2">
-                            <label className="text-xs font-medium">Repeat playback</label>
+                            <label
+                              htmlFor={`edit-repeat-${item.id}`}
+                              className="text-xs font-medium"
+                            >
+                              Repeat playback
+                            </label>
                             <Switch
+                              id={`edit-repeat-${item.id}`}
                               aria-label="Edit repeat enabled"
                               checked={editDraft.repeat.enabled}
                               onCheckedChange={(checked) =>
@@ -1214,48 +1739,66 @@ export function QueuePanel() {
                                   {mins}m
                                 </Button>
                               ))}
-                              <Input
-                                aria-label="Edit repeat interval minutes"
-                                type="number"
-                                min={MIN_REPEAT_INTERVAL_MIN}
-                                max={MAX_REPEAT_INTERVAL_MIN}
-                                className="h-7 w-16 font-mono text-xs"
-                                value={editDraft.repeat.intervalMinutes}
-                                onChange={(event) =>
-                                  setEditDraft((prev) =>
-                                    prev
-                                      ? {
-                                          ...prev,
-                                          repeat: {
-                                            ...prev.repeat,
-                                            intervalMinutes: Number(event.target.value) || 0,
-                                          },
-                                        }
-                                      : prev,
-                                  )
-                                }
-                              />
-                              <Input
-                                aria-label="Edit max repeat count"
-                                type="number"
-                                min={MIN_REPEAT_COUNT}
-                                max={MAX_REPEAT_COUNT}
-                                className="h-7 w-16 font-mono text-xs"
-                                value={editDraft.repeat.maxCount}
-                                onChange={(event) =>
-                                  setEditDraft((prev) =>
-                                    prev
-                                      ? {
-                                          ...prev,
-                                          repeat: {
-                                            ...prev.repeat,
-                                            maxCount: Number(event.target.value) || 1,
-                                          },
-                                        }
-                                      : prev,
-                                  )
-                                }
-                              />
+                              <div className="flex items-center gap-1">
+                                <label
+                                  htmlFor={`edit-repeat-interval-${item.id}`}
+                                  className="text-[11px] text-muted-foreground"
+                                >
+                                  Min
+                                </label>
+                                <Input
+                                  id={`edit-repeat-interval-${item.id}`}
+                                  aria-label="Edit repeat interval minutes"
+                                  type="number"
+                                  min={MIN_REPEAT_INTERVAL_MIN}
+                                  max={MAX_REPEAT_INTERVAL_MIN}
+                                  className="h-7 w-16 font-mono text-xs"
+                                  value={editDraft.repeat.intervalMinutes}
+                                  onChange={(event) =>
+                                    setEditDraft((prev) =>
+                                      prev
+                                        ? {
+                                            ...prev,
+                                            repeat: {
+                                              ...prev.repeat,
+                                              intervalMinutes: Number(event.target.value) || 0,
+                                            },
+                                          }
+                                        : prev,
+                                    )
+                                  }
+                                />
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <label
+                                  htmlFor={`edit-repeat-max-${item.id}`}
+                                  className="text-[11px] text-muted-foreground"
+                                >
+                                  Max
+                                </label>
+                                <Input
+                                  id={`edit-repeat-max-${item.id}`}
+                                  aria-label="Edit max repeat count"
+                                  type="number"
+                                  min={MIN_REPEAT_COUNT}
+                                  max={MAX_REPEAT_COUNT}
+                                  className="h-7 w-16 font-mono text-xs"
+                                  value={editDraft.repeat.maxCount}
+                                  onChange={(event) =>
+                                    setEditDraft((prev) =>
+                                      prev
+                                        ? {
+                                            ...prev,
+                                            repeat: {
+                                              ...prev.repeat,
+                                              maxCount: Number(event.target.value) || 1,
+                                            },
+                                          }
+                                        : prev,
+                                    )
+                                  }
+                                />
+                              </div>
                             </div>
                           ) : null}
                         </div>
@@ -1292,11 +1835,19 @@ export function QueuePanel() {
                             </span>
                           ) : null}
                           <span className="text-xs font-medium text-foreground">{info.label}</span>
+                          {item.form.type === "late" && item.form.delayMinutes ? (
+                            <span className="font-mono text-xs text-muted-foreground">
+                              (+{item.form.delayMinutes}m delay)
+                            </span>
+                          ) : null}
                         </div>
 
                         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
-                          <span className={STATUS_TEXT_CLASS[item.status]}>
-                            {STATUS_LABELS[item.status]}
+                          <span
+                            data-testid={`queue-status-badge-${item.id}`}
+                            className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] ${statusMeta.badgeClass}`}
+                          >
+                            {statusMeta.label}
                           </span>
                           {item.scheduledAt !== null ? (
                             <span className="font-mono tabular-nums text-foreground">
@@ -1414,7 +1965,7 @@ export function QueuePanel() {
                           type="button"
                           size="icon"
                           variant="outline"
-                          disabled={idx === 0}
+                          disabled={idx <= 0}
                           aria-label={`Move ${item.form.trainNumber} up`}
                           data-testid={`queue-move-up-${item.id}`}
                           onClick={() => reorderQueueItem(item.id, "up")}
@@ -1426,7 +1977,7 @@ export function QueuePanel() {
                           type="button"
                           size="icon"
                           variant="outline"
-                          disabled={idx === queue.length - 1}
+                          disabled={idx === -1 || idx === queue.length - 1}
                           aria-label={`Move ${item.form.trainNumber} down`}
                           data-testid={`queue-move-down-${item.id}`}
                           onClick={() => reorderQueueItem(item.id, "down")}
@@ -1455,7 +2006,10 @@ export function QueuePanel() {
                           variant="ghost"
                           aria-label={`Remove ${item.form.trainNumber} from queue`}
                           data-testid={`queue-remove-${item.id}`}
-                          onClick={() => removeQueueItem(item.id)}
+                          onClick={() => {
+                            if (editingId === item.id) cancelInlineEdit();
+                            removeQueueItem(item.id);
+                          }}
                         >
                           <Trash2 className="size-3.5" aria-hidden="true" />
                         </Button>

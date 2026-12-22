@@ -18,6 +18,9 @@ describe("2.5D StationScene simulation", () => {
   it("renders all five manual camera controls and switches angles on click", () => {
     render(<StationScene form={{ ...DEFAULT_FORM, type: "arriving" }} />);
 
+    expect(
+      screen.getByRole("region", { name: "Station simulation viewport and camera controls" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Front 3/4" })).toHaveAttribute(
       "aria-pressed",
       "true",

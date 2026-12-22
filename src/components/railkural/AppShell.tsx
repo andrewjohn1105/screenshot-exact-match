@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { useOptionalRailKural } from "@/lib/railkural/store";
 
 import { Logo } from "./Logo";
+import { PersistentAudioBar } from "./PersistentAudioBar";
 import { SharedPresetBanner } from "./SharedPresetBanner";
 
 const NAV = [
@@ -48,8 +49,8 @@ function NavLinks({ compact }: { compact: boolean }) {
           activeOptions={{ exact: item.to === "/" }}
           className={
             compact
-              ? "flex shrink-0 items-center gap-2 rounded-full border border-transparent px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground data-[status=active]:border-primary/50 data-[status=active]:bg-primary/15 data-[status=active]:text-primary"
-              : "flex items-center gap-3 rounded-lg border-l-2 border-transparent px-3 py-2.5 text-sm text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground data-[status=active]:border-primary data-[status=active]:bg-sidebar-accent data-[status=active]:font-medium data-[status=active]:text-sidebar-foreground"
+              ? "flex shrink-0 items-center gap-2 rounded-full border border-transparent px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden data-[status=active]:border-primary/50 data-[status=active]:bg-primary/15 data-[status=active]:text-primary"
+              : "flex items-center gap-3 rounded-lg border-l-2 border-transparent px-3 py-2.5 text-sm text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden data-[status=active]:border-primary data-[status=active]:bg-sidebar-accent data-[status=active]:font-medium data-[status=active]:text-sidebar-foreground"
           }
         >
           <item.icon className="size-4 shrink-0" aria-hidden="true" />
@@ -140,19 +141,32 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-primary-foreground focus:ring-2 focus:ring-ring focus:outline-hidden"
+      >
+        Skip to main content
+      </a>
       <aside className="sticky top-0 hidden h-screen flex-col border-r border-sidebar-border bg-sidebar lg:flex">
         <div className="border-b border-sidebar-border p-5">
-          <Link to="/" aria-label="RailKural home">
+          <Link
+            to="/"
+            aria-label="RailKural home"
+            className="inline-block rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+          >
             <Logo />
           </Link>
         </div>
-        <nav aria-label="Sections" className="flex flex-1 flex-col gap-1 overflow-y-auto p-3">
+        <nav
+          aria-label="Primary navigation"
+          className="flex flex-1 flex-col gap-1 overflow-y-auto p-3"
+        >
           <NavLinks compact={false} />
         </nav>
         <div className="border-t border-sidebar-border p-4 text-xs leading-relaxed text-muted-foreground">
           <p className="flex items-center justify-between gap-2 font-medium text-foreground">
             <span className="flex items-center gap-2">
-              <span className="size-2 rounded-full bg-go" /> Phase 6 · PWA Offline Ready
+              <span className="size-2 rounded-full bg-go" aria-hidden="true" /> Offline Ready · PWA
             </span>
           </p>
           <div className="mt-2">
@@ -165,12 +179,16 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="min-w-0">
         <header className="sticky top-0 z-30 border-b bg-sidebar/95 backdrop-blur-sm lg:hidden">
           <div className="flex items-center justify-between gap-3 px-4 py-3">
-            <Link to="/" aria-label="RailKural home">
+            <Link
+              to="/"
+              aria-label="RailKural home"
+              className="inline-block rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+            >
               <Logo />
             </Link>
             <NetworkStatusPill status={networkStatus} compact />
           </div>
-          <nav aria-label="Sections" className="flex gap-1 overflow-x-auto px-3 pb-3">
+          <nav aria-label="Mobile navigation" className="flex gap-1 overflow-x-auto px-3 pb-3">
             <NavLinks compact />
           </nav>
         </header>
@@ -181,7 +199,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             live train information, and no connection to Indian Railways.
           </span>
           <div className="hidden items-center gap-3 lg:flex">
-            {showInstallBanner && pwaStatus?.canInstallPrompt ? (
+            {!showInstallBanner && pwaStatus?.canInstallPrompt && !pwaStatus?.isStandalone ? (
               <Button
                 type="button"
                 size="sm"
@@ -267,17 +285,26 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         ) : null}
 
-        <main className="px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="px-4 py-6 outline-hidden sm:px-6 lg:px-8 lg:py-8"
+        >
           <SharedPresetBanner />
           {children}
         </main>
 
         <footer className="border-t px-4 py-5 text-xs text-muted-foreground sm:px-6 lg:px-8">
           RailKural – The Voice of Every Station · An independent railway announcement simulator ·{" "}
-          <Link to="/disclaimer" className="text-primary underline-offset-4 hover:underline">
+          <Link
+            to="/disclaimer"
+            className="rounded-sm text-primary underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+          >
             Disclaimer
           </Link>
         </footer>
+
+        <PersistentAudioBar />
       </div>
     </div>
   );

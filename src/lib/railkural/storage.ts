@@ -1,4 +1,4 @@
-import { getOrderedLanguages } from "./announcements";
+import { getOrderedLanguages, isValidTrainNumber, normalizeTrainNumber } from "./announcements";
 import {
   DEFAULT_AUDIO_CACHE_MAX_MB,
   MAX_AUDIO_CACHE_MAX_MB,
@@ -203,7 +203,7 @@ export function sanitizeAnnouncementForm(raw: unknown): AnnouncementForm | null 
     typeof raw["customAdText"] === "string" ? raw["customAdText"].trim().slice(0, 300) : "";
 
   return {
-    trainNumber: raw["trainNumber"],
+    trainNumber: normalizeTrainNumber(raw["trainNumber"]),
     trainName: raw["trainName"],
     type: raw["type"] as AnnouncementType,
     platform,
@@ -334,13 +334,18 @@ export function sanitizeRequests(raw: unknown): TrainRequest[] | undefined {
     if (!isRecord(item)) continue;
     if (typeof item["id"] !== "string" || !item["id"] || seenIds.has(item["id"])) continue;
     if (typeof item["createdAt"] !== "number" || !Number.isFinite(item["createdAt"])) continue;
-    if (typeof item["trainNumber"] !== "string" || typeof item["trainName"] !== "string") continue;
+    if (
+      typeof item["trainNumber"] !== "string" ||
+      !isValidTrainNumber(item["trainNumber"]) ||
+      typeof item["trainName"] !== "string"
+    )
+      continue;
 
     seenIds.add(item["id"]);
     requests.push({
       id: item["id"],
       createdAt: item["createdAt"],
-      trainNumber: item["trainNumber"],
+      trainNumber: normalizeTrainNumber(item["trainNumber"]),
       trainName: item["trainName"],
       note: typeof item["note"] === "string" ? item["note"] : "",
     });
@@ -358,7 +363,7 @@ export function sanitizeCustomTrains(raw: unknown): SampleTrain[] | undefined {
     if (!isRecord(item)) continue;
     if (
       typeof item["number"] !== "string" ||
-      !/^\d{4,6}$/.test(item["number"].trim()) ||
+      !isValidTrainNumber(item["number"]) ||
       typeof item["name"] !== "string" ||
       !item["name"].trim() ||
       typeof item["origin"] !== "string" ||
@@ -369,7 +374,7 @@ export function sanitizeCustomTrains(raw: unknown): SampleTrain[] | undefined {
       continue;
     }
 
-    const cleanNumber = item["number"].trim();
+    const cleanNumber = normalizeTrainNumber(item["number"]);
     const via = Array.isArray(item["via"])
       ? item["via"].filter((v): v is string => typeof v === "string" && v.trim().length > 0)
       : [];
@@ -416,8 +421,8 @@ export function sanitizeTrainNumberList(
           ? item["number"]
           : null;
     if (!rawNum) continue;
-    const clean = rawNum.trim();
-    if (!/^\d{4,6}$/.test(clean) || seen.has(clean)) continue;
+    const clean = normalizeTrainNumber(rawNum);
+    if (!isValidTrainNumber(clean) || seen.has(clean)) continue;
     seen.add(clean);
     result.push(clean);
     if (result.length >= maxItems) break;

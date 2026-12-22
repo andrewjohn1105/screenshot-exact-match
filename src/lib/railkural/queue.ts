@@ -1,4 +1,4 @@
-import { typeInfo } from "./announcements";
+import { getOrderedLanguages, normalizeTrainNumber, parseList, typeInfo } from "./announcements";
 import type {
   AnnouncementForm,
   QueueItemStatus,
@@ -10,6 +10,7 @@ import type {
 } from "./types";
 
 export const MAX_QUEUE_ITEMS = 100;
+export const MAX_WORKFLOW_OFFSET_MINUTES = 1440;
 export const REPEAT_PRESET_MINUTES = [5, 10, 15, 30] as const;
 export const MIN_REPEAT_INTERVAL_MIN = 1;
 export const MAX_REPEAT_INTERVAL_MIN = 240;
@@ -423,6 +424,55 @@ export function buildWorkflowStageDrafts(
   ];
 }
 
+export function validateWorkflowStages(stages: readonly WorkflowStageDraft[]): string | null {
+  if (stages.length === 0) {
+    return "Keep at least one stage before adding the workflow.";
+  }
+
+  let prevOffset = 0;
+  for (let idx = 0; idx < stages.length; idx++) {
+    const stage = stages[idx];
+    if (!stage) continue;
+    const stageNum = idx + 1;
+
+    if (!Number.isFinite(stage.offsetMinutes) || !Number.isInteger(stage.offsetMinutes)) {
+      return `Stage ${stageNum}: enter a whole-number delay offset in minutes (0 to ${MAX_WORKFLOW_OFFSET_MINUTES}).`;
+    }
+    if (stage.offsetMinutes < 0 || stage.offsetMinutes > MAX_WORKFLOW_OFFSET_MINUTES) {
+      return `Stage ${stageNum}: offset must be between 0 and ${MAX_WORKFLOW_OFFSET_MINUTES} minutes.`;
+    }
+    if (idx > 0 && stage.offsetMinutes < prevOffset) {
+      return `Stage ${stageNum} offset (${stage.offsetMinutes}m) cannot be earlier than Stage ${idx} (${prevOffset}m).`;
+    }
+    prevOffset = stage.offsetMinutes;
+
+    if (typeInfo(stage.type).needsPlatform) {
+      if (stage.platform === null || stage.platform < 1 || stage.platform > 12) {
+        return `Stage ${stageNum}: choose a platform between 1 and 12.`;
+      }
+    }
+
+    if (stage.type === "late") {
+      const cleanDelay = stage.delayMinutes.trim();
+      const delayNum = Number(cleanDelay);
+      if (
+        !/^\d+$/.test(cleanDelay) ||
+        !Number.isInteger(delayNum) ||
+        delayNum < 1 ||
+        delayNum > MAX_WORKFLOW_OFFSET_MINUTES
+      ) {
+        return `Stage ${stageNum}: enter a delay between 1 and ${MAX_WORKFLOW_OFFSET_MINUTES} minutes.`;
+      }
+    }
+
+    if (stage.type === "coach_position" && parseList(stage.coaches).length < 2) {
+      return `Stage ${stageNum}: list at least two coaches separated by commas.`;
+    }
+  }
+
+  return null;
+}
+
 export function buildQueueItemsFromWorkflow(
   workflowName: string,
   stages: readonly WorkflowStageDraft[],
@@ -431,20 +481,26 @@ export function buildQueueItemsFromWorkflow(
 ): QueuedAnnouncement[] {
   const workflowId = createQueueItemId();
   const stageCount = stages.length;
+  const orderedLanguages = getOrderedLanguages(baseForm.languages);
+  const normalizedBase: AnnouncementForm = {
+    ...cloneForm(baseForm),
+    trainNumber: normalizeTrainNumber(baseForm.trainNumber),
+    languages: orderedLanguages.length > 0 ? orderedLanguages : [...baseForm.languages],
+  };
 
   return stages.map((stage, stageIndex) => {
-    const cleanOffset = Number.isFinite(stage.offsetMinutes)
-      ? Math.max(0, Math.min(1440, Math.round(stage.offsetMinutes)))
-      : 0;
+    const cleanOffset =
+      Number.isFinite(stage.offsetMinutes) && Number.isInteger(stage.offsetMinutes)
+        ? Math.max(0, Math.min(MAX_WORKFLOW_OFFSET_MINUTES, stage.offsetMinutes))
+        : 0;
     const stageForm: AnnouncementForm = {
-      ...cloneForm(baseForm),
+      ...cloneForm(normalizedBase),
       type: stage.type,
       platform: typeInfo(stage.type).needsPlatform
-        ? (stage.platform ?? baseForm.platform ?? 1)
+        ? (stage.platform ?? normalizedBase.platform ?? 1)
         : stage.platform,
-      delayMinutes:
-        stage.type === "late" ? stage.delayMinutes.trim() || "15" : baseForm.delayMinutes,
-      coaches: stage.type === "coach_position" ? stage.coaches : baseForm.coaches,
+      delayMinutes: stage.type === "late" ? stage.delayMinutes.trim() : normalizedBase.delayMinutes,
+      coaches: stage.type === "coach_position" ? stage.coaches : normalizedBase.coaches,
     };
 
     return createQueuedAnnouncement(stageForm, {

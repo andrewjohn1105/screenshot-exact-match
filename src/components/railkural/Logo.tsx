@@ -23,7 +23,9 @@ export function Logo() {
         <p className="font-display text-xl leading-none font-bold tracking-wide">
           Rail<span className="text-primary">Kural</span>
         </p>
-        <p className="mt-1 truncate text-[11px] tracking-wide text-muted-foreground">The Voice of Every Station</p>
+        <p className="mt-1 truncate text-[11px] tracking-wide text-muted-foreground">
+          The Voice of Every Station
+        </p>
       </div>
     </div>
   );

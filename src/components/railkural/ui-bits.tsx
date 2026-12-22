@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -14,7 +14,12 @@ export function Panel({
   className?: string;
 }) {
   return (
-    <section className={cn("rounded-2xl border bg-card p-4 shadow-lg shadow-background/40 sm:p-5", className)}>
+    <section
+      className={cn(
+        "rounded-2xl border bg-card p-4 shadow-lg shadow-background/40 sm:p-5",
+        className,
+      )}
+    >
       {title ? (
         <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
           <h2 className="truncate font-display text-sm font-semibold tracking-[0.18em] text-muted-foreground uppercase">
@@ -28,12 +33,26 @@ export function Panel({
   );
 }
 
-export function PageHeader({ eyebrow, title, children }: { eyebrow: string; title: string; children?: ReactNode }) {
+export function PageHeader({
+  eyebrow,
+  title,
+  children,
+}: {
+  eyebrow: string;
+  title: string;
+  children?: ReactNode;
+}) {
   return (
     <header className="mb-6 max-w-3xl">
-      <p className="font-display text-xs font-semibold tracking-[0.25em] text-primary uppercase">{eyebrow}</p>
+      <p className="font-display text-xs font-semibold tracking-[0.25em] text-primary uppercase">
+        {eyebrow}
+      </p>
       <h1 className="mt-2 font-display text-3xl font-bold tracking-wide sm:text-4xl">{title}</h1>
-      {children ? <p className="mt-3 text-sm leading-relaxed text-muted-foreground sm:text-base">{children}</p> : null}
+      {children ? (
+        <p className="mt-3 text-sm leading-relaxed text-muted-foreground sm:text-base">
+          {children}
+        </p>
+      ) : null}
     </header>
   );
 }
@@ -47,6 +66,72 @@ export function DemoTag({ children = "Demonstration data" }: { children?: ReactN
   );
 }
 
+export function RadioGroup({
+  children,
+  className,
+  ariaLabel,
+  ariaLabelledBy,
+}: {
+  children: ReactNode;
+  className?: string;
+  ariaLabel?: string;
+  ariaLabelledBy?: string;
+}) {
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const key = event.key;
+    if (
+      key !== "ArrowRight" &&
+      key !== "ArrowDown" &&
+      key !== "ArrowLeft" &&
+      key !== "ArrowUp" &&
+      key !== "Home" &&
+      key !== "End"
+    ) {
+      return;
+    }
+
+    const radios = Array.from(
+      event.currentTarget.querySelectorAll<HTMLElement>(
+        '[role="radio"]:not([disabled]):not([aria-disabled="true"])',
+      ),
+    );
+    if (radios.length === 0) return;
+
+    const currentIndex = radios.findIndex((el) => el === document.activeElement);
+    if (currentIndex === -1 && document.activeElement !== event.currentTarget) return;
+
+    event.preventDefault();
+
+    let nextIndex = 0;
+    if (key === "Home") {
+      nextIndex = 0;
+    } else if (key === "End") {
+      nextIndex = radios.length - 1;
+    } else if (key === "ArrowRight" || key === "ArrowDown") {
+      nextIndex = currentIndex === -1 ? 0 : (currentIndex + 1) % radios.length;
+    } else {
+      nextIndex = currentIndex <= 0 ? radios.length - 1 : currentIndex - 1;
+    }
+
+    const target = radios[nextIndex];
+    if (!target) return;
+    target.focus();
+    target.click();
+  };
+
+  return (
+    <div
+      role="radiogroup"
+      {...(ariaLabel ? { "aria-label": ariaLabel } : {})}
+      {...(ariaLabelledBy ? { "aria-labelledby": ariaLabelledBy } : {})}
+      onKeyDown={handleKeyDown}
+      className={className}
+    >
+      {children}
+    </div>
+  );
+}
+
 /** One option in a single-choice or multi-choice button group. */
 export function ChoiceButton({
   selected,
@@ -55,6 +140,7 @@ export function ChoiceButton({
   children,
   className,
   label,
+  tabIndex,
 }: {
   selected: boolean;
   mode: "radio" | "toggle";
@@ -62,13 +148,16 @@ export function ChoiceButton({
   children: ReactNode;
   className?: string;
   label?: string;
+  tabIndex?: number;
 }) {
-  const aria = mode === "radio" ? { role: "radio", "aria-checked": selected } : { "aria-pressed": selected };
+  const aria =
+    mode === "radio" ? { role: "radio", "aria-checked": selected } : { "aria-pressed": selected };
   return (
     <button
       type="button"
       {...aria}
       {...(label ? { "aria-label": label } : {})}
+      {...(tabIndex !== undefined ? { tabIndex } : {})}
       onClick={onClick}
       className={cn(
         "cursor-pointer rounded-lg border px-3 py-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden",

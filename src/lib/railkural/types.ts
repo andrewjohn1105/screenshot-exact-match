@@ -82,10 +82,40 @@ export interface TrainRequest {
 
 export type AudioSyncStatus = "idle" | "starting" | "playing" | "paused";
 
+export type AudioSessionPhase =
+  | "idle"
+  | "loading"
+  | "intro-playing"
+  | "playing"
+  | "paused"
+  | "completed"
+  | "failed"
+  | "cancelled";
+
+export type VoiceEngineMode = "idle" | "sarvam" | "browser-fallback";
+
 export interface PlaybackSyncState {
   status: AudioSyncStatus;
   activeSectionId: Language | "ad" | null;
   sectionIndex: number;
+  sessionCounter: number;
+}
+
+export interface AudioSessionState {
+  phase: AudioSessionPhase;
+  status: AudioSyncStatus;
+  entryId: string | null;
+  entry: HistoryEntry | null;
+  queueItemId: string | null;
+  activeSectionId: Language | "ad" | null;
+  activeSectionLabel: string | null;
+  sectionIndex: number;
+  totalSections: number;
+  isPlayingIntro: boolean;
+  engineMode: VoiceEngineMode;
+  activeProvider: "bulbul:v3" | "bulbul:v4-flash" | null;
+  engineDetail: string | null;
+  speechError: string | null;
   sessionCounter: number;
 }
 

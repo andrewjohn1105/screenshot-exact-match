@@ -56,7 +56,7 @@ export function QuickTrainAccess() {
         </p>
         <Link
           to="/train-finder"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-primary underline-offset-4 hover:underline"
+          className="inline-flex items-center gap-1.5 rounded-sm text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
         >
           <Search className="size-3.5" aria-hidden="true" />
           Manage trains &amp; favourites
