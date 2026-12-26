@@ -13,10 +13,13 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as DisclaimerRouteImport } from './routes/disclaimer'
 import { Route as HistoryRouteImport } from './routes/history'
+import { Route as PreferencesRouteImport } from './routes/preferences'
+import { Route as QueueRouteImport } from './routes/queue'
 import { Route as QuickPicksRouteImport } from './routes/quick-picks'
 import { Route as RequestsRouteImport } from './routes/requests'
 import { Route as TemplatesRouteImport } from './routes/templates'
 import { Route as TrainFinderRouteImport } from './routes/train-finder'
+import { Route as ApiTtsRouteImport } from './routes/api/tts'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -36,6 +39,16 @@ const DisclaimerRoute = DisclaimerRouteImport.update({
 const HistoryRoute = HistoryRouteImport.update({
   id: '/history',
   path: '/history',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PreferencesRoute = PreferencesRouteImport.update({
+  id: '/preferences',
+  path: '/preferences',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const QueueRoute = QueueRouteImport.update({
+  id: '/queue',
+  path: '/queue',
   getParentRoute: () => rootRouteImport,
 } as any)
 const QuickPicksRoute = QuickPicksRouteImport.update({
@@ -58,26 +71,37 @@ const TrainFinderRoute = TrainFinderRouteImport.update({
   path: '/train-finder',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiTtsRoute = ApiTtsRouteImport.update({
+  id: '/api/tts',
+  path: '/api/tts',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/disclaimer': typeof DisclaimerRoute
   '/history': typeof HistoryRoute
+  '/preferences': typeof PreferencesRoute
+  '/queue': typeof QueueRoute
   '/quick-picks': typeof QuickPicksRoute
   '/requests': typeof RequestsRoute
   '/templates': typeof TemplatesRoute
   '/train-finder': typeof TrainFinderRoute
+  '/api/tts': typeof ApiTtsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/disclaimer': typeof DisclaimerRoute
   '/history': typeof HistoryRoute
+  '/preferences': typeof PreferencesRoute
+  '/queue': typeof QueueRoute
   '/quick-picks': typeof QuickPicksRoute
   '/requests': typeof RequestsRoute
   '/templates': typeof TemplatesRoute
   '/train-finder': typeof TrainFinderRoute
+  '/api/tts': typeof ApiTtsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -85,10 +109,13 @@ export interface FileRoutesById {
   '/about': typeof AboutRoute
   '/disclaimer': typeof DisclaimerRoute
   '/history': typeof HistoryRoute
+  '/preferences': typeof PreferencesRoute
+  '/queue': typeof QueueRoute
   '/quick-picks': typeof QuickPicksRoute
   '/requests': typeof RequestsRoute
   '/templates': typeof TemplatesRoute
   '/train-finder': typeof TrainFinderRoute
+  '/api/tts': typeof ApiTtsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -97,30 +124,39 @@ export interface FileRouteTypes {
     | '/about'
     | '/disclaimer'
     | '/history'
+    | '/preferences'
+    | '/queue'
     | '/quick-picks'
     | '/requests'
     | '/templates'
     | '/train-finder'
+    | '/api/tts'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/about'
     | '/disclaimer'
     | '/history'
+    | '/preferences'
+    | '/queue'
     | '/quick-picks'
     | '/requests'
     | '/templates'
     | '/train-finder'
+    | '/api/tts'
   id:
     | '__root__'
     | '/'
     | '/about'
     | '/disclaimer'
     | '/history'
+    | '/preferences'
+    | '/queue'
     | '/quick-picks'
     | '/requests'
     | '/templates'
     | '/train-finder'
+    | '/api/tts'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -128,10 +164,13 @@ export interface RootRouteChildren {
   AboutRoute: typeof AboutRoute
   DisclaimerRoute: typeof DisclaimerRoute
   HistoryRoute: typeof HistoryRoute
+  PreferencesRoute: typeof PreferencesRoute
+  QueueRoute: typeof QueueRoute
   QuickPicksRoute: typeof QuickPicksRoute
   RequestsRoute: typeof RequestsRoute
   TemplatesRoute: typeof TemplatesRoute
   TrainFinderRoute: typeof TrainFinderRoute
+  ApiTtsRoute: typeof ApiTtsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -164,6 +203,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HistoryRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/preferences': {
+      id: '/preferences'
+      path: '/preferences'
+      fullPath: '/preferences'
+      preLoaderRoute: typeof PreferencesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/queue': {
+      id: '/queue'
+      path: '/queue'
+      fullPath: '/queue'
+      preLoaderRoute: typeof QueueRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/quick-picks': {
       id: '/quick-picks'
       path: '/quick-picks'
@@ -192,6 +245,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TrainFinderRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/tts': {
+      id: '/api/tts'
+      path: '/api/tts'
+      fullPath: '/api/tts'
+      preLoaderRoute: typeof ApiTtsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -200,10 +260,13 @@ const rootRouteChildren: RootRouteChildren = {
   AboutRoute: AboutRoute,
   DisclaimerRoute: DisclaimerRoute,
   HistoryRoute: HistoryRoute,
+  PreferencesRoute: PreferencesRoute,
+  QueueRoute: QueueRoute,
   QuickPicksRoute: QuickPicksRoute,
   RequestsRoute: RequestsRoute,
   TemplatesRoute: TemplatesRoute,
   TrainFinderRoute: TrainFinderRoute,
+  ApiTtsRoute: ApiTtsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
