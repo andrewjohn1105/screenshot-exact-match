@@ -100,17 +100,19 @@ export function PersistentAudioBar() {
     <section
       data-testid="persistent-audio-bar"
       aria-label="Persistent audio player"
-      className="sticky bottom-0 z-20 border-t border-border bg-card/95 backdrop-blur-sm"
+      className="sticky bottom-0 z-20 border-t border-border bg-card"
     >
-      <div className="mx-auto flex flex-col gap-2 px-4 py-2.5 sm:px-6 lg:px-8">
+      <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-2 px-4 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
               <span
+                role="status"
+                aria-live="polite"
                 data-testid="persistent-audio-phase"
                 className={`font-mono font-semibold uppercase tracking-wider ${
                   audioSession.phase === "failed"
-                    ? "text-destructive"
+                    ? "text-stop"
                     : audioSession.status === "playing"
                       ? "text-go"
                       : audioSession.status === "paused" || audioSession.status === "starting"
@@ -150,7 +152,7 @@ export function PersistentAudioBar() {
             {audioSession.phase === "failed" && audioSession.speechError ? (
               <p
                 data-testid="persistent-audio-error"
-                className="truncate text-xs font-medium text-destructive"
+                className="truncate text-xs font-medium text-stop"
               >
                 {audioSession.speechError}
               </p>
@@ -227,9 +229,9 @@ export function PersistentAudioBar() {
               </Button>
             ) : null}
 
-            <div className="flex items-center gap-2 rounded-md border border-border/70 bg-secondary/40 px-2.5 py-1.5">
+            <div className="flex items-center gap-2 rounded-md border border-border bg-secondary px-2.5 py-1.5">
               <Volume2 className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <div className="w-20 sm:w-24">
+              <div className="w-16 sm:w-24">
                 <Slider
                   min={0}
                   max={100}
@@ -248,7 +250,7 @@ export function PersistentAudioBar() {
 
             <Link
               to={activeQueueItemId ? "/queue" : "/"}
-              className="inline-flex h-9 items-center rounded-md border border-border/70 px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+              className="inline-flex h-9 items-center rounded-md border border-border bg-secondary px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground transition-colors hover:border-primary/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
             >
               {activeQueueItemId ? "Queue" : "Console"}
             </Link>

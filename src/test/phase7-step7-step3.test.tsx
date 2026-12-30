@@ -225,15 +225,8 @@ describe("Phase 7 Step 7 Step 3 — UI, Copy & Accessibility Fixes", () => {
     expect(document.activeElement).toBe(pf2);
     expect(pf2).toHaveAttribute("aria-checked", "true");
 
-    // Voice radiogroup also supports Left/Right arrow navigation
-    const voiceGroup = screen.getByRole("radiogroup", { name: "Voice" });
-    const maleRadio = within(voiceGroup).getByRole("radio", { name: "Male" });
-    const femaleRadio = within(voiceGroup).getByRole("radio", { name: "Female" });
-    expect(femaleRadio).toHaveAttribute("aria-checked", "true");
-    femaleRadio.focus();
-    fireEvent.keyDown(voiceGroup, { key: "ArrowLeft" });
-    expect(document.activeElement).toBe(maleRadio);
-    expect(maleRadio).toHaveAttribute("aria-checked", "true");
+    // Voice radiogroup is intentionally removed from public ControlPanel UI
+    expect(screen.queryByRole("radiogroup", { name: "Voice" })).not.toBeInTheDocument();
   });
 
   it("exposes visible form labels and radiogroup keyboard navigation in TrainDatabase (Add & Edit)", () => {
@@ -315,9 +308,8 @@ describe("Phase 7 Step 7 Step 3 — UI, Copy & Accessibility Fixes", () => {
     expect(screen.getByLabelText("Edit queued language Tamil").className).toContain(
       "focus-visible:ring-2",
     );
-    expect(screen.getByLabelText("Edit queued voice Female").className).toContain(
-      "focus-visible:ring-2",
-    );
+    expect(screen.queryByLabelText("Edit queued voice Female")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Edit queued voice Male")).not.toBeInTheDocument();
 
     // Workflow presets radiogroup supports keyboard arrow navigation
     fireEvent.click(screen.getByTestId("queue-toggle-workflow-builder"));
@@ -334,7 +326,7 @@ describe("Phase 7 Step 7 Step 3 — UI, Copy & Accessibility Fixes", () => {
     expect(delayNotice).toHaveAttribute("aria-checked", "true");
   });
 
-  it("fixes OutputPanel and PreferencesPage focus indicators, accessible voice names, and voice preference copy", () => {
+  it("removes public voice-selection controls from OutputPanel and PreferencesPage while keeping cache focus indicators", () => {
     render(
       <RailKuralProvider>
         <OutputPanel />
@@ -342,39 +334,26 @@ describe("Phase 7 Step 7 Step 3 — UI, Copy & Accessibility Fixes", () => {
       </RailKuralProvider>,
     );
 
-    // Before generating any script, OutputPanel accurately reflects effectiveVoice ("Female") instead of "Male"
+    // Public voice-engine diagnostics and voice-selection controls are completely removed
+    expect(screen.queryByTestId("voice-engine-panel")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("female-voice-audition")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("audition-ta-default")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("audition-hi-default")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("audition-en-default")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("audition-ta-simran")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("pref-voice-ta-simran")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("pref-voice-ta-default")).not.toBeInTheDocument();
     expect(
-      screen.getByText(
-        /Female is a preference; browser fallback gender depends on installed voice metadata/i,
-      ),
-    ).toBeInTheDocument();
+      screen.queryByRole("radiogroup", { name: "Default voice gender" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Simran/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Kavitha/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Ishita/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Roopa/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Sarvam/i)).not.toBeInTheDocument();
 
-    // Distinct accessible names for Default (v4) buttons across languages + focus-visible ring classes
-    const taDefaultV4 = screen.getByTestId("audition-ta-default");
-    const hiDefaultV4 = screen.getByTestId("audition-hi-default");
-    const enDefaultV4 = screen.getByTestId("audition-en-default");
-    expect(taDefaultV4).toHaveAttribute("aria-label", "Tamil (ta-IN) female voice Default (v4)");
-    expect(hiDefaultV4).toHaveAttribute("aria-label", "Hindi (hi-IN) female voice Default (v4)");
-    expect(enDefaultV4).toHaveAttribute("aria-label", "English (en-IN) female voice Default (v4)");
-    expect(taDefaultV4.className).toContain("focus-visible:ring-2");
-    expect(screen.getByTestId("audition-ta-simran").className).toContain("focus-visible:ring-2");
-
-    // PreferencesPage voice and cache buttons have focus rings and distinct labels
-    expect(screen.getByTestId("pref-voice-ta-simran")).toHaveAttribute(
-      "aria-label",
-      "Tamil (ta-IN) default female voice Simran",
-    );
-    expect(screen.getByTestId("pref-voice-ta-default").className).toContain("focus-visible:ring-2");
+    // Remaining Preferences cache controls keep focus rings
     expect(screen.getByTestId("pref-cache-limit-50").className).toContain("focus-visible:ring-2");
-
-    // Preferences default voice radiogroup arrow navigation
-    const prefVoiceGroup = screen.getByRole("radiogroup", { name: "Default voice gender" });
-    const prefMale = within(prefVoiceGroup).getByRole("radio", { name: "Default voice Male" });
-    const prefFemale = within(prefVoiceGroup).getByRole("radio", { name: "Default voice Female" });
-    prefFemale.focus();
-    fireEvent.keyDown(prefVoiceGroup, { key: "ArrowLeft" });
-    expect(document.activeElement).toBe(prefMale);
-    expect(prefMale).toHaveAttribute("aria-checked", "true");
   });
 
   it("supports null-platform option and visible labels in HistoryPage and TemplatesPage, and accessible controls on dashboard tables", () => {

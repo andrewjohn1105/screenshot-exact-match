@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Check, ListPlus, Pencil, Plus, Star, TrainFront, Trash2, X } from "lucide-react";
-import { useMemo, useState, type FormEvent } from "react";
+import { useDeferredValue, useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import {
@@ -13,7 +13,8 @@ import {
 } from "@/components/railkural/ui-bits";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { SAMPLE_TRAINS } from "@/lib/railkural/sample-data";
+import { useOptionalPublicConfig } from "@/lib/railkural/public-config";
+import { SAMPLE_TRAINS, mergeTrainCatalogue } from "@/lib/railkural/sample-data";
 import { useRailKural } from "@/lib/railkural/store";
 import type { SampleTrain } from "@/lib/railkural/types";
 
@@ -52,7 +53,7 @@ function trainToDraft(train: SampleTrain): TrainDraft {
     via: train.via.join(", "),
     departs: train.departs === "--:--" ? "" : train.departs,
     arrives: train.arrives === "--:--" ? "" : train.arrives,
-    platform: String(train.platform),
+    platform: train.platform === null ? "" : String(train.platform),
     coaches: train.coaches.join(", "),
   };
 }
@@ -69,7 +70,7 @@ function draftToRecord(draft: TrainDraft): SampleTrain {
       .filter(Boolean),
     departs: draft.departs.trim() || "--:--",
     arrives: draft.arrives.trim() || "--:--",
-    platform: Math.max(1, Math.min(12, Number(draft.platform) || 1)),
+    platform: draft.platform.trim() ? Math.max(1, Math.min(12, Number(draft.platform) || 1)) : null,
     coaches: draft.coaches
       .split(",")
       .map((item) => item.trim())
@@ -109,15 +110,20 @@ export function TrainDatabase() {
   const [editError, setEditError] = useState<string | null>(null);
   const [confirmDeleteNumber, setConfirmDeleteNumber] = useState<string | null>(null);
 
-  const allTrains = useMemo(() => [...SAMPLE_TRAINS, ...custom], [custom]);
-
-  const trainByNumber = useMemo(() => {
-    const map = new Map<string, SampleTrain>();
-    for (const train of allTrains) {
-      map.set(train.number, train);
-    }
-    return map;
-  }, [allTrains]);
+  const publicConfig = useOptionalPublicConfig();
+  const publishedAdminTrains = useMemo(
+    () => publicConfig?.publishedTrains ?? [],
+    [publicConfig?.publishedTrains],
+  );
+  const { allTrains, trainByNumber, publishedNumberSet } = useMemo(
+    () =>
+      mergeTrainCatalogue({
+        builtInTrains: SAMPLE_TRAINS,
+        publishedTrains: publishedAdminTrains,
+        customTrains: custom,
+      }),
+    [publishedAdminTrains, custom],
+  );
 
   const favouriteSet = useMemo(() => new Set(favouriteTrains), [favouriteTrains]);
 
@@ -137,6 +143,9 @@ export function TrainDatabase() {
     [recentTrains, trainByNumber],
   );
 
+  const deferredQuery = useDeferredValue(query);
+  const isFiltering = deferredQuery !== query;
+
   const trains = useMemo(() => {
     const source =
       filter === "favourites"
@@ -147,9 +156,9 @@ export function TrainDatabase() {
             ? custom
             : allTrains;
 
-    const cleanQuery = query.trim().toLowerCase();
+    const cleanQuery = deferredQuery.trim().toLowerCase();
     return source.filter((train) => matchesQuery(train, cleanQuery));
-  }, [filter, knownFavourites, knownRecents, custom, allTrains, query]);
+  }, [filter, knownFavourites, knownRecents, custom, allTrains, deferredQuery]);
 
   const saveNew = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -234,10 +243,13 @@ export function TrainDatabase() {
         custom train records in this browser.
       </PageHeader>
       <div className="mb-5 flex flex-wrap items-center gap-2">
-        <DemoTag>Built-in demonstration records</DemoTag>
-        <span className="rounded-full border px-3 py-1 text-xs text-muted-foreground">
-          {SAMPLE_TRAINS.length} demo · {custom.length} custom · {knownFavourites.length} favourites
-          · {knownRecents.length} recent
+        <DemoTag>Built-in demonstration catalogue (not live or verified timetable data)</DemoTag>
+        <span className="font-mono text-xs text-muted-foreground tabular-nums">
+          {SAMPLE_TRAINS.length} built-in
+          {publishedAdminTrains.length > 0
+            ? ` · ${publishedAdminTrains.length} published`
+            : ""} · {custom.length} custom · {knownFavourites.length} favourites ·{" "}
+          {knownRecents.length} recent
         </span>
       </div>
 
@@ -419,13 +431,35 @@ export function TrainDatabase() {
       </Panel>
 
       <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="w-full max-w-xl">
+        <div className="flex w-full max-w-xl items-center gap-2">
           <Input
             aria-label="Search trains"
+            aria-busy={isFiltering}
             placeholder="Search by train number, name or station"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
+          {query ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              aria-label="Clear train search"
+              onClick={() => setQuery("")}
+            >
+              <X className="size-3.5" aria-hidden="true" />
+              Clear
+            </Button>
+          ) : null}
+          {isFiltering ? (
+            <span
+              role="status"
+              aria-live="polite"
+              className="shrink-0 font-mono text-xs text-primary"
+            >
+              Filtering...
+            </span>
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <RadioGroup ariaLabel="Filter trains" className="flex flex-wrap gap-2">
@@ -463,15 +497,22 @@ export function TrainDatabase() {
       ) : (
         <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
           {trains.map((train) => {
-            const isCustom = custom.some((item) => item.number === train.number);
+            const isCustom = custom.includes(train);
+            const isAdminPublished = !isCustom && publishedNumberSet.has(train.number);
             const isFav = favouriteSet.has(train.number);
             const isEditing = isCustom && editingNumber === train.number;
             const isConfirmingDelete = isCustom && confirmDeleteNumber === train.number;
 
             return (
               <Panel
-                key={train.number}
-                title={isCustom ? "Your saved train" : "Demonstration train"}
+                key={`${isCustom ? "custom" : isAdminPublished ? "published" : "demo"}-${train.number}`}
+                title={
+                  isCustom
+                    ? "Your saved train"
+                    : isAdminPublished
+                      ? "Published catalogue train"
+                      : "Built-in demo catalogue"
+                }
                 aside={
                   <div className="flex items-center gap-1">
                     <Button
@@ -728,7 +769,7 @@ export function TrainDatabase() {
                       Via {train.via.length ? train.via.join(", ") : "Not specified"}
                     </p>
                     <p className="mt-3 font-mono text-xs text-muted-foreground">
-                      Dep {train.departs} · Arr {train.arrives} · PF {train.platform}
+                      Dep {train.departs} · Arr {train.arrives} · PF {train.platform ?? "--"}
                     </p>
                     {train.coaches.length ? (
                       <p className="mt-1 text-xs text-muted-foreground">
@@ -740,7 +781,7 @@ export function TrainDatabase() {
                       <div
                         role="alertdialog"
                         aria-label={`Confirm delete train ${train.number}`}
-                        className="mt-3 rounded-xl border border-stop/50 bg-stop/10 p-3 text-xs"
+                        className="mt-3 rounded-md border border-stop/60 bg-secondary p-3 text-xs"
                       >
                         <p className="font-medium text-foreground">
                           Delete custom train {train.number} ({train.name})?

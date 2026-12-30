@@ -541,7 +541,8 @@ describe("Phase 6 Step 5 — WAV Export, TXT Export & Shareable Preset URLs", ()
     expect(calls[1]?.body?.["languageCode"]).toBe("ta-IN");
     expect(calls[2]?.body?.["languageCode"]).toBe("hi-IN");
     expect(calls[3]?.body?.["languageCode"]).toBe("en-IN");
-    expect(calls[1]?.body?.["speaker"]).toBe("simran");
+    expect(calls[1]?.body?.["speaker"]).toBeUndefined();
+    expect(calls[1]?.body?.["model"]).toBeUndefined();
 
     const render1 = renderCalls[0]!;
     expect(render1.convolverConnected).toBe(true);
@@ -596,7 +597,8 @@ describe("Phase 6 Step 5 — WAV Export, TXT Export & Shareable Preset URLs", ()
     expect(taRes.filename).toBe("RailKural_12634_Tamil.wav");
     expect(calls).toHaveLength(1);
     expect(calls[0]?.body?.["languageCode"]).toBe("ta-IN");
-    expect(calls[0]?.body?.["speaker"]).toBe("kavitha");
+    expect(calls[0]?.body?.["speaker"]).toBeUndefined();
+    expect(calls[0]?.body?.["model"]).toBeUndefined();
     expect(renderCalls[0]?.scheduledSources).toHaveLength(1);
 
     calls.length = 0;
@@ -615,7 +617,8 @@ describe("Phase 6 Step 5 — WAV Export, TXT Export & Shareable Preset URLs", ()
 
     expect(hiRes.filename).toBe("RailKural_12634_Hindi.wav");
     expect(calls[0]?.body?.["languageCode"]).toBe("hi-IN");
-    expect(calls[0]?.body?.["speaker"]).toBe("roopa");
+    expect(calls[0]?.body?.["speaker"]).toBeUndefined();
+    expect(calls[0]?.body?.["model"]).toBeUndefined();
   });
 
   it("reports a clear error on WAV export when Sarvam TTS is unavailable instead of silently falling back to browser SpeechSynthesis", async () => {
@@ -699,7 +702,8 @@ describe("Phase 6 Step 5 — WAV Export, TXT Export & Shareable Preset URLs", ()
       expect(decoded.preset.form.delayMinutes).toBe("25");
       expect(decoded.preset.form.languages).toEqual(["ta", "hi", "en"]);
       expect(decoded.preset.form.customAdText).toBe("Visit IRCTC catering stall on platform 3.");
-      expect(decoded.preset.auditionVoices).toEqual({ ta: "kavitha" });
+      expect(decoded.preset.form.voice).toBe("female");
+      expect(decoded.preset.auditionVoices).toBeUndefined();
     }
 
     expect(parseSharePresetParam("not!valid@base64").ok).toBe(false);
@@ -1011,7 +1015,7 @@ describe("Phase 6 Step 5 — WAV Export, TXT Export & Shareable Preset URLs", ()
     expect(probe.getAttribute("data-delay")).toBe("50");
     expect(probe.getAttribute("data-station")).toBe("New Delhi");
     expect(probe.getAttribute("data-ad-text")).toBe("Sponsored by Rail Heritage Museum.");
-    expect(probe.getAttribute("data-ta-persona")).toBe("kavitha");
+    expect(probe.getAttribute("data-ta-persona")).toBe("simran");
     expect(probe.getAttribute("data-pending-play")).toBe("no");
     expect(probe.getAttribute("data-fav-count")).toBe("1");
     expect(probe.getAttribute("data-custom-count")).toBe("1");

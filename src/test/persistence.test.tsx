@@ -86,7 +86,7 @@ function StoreProbe() {
         type="button"
         onClick={() =>
           store.saveCustomTrain({
-            number: "16101",
+            number: "16901",
             name: "Boat Mail",
             origin: "Chennai Egmore",
             destination: "Rameswaram",
@@ -157,7 +157,7 @@ describe("Phase 6 Step 1: Persistent local storage", () => {
     // Verify existing custom train storage key is preserved
     const rawCustomTrains = window.localStorage.getItem("railkural.custom-trains.v1");
     expect(rawCustomTrains).not.toBeNull();
-    expect(JSON.parse(rawCustomTrains!)[0]?.number).toBe("16101");
+    expect(JSON.parse(rawCustomTrains!)[0]?.number).toBe("16901");
 
     // Simulate full browser reload by unmounting and mounting a fresh RailKuralProvider
     unmount();
@@ -178,17 +178,17 @@ describe("Phase 6 Step 1: Persistent local storage", () => {
     expect(screen.getByTestId("requests-count")).toHaveTextContent("1");
     expect(screen.getByTestId("requests-first")).toHaveTextContent("16101");
     expect(screen.getByTestId("custom-trains-count")).toHaveTextContent("1");
-    expect(screen.getByTestId("custom-trains-first")).toHaveTextContent("16101");
+    expect(screen.getByTestId("custom-trains-first")).toHaveTextContent("16901");
     expect(screen.getByTestId("favourite-trains")).toHaveTextContent("12635");
     expect(screen.getByTestId("recent-trains")).toHaveTextContent("12634");
     expect(screen.getByTestId("volume")).toHaveTextContent("45");
     expect(screen.getByTestId("intro-enabled")).toHaveTextContent("false");
-    expect(screen.getByTestId("audition-ta")).toHaveTextContent("kavitha");
+    expect(screen.getByTestId("audition-ta")).toHaveTextContent("simran");
     expect(screen.getByTestId("audition-hi")).toHaveTextContent("simran");
     expect(screen.getByTestId("audition-en")).toHaveTextContent("simran");
     // Enforces Tamil -> Hindi -> English relative order
     expect(screen.getByTestId("form-languages")).toHaveTextContent("ta,en");
-    expect(screen.getByTestId("form-voice")).toHaveTextContent("male");
+    expect(screen.getByTestId("form-voice")).toHaveTextContent("female");
     expect(screen.getByTestId("form-play-ad")).toHaveTextContent("true");
   });
 
@@ -209,7 +209,7 @@ describe("Phase 6 Step 1: Persistent local storage", () => {
     expect(sanitized?.[49]?.id).toBe("entry-49");
   });
 
-  it("persists OutputPanel intro toggle and audition voice selection across reloads", async () => {
+  it("persists OutputPanel intro toggle across reloads and hides public voice selection controls", async () => {
     const first = render(
       <RailKuralProvider>
         <OutputPanel />
@@ -221,8 +221,9 @@ describe("Phase 6 Step 1: Persistent local storage", () => {
     fireEvent.click(introSwitch);
     expect(introSwitch).not.toBeChecked();
 
-    fireEvent.click(screen.getByTestId("audition-hi-roopa"));
-    expect(screen.getByTestId("audition-hi-roopa")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByTestId("audition-hi-roopa")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("audition-ta-simran")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("female-voice-audition")).not.toBeInTheDocument();
 
     first.unmount();
 
@@ -235,8 +236,8 @@ describe("Phase 6 Step 1: Persistent local storage", () => {
     await waitFor(() => {
       expect(screen.getByRole("switch", { name: /Announcement Intro Sound/i })).not.toBeChecked();
     });
-    expect(screen.getByTestId("audition-hi-roopa")).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByTestId("audition-ta-simran")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByTestId("audition-hi-roopa")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("audition-ta-simran")).not.toBeInTheDocument();
   });
 
   it("does not overwrite existing saved user data with defaults during hydration", async () => {
@@ -281,10 +282,10 @@ describe("Phase 6 Step 1: Persistent local storage", () => {
     expect(setItemSpy).not.toHaveBeenCalled();
     expect(screen.getByTestId("custom-trains-first")).toHaveTextContent("22637");
     expect(screen.getByTestId("intro-enabled")).toHaveTextContent("false");
-    expect(screen.getByTestId("audition-ta")).toHaveTextContent("ishita");
-    expect(screen.getByTestId("audition-hi")).toHaveTextContent("kavitha");
+    expect(screen.getByTestId("audition-ta")).toHaveTextContent("simran");
+    expect(screen.getByTestId("audition-hi")).toHaveTextContent("simran");
     expect(screen.getByTestId("form-languages")).toHaveTextContent("ta,hi");
-    expect(screen.getByTestId("form-voice")).toHaveTextContent("male");
+    expect(screen.getByTestId("form-voice")).toHaveTextContent("female");
     expect(screen.getByTestId("form-play-ad")).toHaveTextContent("true");
     expect(screen.getByTestId("favourite-trains")).toHaveTextContent("12633,22637");
     expect(screen.getByTestId("recent-trains")).toHaveTextContent("22637");
@@ -388,9 +389,9 @@ describe("Phase 6 Step 1: Persistent local storage", () => {
         expect(container.querySelector('[data-testid="volume"]')?.textContent).toBe("55");
       });
       expect(container.querySelector('[data-testid="intro-enabled"]')?.textContent).toBe("false");
-      expect(container.querySelector('[data-testid="audition-ta"]')?.textContent).toBe("kavitha");
+      expect(container.querySelector('[data-testid="audition-ta"]')?.textContent).toBe("simran");
       expect(container.querySelector('[data-testid="form-languages"]')?.textContent).toBe("ta,en");
-      expect(container.querySelector('[data-testid="form-voice"]')?.textContent).toBe("male");
+      expect(container.querySelector('[data-testid="form-voice"]')?.textContent).toBe("female");
       expect(errorSpy).not.toHaveBeenCalled();
     } finally {
       await act(async () => {
@@ -437,8 +438,8 @@ describe("Phase 6 Step 2: User preferences & simulation customisation", () => {
     fireEvent.click(screen.getByRole("switch", { name: /Classic Railway PA Processing/i }));
     fireEvent.click(screen.getByRole("switch", { name: /Auto Camera Cycle by Default/i }));
     fireEvent.click(screen.getByRole("switch", { name: /Include demo advertisement/i }));
-    fireEvent.click(screen.getByTestId("pref-voice-ta-kavitha"));
-    fireEvent.click(screen.getByRole("radio", { name: "Default voice Male" }));
+    expect(screen.queryByTestId("pref-voice-ta-kavitha")).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Default voice Male" })).not.toBeInTheDocument();
 
     const stationInput = screen.getByLabelText("Default origin station");
     fireEvent.change(stationInput, { target: { value: "Madurai Junction" } });
@@ -460,11 +461,6 @@ describe("Phase 6 Step 2: User preferences & simulation customisation", () => {
     ).not.toBeChecked();
     expect(screen.getByRole("switch", { name: /Auto Camera Cycle by Default/i })).not.toBeChecked();
     expect(screen.getByRole("switch", { name: /Include demo advertisement/i })).toBeChecked();
-    expect(screen.getByTestId("pref-voice-ta-kavitha")).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("radio", { name: "Default voice Male" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
     expect(screen.getByLabelText("Default origin station")).toHaveValue("Madurai Junction");
 
     fireEvent.click(screen.getByRole("button", { name: /Reset to factory defaults/i }));
@@ -475,11 +471,6 @@ describe("Phase 6 Step 2: User preferences & simulation customisation", () => {
     expect(screen.getByRole("switch", { name: /Classic Railway PA Processing/i })).toBeChecked();
     expect(screen.getByRole("switch", { name: /Auto Camera Cycle by Default/i })).toBeChecked();
     expect(screen.getByRole("switch", { name: /Include demo advertisement/i })).not.toBeChecked();
-    expect(screen.getByTestId("pref-voice-ta-simran")).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("radio", { name: "Default voice Female" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
     expect(screen.getByLabelText("Default origin station")).toHaveValue("");
   });
 

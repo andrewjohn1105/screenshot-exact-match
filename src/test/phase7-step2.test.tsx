@@ -344,9 +344,10 @@ describe("Phase 7 Step 2 — Queue Editing, Workflow Offsets, Quick Picks & Pref
     fireEvent.change(screen.getByLabelText("Edit queued coaches"), {
       target: { value: "SLR, GS, S1, B1, A1" },
     });
-    // Toggle Hindi off -> leaves Tamil & English in ta -> en order
+    // Toggle Hindi off -> leaves Tamil & English in ta -> en order; voice control is removed
     fireEvent.click(screen.getByLabelText("Edit queued language Hindi"));
-    fireEvent.click(screen.getByLabelText("Edit queued voice Male"));
+    expect(screen.queryByLabelText("Edit queued voice Male")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Edit queued voice Female")).not.toBeInTheDocument();
     fireEvent.click(screen.getByLabelText("Edit queued play advertisement"));
     fireEvent.change(screen.getByLabelText("Edit queued custom advertisement text"), {
       target: { value: "Keep station platforms clean." },
@@ -372,7 +373,7 @@ describe("Phase 7 Step 2 — Queue Editing, Workflow Offsets, Quick Picks & Pref
       via: "Villupuram, Dindigul",
       coaches: "SLR, GS, S1, B1, A1",
       languages: ["ta", "en"],
-      voice: "male",
+      voice: "female",
       playAd: true,
       customAdText: "Keep station platforms clean.",
     });
@@ -553,12 +554,12 @@ describe("Phase 7 Step 2 — Queue Editing, Workflow Offsets, Quick Picks & Pref
     expect(storeApi.favouriteTrains).toEqual(["06001", "12635"]);
     expect(storeApi.recentTrains).toEqual(["06001"]);
 
-    // Queue a Quick Pick directly -> uses saved preference defaults (ta, en / male / playAd=true)
+    // Queue a Quick Pick directly -> uses saved preference defaults (ta, en / locked female / playAd=true)
     fireEvent.click(screen.getByTestId("quick-pick-queue-12631"));
     expect(storeApi.queue).toHaveLength(1);
     const queuedFromQuickPick = storeApi.queue[0]!;
     expect(queuedFromQuickPick.form.languages).toEqual(["ta", "en"]);
-    expect(queuedFromQuickPick.form.voice).toBe("male");
+    expect(queuedFromQuickPick.form.voice).toBe("female");
     expect(queuedFromQuickPick.form.playAd).toBe(true);
     expect(queuedFromQuickPick.sourceLabel).toBe("Quick Picks");
 
@@ -567,7 +568,7 @@ describe("Phase 7 Step 2 — Queue Editing, Workflow Offsets, Quick Picks & Pref
     expect(storeApi.queue).toHaveLength(2);
     expect(storeApi.queue[1]?.form.trainNumber).toBe("06001");
     expect(storeApi.queue[1]?.form.languages).toEqual(["ta", "en"]);
-    expect(storeApi.queue[1]?.form.voice).toBe("male");
+    expect(storeApi.queue[1]?.form.voice).toBe("female");
 
     // Existing queued announcements MUST NOT silently change when preferences are modified
     act(() => {
@@ -576,7 +577,7 @@ describe("Phase 7 Step 2 — Queue Editing, Workflow Offsets, Quick Picks & Pref
       });
     });
     expect(storeApi.queue[0]?.form.languages).toEqual(["ta", "en"]);
-    expect(storeApi.queue[0]?.form.voice).toBe("male");
+    expect(storeApi.queue[0]?.form.voice).toBe("female");
     expect(storeApi.queue[0]?.form.playAd).toBe(true);
 
     // Explicitly passing an override (like a Template with Tamil only) must NOT clobber user saved formPreferences
@@ -647,7 +648,7 @@ describe("Phase 7 Step 2 — Queue Editing, Workflow Offsets, Quick Picks & Pref
       storeApi.resetPreferences();
     });
     expect(storeApi.queue[0]?.form.languages).toEqual(["ta", "en"]);
-    expect(storeApi.queue[0]?.form.voice).toBe("male");
+    expect(storeApi.queue[0]?.form.voice).toBe("female");
     expect(storeApi.queue[0]?.form.playAd).toBe(true);
   });
 

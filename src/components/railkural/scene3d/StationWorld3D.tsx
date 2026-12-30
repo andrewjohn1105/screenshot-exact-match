@@ -14,22 +14,23 @@ import { statusFor } from "@/lib/railkural/status";
 import type { AnnouncementForm, Language } from "@/lib/railkural/types";
 
 import { cameraForAnnouncement, type CameraAngleId } from "../scene/camera";
-import {
-  STATION_SKY_COLOR,
-  buildStationEnvironment,
-  type StationEnvironmentRig,
-} from "./buildStationEnvironment";
-import { buildTrainRake, type TrainRakeRig } from "./buildTrainRake";
+import type { StationEnvironmentRig } from "./buildStationEnvironment";
+import type { TrainRakeRig } from "./buildTrainRake";
 import { ensureLedFontsLoaded, getLedFontState, type LedFontStatus } from "./ledFonts";
-import {
-  LED_LANGUAGE_CYCLE_SEC,
-  createCoachBadgeTexture,
-  createLocoNumberplateTexture,
-  createPlatformLedRenderer,
-  createTrilingualBoardTexture,
-  type PlatformLedRenderer,
-} from "./LedSignTextures";
-import { disposeObjectTree } from "./materials";
+import type { PlatformLedRenderer } from "./LedSignTextures";
+
+const DEFAULT_LED_CYCLE_SEC = 4.5;
+
+interface LoadedSceneModules {
+  STATION_SKY_COLOR: number;
+  buildStationEnvironment: typeof import("./buildStationEnvironment").buildStationEnvironment;
+  buildTrainRake: typeof import("./buildTrainRake").buildTrainRake;
+  createCoachBadgeTexture: typeof import("./LedSignTextures").createCoachBadgeTexture;
+  createLocoNumberplateTexture: typeof import("./LedSignTextures").createLocoNumberplateTexture;
+  createPlatformLedRenderer: typeof import("./LedSignTextures").createPlatformLedRenderer;
+  createTrilingualBoardTexture: typeof import("./LedSignTextures").createTrilingualBoardTexture;
+  disposeObjectTree: typeof import("./materials").disposeObjectTree;
+}
 
 export const WEBGL_CONTEXT_RESTORE_TIMEOUT_MS = 3500;
 
@@ -85,7 +86,7 @@ export function StationWorld3D({
   autoCamera = false,
   waitDurationSec = DEFAULT_PLATFORM_WAIT_SEC,
   cameraStepSec = DEFAULT_CAMERA_STEP_SEC,
-  ledCycleSec = LED_LANGUAGE_CYCLE_SEC,
+  ledCycleSec = DEFAULT_LED_CYCLE_SEC,
   paused,
   replayKey,
   activeSectionId = null,
@@ -110,6 +111,7 @@ export function StationWorld3D({
   const rigRef = useRef<StationEnvironmentRig | null>(null);
   const trainRigRef = useRef<TrainRakeRig | null>(null);
   const ledRendererRef = useRef<PlatformLedRenderer | null>(null);
+  const sceneModulesRef = useRef<LoadedSceneModules | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const maxAnisotropyRef = useRef(4);
   const fontsReadyRef = useRef(getLedFontState().status === "ready");
@@ -144,9 +146,12 @@ export function StationWorld3D({
     currentForm: AnnouncementForm,
     maxAniso: number,
   ) => {
+    const modules = sceneModulesRef.current;
+    if (!modules) return;
+
     if (stationRig) {
       const prevBoard = stationRig.trilingualBoardMaterial.map;
-      stationRig.trilingualBoardMaterial.map = createTrilingualBoardTexture(
+      stationRig.trilingualBoardMaterial.map = modules.createTrilingualBoardTexture(
         currentForm.station,
         maxAniso,
       );
@@ -157,7 +162,7 @@ export function StationWorld3D({
 
     if (trainRig) {
       const prevPlate = trainRig.locoNumberMaterial.map;
-      trainRig.locoNumberMaterial.map = createLocoNumberplateTexture(
+      trainRig.locoNumberMaterial.map = modules.createLocoNumberplateTexture(
         currentForm.trainNumber,
         maxAniso,
       );
@@ -168,7 +173,7 @@ export function StationWorld3D({
       trainRig.coachBadgeMaterials.forEach((mat, idx) => {
         const code = trainRig.coachCodes[idx] ?? `C${idx + 1}`;
         const prevBadge = mat.map;
-        const nextBadge = createCoachBadgeTexture(idx, code, maxAniso);
+        const nextBadge = modules.createCoachBadgeTexture(idx, code, maxAniso);
         mat.map = nextBadge;
         mat.emissiveMap = nextBadge;
         mat.color.setHex(0xffffff);
@@ -223,14 +228,15 @@ export function StationWorld3D({
   // Rebuild train rake cleanly only when coach list changes (without recreating WebGLRenderer)
   useEffect(() => {
     const scene = sceneRef.current;
-    if (!scene) return;
+    const modules = sceneModulesRef.current;
+    if (!scene || !modules) return;
     const previousTrain = trainRigRef.current;
     if (previousTrain) {
       scene.remove(previousTrain.root);
       previousTrain.dispose();
-      disposeObjectTree(previousTrain.root);
+      modules.disposeObjectTree(previousTrain.root);
     }
-    const nextTrain = buildTrainRake(coachesSignature ? coachesSignature.split(",") : []);
+    const nextTrain = modules.buildTrainRake(coachesSignature ? coachesSignature.split(",") : []);
     trainRigRef.current = nextTrain;
     scene.add(nextTrain.root);
     applySignageTextures(null, nextTrain, formRef.current, maxAnisotropyRef.current);
@@ -257,15 +263,39 @@ export function StationWorld3D({
     let envRenderTarget: THREE.WebGLRenderTarget | null = null;
     let canvasElement: HTMLCanvasElement | null = null;
     let cleanupContextListeners: (() => void) | null = null;
+    let cleanupVisibilityListener: (() => void) | null = null;
 
     void (async () => {
       try {
-        const [THREE, { RoomEnvironment }] = await Promise.all([
-          import("three"),
-          import("three/addons/environments/RoomEnvironment.js"),
-        ]);
+        const [THREE, { RoomEnvironment }, stationEnvMod, trainRakeMod, ledSignMod, materialsMod] =
+          await Promise.all([
+            import("three"),
+            import("three/addons/environments/RoomEnvironment.js"),
+            import("./buildStationEnvironment"),
+            import("./buildTrainRake"),
+            import("./LedSignTextures"),
+            import("./materials"),
+          ]);
 
         if (disposed || !container.isConnected) return;
+
+        const modules: LoadedSceneModules = {
+          STATION_SKY_COLOR: stationEnvMod.STATION_SKY_COLOR,
+          buildStationEnvironment: stationEnvMod.buildStationEnvironment,
+          buildTrainRake: trainRakeMod.buildTrainRake,
+          createCoachBadgeTexture: ledSignMod.createCoachBadgeTexture,
+          createLocoNumberplateTexture: ledSignMod.createLocoNumberplateTexture,
+          createPlatformLedRenderer: ledSignMod.createPlatformLedRenderer,
+          createTrilingualBoardTexture: ledSignMod.createTrilingualBoardTexture,
+          disposeObjectTree: materialsMod.disposeObjectTree,
+        };
+        sceneModulesRef.current = modules;
+        const {
+          STATION_SKY_COLOR,
+          buildStationEnvironment,
+          buildTrainRake,
+          createPlatformLedRenderer,
+        } = modules;
 
         const { isSoftwareGl } = probe;
         renderer = new THREE.WebGLRenderer({
@@ -501,6 +531,7 @@ export function StationWorld3D({
 
         const tick = () => {
           if (disposed || contextLost || !renderer || !scene) return;
+          if (typeof document !== "undefined" && document.hidden) return;
           window.cancelAnimationFrame(rafId);
           window.clearTimeout(timeoutId);
 
@@ -639,6 +670,24 @@ export function StationWorld3D({
           }
         };
 
+        const handleVisibilityChange = () => {
+          if (disposed || contextLost) return;
+          if (document.hidden) {
+            window.cancelAnimationFrame(rafId);
+            rafId = 0;
+            window.clearTimeout(timeoutId);
+            timeoutId = 0;
+          } else {
+            clock.getDelta();
+            lastWallMs = performance.now();
+            tick();
+          }
+        };
+        document.addEventListener("visibilitychange", handleVisibilityChange);
+        cleanupVisibilityListener = () => {
+          document.removeEventListener("visibilitychange", handleVisibilityChange);
+        };
+
         onReadyRef.current?.();
         tick();
       } catch {
@@ -653,6 +702,8 @@ export function StationWorld3D({
       window.cancelAnimationFrame(rafId);
       window.clearTimeout(timeoutId);
       window.clearTimeout(recoveryTimer);
+      cleanupVisibilityListener?.();
+      cleanupVisibilityListener = null;
       cleanupContextListeners?.();
       cleanupContextListeners = null;
       resizeObserver?.disconnect();
@@ -662,9 +713,10 @@ export function StationWorld3D({
       trainRigRef.current = null;
       rigRef.current?.dispose();
       rigRef.current = null;
-      if (scene) {
-        disposeObjectTree(scene);
+      if (scene && sceneModulesRef.current) {
+        sceneModulesRef.current.disposeObjectTree(scene);
       }
+      sceneModulesRef.current = null;
       sceneRef.current = null;
       envRenderTarget?.dispose();
       renderer?.dispose();

@@ -15,14 +15,11 @@ export function Panel({
 }) {
   return (
     <section
-      className={cn(
-        "rounded-2xl border bg-card p-4 shadow-lg shadow-background/40 sm:p-5",
-        className,
-      )}
+      className={cn("min-w-0 rounded-lg border border-border bg-card p-4 sm:p-5", className)}
     >
       {title ? (
-        <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-          <h2 className="truncate font-display text-sm font-semibold tracking-[0.18em] text-muted-foreground uppercase">
+        <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border pb-3">
+          <h2 className="truncate font-display text-sm font-semibold tracking-wider text-foreground uppercase">
             {title}
           </h2>
           {aside}
@@ -44,12 +41,14 @@ export function PageHeader({
 }) {
   return (
     <header className="mb-6 max-w-3xl">
-      <p className="font-display text-xs font-semibold tracking-[0.25em] text-primary uppercase">
+      <p className="font-mono text-xs font-medium tracking-[0.18em] text-primary uppercase">
         {eyebrow}
       </p>
-      <h1 className="mt-2 font-display text-3xl font-bold tracking-wide sm:text-4xl">{title}</h1>
+      <h1 className="mt-1.5 font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl lg:text-4xl">
+        {title}
+      </h1>
       {children ? (
-        <p className="mt-3 text-sm leading-relaxed text-muted-foreground sm:text-base">
+        <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground sm:text-base">
           {children}
         </p>
       ) : null}
@@ -59,8 +58,7 @@ export function PageHeader({
 
 export function DemoTag({ children = "Demonstration data" }: { children?: ReactNode }) {
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-1 text-[11px] font-medium tracking-wide text-primary uppercase">
-      <span className="size-1.5 rounded-full bg-primary" />
+    <span className="inline-flex shrink-0 items-center font-mono text-[11px] font-medium tracking-wider text-primary uppercase">
       {children}
     </span>
   );
@@ -160,10 +158,10 @@ export function ChoiceButton({
       {...(tabIndex !== undefined ? { tabIndex } : {})}
       onClick={onClick}
       className={cn(
-        "cursor-pointer rounded-lg border px-3 py-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden",
+        "min-h-10 cursor-pointer rounded-md border px-3 py-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden sm:min-h-9",
         selected
           ? "border-primary bg-primary text-primary-foreground"
-          : "border-border bg-secondary/50 text-foreground hover:border-primary/60 hover:bg-secondary",
+          : "border-border bg-secondary text-foreground hover:border-primary/60 hover:bg-accent",
         className,
       )}
     >
@@ -174,8 +172,8 @@ export function ChoiceButton({
 
 export function EmptyState({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="rounded-2xl border border-dashed bg-card/50 p-8 text-center">
-      <p className="font-display text-lg font-semibold">{title}</p>
+    <div className="rounded-lg border border-dashed border-border bg-card p-8 text-center">
+      <p className="font-display text-lg font-semibold text-foreground">{title}</p>
       <div className="mt-2 text-sm text-muted-foreground">{children}</div>
     </div>
   );

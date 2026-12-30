@@ -30,7 +30,7 @@ const KANYAKUMARI_VIA = [
 ];
 const VAIGAI_VIA = ["Tambaram", "Villupuram", "Vriddhachalam", "Tiruchchirappalli", "Dindigul"];
 
-export const SAMPLE_TRAINS: SampleTrain[] = [
+const ORIGINAL_SAMPLE_TRAINS: SampleTrain[] = [
   {
     number: "12631",
     name: "Nellai Express",
@@ -98,6 +98,291 @@ export const SAMPLE_TRAINS: SampleTrain[] = [
     coaches: DAY_RAKE,
   },
 ];
+
+// Built-in demonstration catalogue only (not live or officially verified timetable data).
+// Timings, platforms and coach compositions are intentionally left unspecified where not provided.
+// Note: 12631, 12633 and 12635 are already present in ORIGINAL_SAMPLE_TRAINS and are deduplicated below.
+const TAMIL_NADU_CATALOGUE_TRAINS: SampleTrain[] = [
+  {
+    number: "12635",
+    name: "Vaigai Express",
+    origin: "Chennai",
+    destination: "Madurai",
+    via: ["Villupuram", "Vriddhachalam", "Tiruchirappalli", "Dindigul"],
+    departs: "--:--",
+    arrives: "--:--",
+    platform: null,
+    coaches: [],
+  },
+  {
+    number: "12637",
+    name: "Pandian Express",
+    origin: "Chennai",
+    destination: "Madurai",
+    via: ["Villupuram", "Vriddhachalam", "Tiruchirappalli", "Dindigul"],
+    departs: "--:--",
+    arrives: "--:--",
+    platform: null,
+    coaches: [],
+  },
+  {
+    number: "12631",
+    name: "Nellai Express",
+    origin: "Chennai",
+    destination: "Tirunelveli",
+    via: [
+      "Villupuram",
+      "Vriddhachalam",
+      "Tiruchirappalli",
+      "Dindigul",
+      "Madurai",
+      "Virudhunagar",
+      "Kovilpatti",
+    ],
+    departs: "--:--",
+    arrives: "--:--",
+    platform: null,
+    coaches: [],
+  },
+  {
+    number: "12633",
+    name: "Kanyakumari Express",
+    origin: "Chennai",
+    destination: "Kanyakumari",
+    via: [
+      "Villupuram",
+      "Vriddhachalam",
+      "Tiruchirappalli",
+      "Dindigul",
+      "Madurai",
+      "Virudhunagar",
+      "Tirunelveli",
+      "Nagercoil",
+    ],
+    departs: "--:--",
+    arrives: "--:--",
+    platform: null,
+    coaches: [],
+  },
+  {
+    number: "12673",
+    name: "Cheran Express",
+    origin: "Chennai",
+    destination: "Coimbatore",
+    via: ["Arakkonam", "Katpadi", "Jolarpettai", "Salem", "Erode", "Tiruppur"],
+    departs: "--:--",
+    arrives: "--:--",
+    platform: null,
+    coaches: [],
+  },
+  {
+    number: "12675",
+    name: "Kovai Express",
+    origin: "Chennai",
+    destination: "Coimbatore",
+    via: ["Arakkonam", "Katpadi", "Jolarpettai", "Salem", "Erode", "Tiruppur"],
+    departs: "--:--",
+    arrives: "--:--",
+    platform: null,
+    coaches: [],
+  },
+  {
+    number: "12653",
+    name: "Rockfort Express",
+    origin: "Chennai",
+    destination: "Tiruchirappalli",
+    via: ["Villupuram", "Vriddhachalam", "Ariyalur"],
+    departs: "--:--",
+    arrives: "--:--",
+    platform: null,
+    coaches: [],
+  },
+  {
+    number: "12661",
+    name: "Pothigai Express",
+    origin: "Chennai",
+    destination: "Sengottai",
+    via: ["Villupuram", "Tiruchirappalli", "Dindigul", "Madurai", "Virudhunagar", "Tenkasi"],
+    departs: "--:--",
+    arrives: "--:--",
+    platform: null,
+    coaches: [],
+  },
+  {
+    number: "12693",
+    name: "Pearl City Express",
+    origin: "Chennai",
+    destination: "Tuticorin",
+    via: ["Villupuram", "Tiruchirappalli", "Dindigul", "Madurai", "Kovilpatti"],
+    departs: "--:--",
+    arrives: "--:--",
+    platform: null,
+    coaches: [],
+  },
+  {
+    number: "16105",
+    name: "Tiruchendur Express",
+    origin: "Chennai",
+    destination: "Tiruchendur",
+    via: ["Villupuram", "Tiruchirappalli", "Madurai", "Tirunelveli"],
+    departs: "--:--",
+    arrives: "--:--",
+    platform: null,
+    coaches: [],
+  },
+  {
+    number: "16101",
+    name: "Rameswaram Express",
+    origin: "Chennai",
+    destination: "Rameswaram",
+    via: ["Villupuram", "Tiruchirappalli", "Madurai", "Manamadurai", "Ramanathapuram"],
+    departs: "--:--",
+    arrives: "--:--",
+    platform: null,
+    coaches: [],
+  },
+  {
+    number: "16183",
+    name: "Uzhavan Express",
+    origin: "Chennai",
+    destination: "Thanjavur",
+    via: ["Villupuram", "Cuddalore", "Chidambaram", "Mayiladuthurai", "Kumbakonam"],
+    departs: "--:--",
+    arrives: "--:--",
+    platform: null,
+    coaches: [],
+  },
+  {
+    number: "16179",
+    name: "Mannai Express",
+    origin: "Chennai",
+    destination: "Mannargudi",
+    via: ["Villupuram", "Cuddalore", "Chidambaram", "Mayiladuthurai", "Thiruvarur"],
+    departs: "--:--",
+    arrives: "--:--",
+    platform: null,
+    coaches: [],
+  },
+  {
+    number: "16175",
+    name: "Karaikal Express",
+    origin: "Chennai",
+    destination: "Karaikal",
+    via: ["Villupuram", "Cuddalore", "Chidambaram", "Mayiladuthurai", "Thiruvarur", "Nagapattinam"],
+    departs: "--:--",
+    arrives: "--:--",
+    platform: null,
+    coaches: [],
+  },
+  {
+    number: "12671",
+    name: "Nilagiri Express",
+    origin: "Chennai",
+    destination: "Mettupalayam",
+    via: ["Katpadi", "Jolarpettai", "Salem", "Erode", "Tiruppur", "Coimbatore"],
+    departs: "--:--",
+    arrives: "--:--",
+    platform: null,
+    coaches: [],
+  },
+  {
+    number: "22649",
+    name: "Yercaud Express",
+    origin: "Chennai",
+    destination: "Erode",
+    via: ["Katpadi", "Jolarpettai", "Salem"],
+    departs: "--:--",
+    arrives: "--:--",
+    platform: null,
+    coaches: [],
+  },
+];
+
+function dedupeTrainsByNumber(trains: readonly SampleTrain[]): SampleTrain[] {
+  const seen = new Set<string>();
+  const result: SampleTrain[] = [];
+  for (const train of trains) {
+    const cleanNumber = train.number.trim();
+    if (!cleanNumber || seen.has(cleanNumber)) continue;
+    seen.add(cleanNumber);
+    result.push({ ...train, number: cleanNumber });
+  }
+  return result;
+}
+
+export const SAMPLE_TRAINS: SampleTrain[] = dedupeTrainsByNumber([
+  ...ORIGINAL_SAMPLE_TRAINS,
+  ...TAMIL_NADU_CATALOGUE_TRAINS,
+]);
+
+export interface MergedTrainCatalogue {
+  /** Shared catalogue where published admin trains override built-in trains on matching numbers. */
+  catalogueTrains: SampleTrain[];
+  /** Shared catalogue followed by browser-local custom trains (preserves distinct custom entries). */
+  allTrains: SampleTrain[];
+  /** Deterministic lookup map: built-in < published < custom. */
+  trainByNumber: Map<string, SampleTrain>;
+  /** Normalized train numbers present in the published admin list. */
+  publishedNumberSet: Set<string>;
+}
+
+/**
+ * Deterministically merges built-in demonstration trains, published admin database trains,
+ * and browser-local custom trains.
+ *
+ * Precedence on overlapping train numbers:
+ * - Within the shared catalogue, published admin records override built-in demonstration records
+ *   while preserving the built-in slot order; new published numbers are appended in input order.
+ * - Custom browser-local trains are appended separately in `allTrains` so users can continue
+ *   managing their own records; in `trainByNumber` lookup, precedence is built-in < published < custom.
+ */
+export function mergeTrainCatalogue(params: {
+  builtInTrains?: readonly SampleTrain[];
+  publishedTrains?: readonly SampleTrain[];
+  customTrains?: readonly SampleTrain[];
+}): MergedTrainCatalogue {
+  const builtInTrains = params.builtInTrains ?? SAMPLE_TRAINS;
+  const publishedTrains = params.publishedTrains ?? [];
+  const customTrains = params.customTrains ?? [];
+
+  const catalogueMap = new Map<string, SampleTrain>();
+  const catalogueOrder: string[] = [];
+  const publishedNumberSet = new Set<string>();
+
+  for (const train of builtInTrains) {
+    const cleanNumber = train.number.trim();
+    if (!cleanNumber || catalogueMap.has(cleanNumber)) continue;
+    catalogueMap.set(cleanNumber, { ...train, number: cleanNumber });
+    catalogueOrder.push(cleanNumber);
+  }
+
+  for (const train of publishedTrains) {
+    const cleanNumber = train.number.trim();
+    if (!cleanNumber) continue;
+    const normalized: SampleTrain = { ...train, number: cleanNumber };
+    publishedNumberSet.add(cleanNumber);
+    if (!catalogueMap.has(cleanNumber)) {
+      catalogueOrder.push(cleanNumber);
+    }
+    catalogueMap.set(cleanNumber, normalized);
+  }
+
+  const catalogueTrains: SampleTrain[] = catalogueOrder.map((num) => catalogueMap.get(num)!);
+  const trainByNumber = new Map<string, SampleTrain>(catalogueMap);
+
+  for (const train of customTrains) {
+    const cleanNumber = train.number.trim();
+    if (!cleanNumber) continue;
+    trainByNumber.set(cleanNumber, { ...train, number: cleanNumber });
+  }
+
+  return {
+    catalogueTrains,
+    allTrains: [...catalogueTrains, ...customTrains],
+    trainByNumber,
+    publishedNumberSet,
+  };
+}
 
 export const PLATFORM_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 

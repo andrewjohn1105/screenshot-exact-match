@@ -35,6 +35,7 @@ import {
   subscribeAudioCacheChanges,
   type AudioCacheStats,
 } from "./audio-cache";
+import { useOptionalPublicConfig } from "./public-config";
 import {
   applyServiceWorkerUpdate,
   checkForServiceWorkerUpdate,
@@ -443,6 +444,9 @@ const INITIAL_AUDIO_SESSION: AudioSessionState = {
 const RailKuralContext = createContext<RailKuralStore | null>(null);
 
 export function RailKuralProvider({ children }: { children: ReactNode }) {
+  const publicConfig = useOptionalPublicConfig();
+  const adminAmbienceAllowed = publicConfig?.settings.features.platformAmbienceEnabled ?? true;
+  const adminIntroAllowed = publicConfig?.settings.features.introChimeEnabled ?? true;
   const [form, setForm] = useState<AnnouncementForm>(DEFAULT_FORM);
   const [showErrors, setShowErrors] = useState(false);
   const [generated, setGenerated] = useState<HistoryEntry | null>(null);
@@ -541,9 +545,9 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
   const volumeRef = useRef(volume);
   volumeRef.current = volume;
   const introEnabledRef = useRef(introEnabled);
-  introEnabledRef.current = introEnabled;
+  introEnabledRef.current = introEnabled && adminIntroAllowed;
   const ambienceEnabledRef = useRef(ambienceEnabled);
-  ambienceEnabledRef.current = ambienceEnabled;
+  ambienceEnabledRef.current = ambienceEnabled && adminAmbienceAllowed;
   const ambienceLevelRef = useRef(ambienceLevel);
   ambienceLevelRef.current = ambienceLevel;
   const paEffectsEnabledRef = useRef(paEffectsEnabled);
@@ -696,8 +700,8 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       }
 
       if (savedPrefs.auditionVoices !== undefined && !dirty.has("auditionVoices")) {
-        prefsRef.current.auditionVoices = { ...savedPrefs.auditionVoices };
-        setAuditionVoicesState({ ...savedPrefs.auditionVoices });
+        prefsRef.current.auditionVoices = { ...DEFAULT_AUDITION_VOICES };
+        setAuditionVoicesState({ ...DEFAULT_AUDITION_VOICES });
       }
 
       if (savedPrefs.simulation !== undefined && !dirty.has("simulation")) {
@@ -723,7 +727,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       if (nextFormPrefs !== undefined && !dirty.has("formPreferences")) {
         const syncedFormPrefs: FormPreferences = {
           languages: [...nextFormPrefs.languages],
-          voice: nextFormPrefs.voice,
+          voice: "female",
           playAd: nextFormPrefs.playAd,
         };
         prefsRef.current.formPreferences = syncedFormPrefs;
@@ -736,7 +740,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
           ...(nextFormPrefs !== undefined && !dirty.has("formPreferences")
             ? {
                 languages: [...nextFormPrefs.languages],
-                voice: nextFormPrefs.voice,
+                voice: "female",
                 playAd: nextFormPrefs.playAd,
               }
             : {}),
@@ -864,13 +868,11 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
           ? Math.max(0, Math.min(100, Math.round(patch.ambienceLevel)))
           : baseRaw.ambienceLevel,
       paEffectsEnabled: patch.paEffectsEnabled ?? baseRaw.paEffectsEnabled,
-      auditionVoices: patch.auditionVoices
-        ? { ...baseRaw.auditionVoices, ...patch.auditionVoices }
-        : { ...baseRaw.auditionVoices },
+      auditionVoices: { ...DEFAULT_AUDITION_VOICES },
       formPreferences: {
         languages:
           nextLanguages.length > 0 ? nextLanguages : [...baseRaw.formPreferences.languages],
-        voice: patch.formPreferences?.voice ?? baseRaw.formPreferences.voice,
+        voice: "female",
         playAd: patch.formPreferences?.playAd ?? baseRaw.formPreferences.playAd,
       },
       simulation: patch.simulation
@@ -901,7 +903,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       const ordered = getOrderedLanguages(nextForm.languages);
       const nextFormPrefs: FormPreferences = {
         languages: ordered.length > 0 ? ordered : [...prefsRef.current.formPreferences.languages],
-        voice: nextForm.voice,
+        voice: "female",
         playAd: nextForm.playAd,
       };
       dirtySlicesRef.current.add("formPreferences");
@@ -917,7 +919,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
         dirtySlicesRef.current.add("station");
       }
       setForm((current) => {
-        const next = { ...current, ...patch };
+        const next: AnnouncementForm = { ...current, ...patch, voice: "female" };
         if ("languages" in patch || "voice" in patch || "playAd" in patch) {
           persistFormPreferencesFrom(next);
         }
@@ -930,9 +932,10 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
   const replaceForm = useCallback(
     (next: AnnouncementForm) => {
       dirtySlicesRef.current.add("station");
-      setForm(next);
+      const lockedNext: AnnouncementForm = { ...next, voice: "female" };
+      setForm(lockedNext);
       setShowErrors(false);
-      persistFormPreferencesFrom(next);
+      persistFormPreferencesFrom(lockedNext);
     },
     [persistFormPreferencesFrom],
   );
@@ -944,7 +947,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       ...DEFAULT_FORM,
       station,
       languages: [...fp.languages],
-      voice: fp.voice,
+      voice: "female",
       playAd: fp.playAd,
     });
     setShowErrors(false);
@@ -1275,7 +1278,12 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
     if (!isValidTrainNumber(cleanNumber) || !cleanName || !cleanOrigin || !cleanDestination) {
       return null;
     }
-    const platformRaw = Number.isFinite(train.platform) ? Math.round(train.platform) : 1;
+    const platform =
+      train.platform === null
+        ? null
+        : Number.isFinite(train.platform)
+          ? Math.max(1, Math.min(12, Math.round(train.platform)))
+          : null;
     return {
       number: cleanNumber,
       name: cleanName,
@@ -1284,7 +1292,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       via: train.via.map((item) => item.trim()).filter(Boolean),
       departs: train.departs.trim() || "--:--",
       arrives: train.arrives.trim() || "--:--",
-      platform: Math.max(1, Math.min(12, platformRaw)),
+      platform,
       coaches: train.coaches.map((item) => item.trim()).filter(Boolean),
     };
   };
@@ -1546,18 +1554,10 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
     [persistPreferencesPatch],
   );
 
-  const setAuditionVoice = useCallback(
-    (lang: Language, speakerId: string) => {
-      dirtySlicesRef.current.add("auditionVoices");
-      setAuditionVoicesState((prev) => {
-        if (prev[lang] === speakerId) return prev;
-        const next = { ...prev, [lang]: speakerId };
-        persistPreferencesPatch({ auditionVoices: next });
-        return next;
-      });
-    },
-    [persistPreferencesPatch],
-  );
+  const setAuditionVoice = useCallback((_lang: Language, _speakerId: string) => {
+    // Public voice selection is locked to the default female voice (Simran / Bulbul v3).
+    setAuditionVoicesState({ ...DEFAULT_AUDITION_VOICES });
+  }, []);
 
   const applySharedPreset = useCallback((): boolean => {
     const preset = pendingSharedPreset;
@@ -1572,6 +1572,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
     const nextForm: AnnouncementForm = {
       ...preset.form,
       languages: [...preset.form.languages],
+      voice: "female",
     };
 
     dirtySlicesRef.current.add("station");
@@ -1580,21 +1581,11 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
     setGenerated(null);
     persistFormPreferencesFrom(nextForm);
 
-    if (preset.auditionVoices) {
-      dirtySlicesRef.current.add("auditionVoices");
-      const mergedVoices: Record<Language, string> = {
-        ...prefsRef.current.auditionVoices,
-        ...preset.auditionVoices,
-      };
-      setAuditionVoicesState(mergedVoices);
-      persistPreferencesPatch({ auditionVoices: mergedVoices });
-    }
-
     setPendingSharedPreset(null);
     setSharedPresetError(null);
     clearPresetQueryParamFromUrl();
     return true;
-  }, [pendingSharedPreset, persistFormPreferencesFrom, persistPreferencesPatch]);
+  }, [pendingSharedPreset, persistFormPreferencesFrom]);
 
   const dismissSharedPreset = useCallback(() => {
     setPendingSharedPreset(null);
@@ -1628,7 +1619,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       }
       if (patch.auditionVoices !== undefined) {
         dirtySlicesRef.current.add("auditionVoices");
-        setAuditionVoicesState((prev) => ({ ...prev, ...patch.auditionVoices }));
+        setAuditionVoicesState({ ...DEFAULT_AUDITION_VOICES });
       }
       if (patch.simulation !== undefined) {
         dirtySlicesRef.current.add("simulation");
@@ -1663,7 +1654,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
             : prev.languages;
           return {
             languages: ordered.length > 0 ? ordered : prev.languages,
-            voice: patch.formPreferences?.voice ?? prev.voice,
+            voice: "female",
             playAd: patch.formPreferences?.playAd ?? prev.playAd,
           };
         });
@@ -1674,7 +1665,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
           return {
             ...current,
             languages: ordered.length > 0 ? ordered : current.languages,
-            voice: patch.formPreferences?.voice ?? current.voice,
+            voice: "female",
             playAd: patch.formPreferences?.playAd ?? current.playAd,
           };
         });
@@ -2625,10 +2616,10 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     audioEngineRef.current?.setAmbienceSettings({
-      enabled: ambienceEnabled,
+      enabled: ambienceEnabled && adminAmbienceAllowed,
       level: ambienceLevel / 100,
     });
-  }, [ambienceEnabled, ambienceLevel]);
+  }, [ambienceEnabled, adminAmbienceAllowed, ambienceLevel]);
 
   useEffect(() => {
     audioEngineRef.current?.setPaEffectsEnabled(paEffectsEnabled);
@@ -2884,13 +2875,10 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       fallbackReason: string | null,
     ) => {
       engineModeRef.current = "browser-fallback";
-      const engineDetailMsg = fallbackReason
-        ? `Browser SpeechSynthesis fallback (${fallbackReason})`
-        : "Browser SpeechSynthesis fallback";
       setAudioSession((prev) => ({
         ...prev,
         engineMode: "browser-fallback",
-        engineDetail: engineDetailMsg,
+        engineDetail: fallbackReason ? `Browser speech fallback` : "Browser speech fallback",
       }));
 
       const synthesis = getSpeechSynthesis();
@@ -2898,7 +2886,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
         if (audioSessionIdRef.current !== sessionId) return;
         const message =
           fallbackReason ??
-          "This browser environment does not provide speech synthesis. Set SARVAM_API_KEY on the server or open the app in Chrome.";
+          "Speech synthesis is unavailable in this browser right now. Please try again later or open the app in a supported browser.";
         audioEngineRef.current?.stopAll();
         toast.error(message);
         isPlayingIntroRef.current = false;
@@ -2927,7 +2915,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
         const section = entry.script.sections[i];
         if (!section) continue;
         const lang = languageTag(section.id);
-        const voice = chooseVoice(availableVoices, lang, entry.form.voice);
+        const voice = chooseVoice(availableVoices, lang, "female");
 
         if (section.id === "ta" && !voice) {
           missingTamilVoice = true;
@@ -3082,36 +3070,13 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
         return { ok: false, kind: "fallback", message: "Playback aborted", aborted: true };
       }
 
-      const sectionLang: Language = section.id === "ad" ? "en" : section.id;
-      const requestedPersona =
-        entry.form.voice === "female" ? auditionVoicesRef.current[sectionLang] : "male-default";
-      const useBulbulV4Alternative =
-        entry.form.voice === "female" && requestedPersona === "default";
-      const useBulbulV3Female = entry.form.voice === "female" && requestedPersona !== "default";
-
-      if (useBulbulV3Female) {
-        const isValidForLanguage = FEMALE_AUDITION_CATALOG[sectionLang].some(
-          (opt) => opt.id === requestedPersona,
-        );
-        if (!isValidForLanguage) {
-          return {
-            ok: false,
-            kind: "speaker-error",
-            message: `Speaker "${requestedPersona}" is not valid for ${languageTag(section.id)} on bulbul:v3.`,
-          };
-        }
-      }
-
       try {
         const sarvamResult = await fetchSarvamSpeech({
           text: section.text,
           languageCode: languageTag(section.id),
-          voice: entry.form.voice,
-          ...(useBulbulV3Female
-            ? { model: "bulbul:v3" as const, speaker: requestedPersona }
-            : useBulbulV4Alternative
-              ? { model: "bulbul:v4-flash" as const }
-              : {}),
+          voice: "female",
+          model: "bulbul:v3",
+          speaker: "simran",
           signal: abortController.signal,
         });
 
@@ -3283,10 +3248,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
           ? "Classic Railway PA"
           : "Clean Studio Audio";
         const cacheTag = prepared.cacheStatus === "hit" ? " · Cached offline" : "";
-        const nextEngineDetail =
-          prepared.providerModel === "bulbul:v3"
-            ? `Sarvam Bulbul v3 · ${prepared.languageCode} · speaker: ${prepared.speaker} · pace 0.90 · temp 0.40 · ${audioChainLabel}${cacheTag}`
-            : `Sarvam Bulbul V4 Flash · ${prepared.languageCode} · speaker: ${prepared.speaker} · ${audioChainLabel}${cacheTag}`;
+        const nextEngineDetail = `${audioChainLabel}${cacheTag}`;
 
         isPlayingIntroRef.current = false;
         syncPlaybackStatus("playing", {

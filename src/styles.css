@@ -132,7 +132,8 @@
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
   --color-signal: var(--primary);
   --color-go: var(--go);
-  --color-stop: var(--destructive);
+  --color-warning: var(--warning);
+  --color-stop: var(--stop);
   --color-led: var(--led);
   --color-led-bg: var(--led-bg);
   --color-panel: var(--panel);
@@ -151,64 +152,66 @@
   --color-board-ink: var(--board-ink);
 }
 
-/* RailKural is a single dark "control room" theme: navy, charcoal, white and signal orange. */
+/* RailKural pitch-black Indian railway control-room theme: pure black, white typography, and railway amber. */
 :root {
   color-scheme: dark;
-  --radius: 0.875rem;
-  --background: oklch(0.165 0.035 262);
-  --foreground: oklch(0.97 0.006 250);
-  --card: oklch(0.21 0.04 262);
-  --card-foreground: oklch(0.97 0.006 250);
-  --popover: oklch(0.21 0.04 262);
-  --popover-foreground: oklch(0.97 0.006 250);
-  --primary: oklch(0.73 0.185 52);
-  --primary-foreground: oklch(0.17 0.035 262);
-  --secondary: oklch(0.28 0.045 262);
-  --secondary-foreground: oklch(0.97 0.006 250);
-  --muted: oklch(0.25 0.035 262);
-  --muted-foreground: oklch(0.76 0.03 258);
-  --accent: oklch(0.31 0.05 262);
-  --accent-foreground: oklch(0.97 0.006 250);
-  --destructive: oklch(0.66 0.22 25);
-  --destructive-foreground: oklch(0.98 0.003 250);
-  --border: oklch(0.33 0.04 262);
-  --input: oklch(0.38 0.04 262);
-  --ring: oklch(0.73 0.185 52);
-  --chart-1: oklch(0.73 0.185 52);
-  --chart-2: oklch(0.76 0.19 150);
-  --chart-3: oklch(0.82 0.17 78);
-  --chart-4: oklch(0.62 0.13 250);
-  --chart-5: oklch(0.66 0.22 25);
-  --sidebar: oklch(0.14 0.03 262);
-  --sidebar-foreground: oklch(0.97 0.006 250);
-  --sidebar-primary: oklch(0.73 0.185 52);
-  --sidebar-primary-foreground: oklch(0.17 0.035 262);
-  --sidebar-accent: oklch(0.25 0.04 262);
-  --sidebar-accent-foreground: oklch(0.97 0.006 250);
-  --sidebar-border: oklch(0.28 0.04 262);
-  --sidebar-ring: oklch(0.73 0.185 52);
+  --radius: 0.5rem;
+  --background: #000000;
+  --foreground: #ffffff;
+  --card: #0a0a0a;
+  --card-foreground: #ffffff;
+  --popover: #0a0a0a;
+  --popover-foreground: #ffffff;
+  --primary: #ffb000;
+  --primary-foreground: #000000;
+  --secondary: #111111;
+  --secondary-foreground: #ffffff;
+  --muted: #111111;
+  --muted-foreground: #a3a3a3;
+  --accent: #171717;
+  --accent-foreground: #ffffff;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #262626;
+  --input: #262626;
+  --ring: #ffb000;
+  --chart-1: #ffb000;
+  --chart-2: #22c55e;
+  --chart-3: #f59e0b;
+  --chart-4: #a3a3a3;
+  --chart-5: #f87171;
+  --sidebar: #000000;
+  --sidebar-foreground: #ffffff;
+  --sidebar-primary: #ffb000;
+  --sidebar-primary-foreground: #000000;
+  --sidebar-accent: #111111;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #262626;
+  --sidebar-ring: #ffb000;
 
   /* Signals and LED boards */
-  --go: oklch(0.78 0.19 150);
-  --led: oklch(0.84 0.17 78);
-  --led-bg: oklch(0.11 0.012 70);
-  --panel: oklch(0.235 0.012 262);
+  --go: #22c55e;
+  --warning: #f59e0b;
+  --stop: #f87171;
+  --led: #ffb000;
+  --led-bg: #050505;
+  --panel: #111111;
 
-  /* Station illustration */
-  --sky: oklch(0.2 0.06 265);
-  --sky-low: oklch(0.34 0.08 285);
-  --hill: oklch(0.2 0.03 262);
-  --platform: oklch(0.42 0.015 262);
-  --platform-edge: oklch(0.3 0.015 262);
-  --ballast: oklch(0.25 0.012 60);
-  --rail: oklch(0.72 0.015 250);
-  --steel: oklch(0.52 0.025 258);
-  --loco: oklch(0.6 0.19 35);
-  --cream: oklch(0.92 0.04 90);
-  --coach: oklch(0.45 0.13 255);
-  --lamp: oklch(0.9 0.12 92);
-  --board: oklch(0.86 0.16 95);
-  --board-ink: oklch(0.18 0.02 262);
+  /* Station SVG fallback illustration harmonized to pitch-black theme */
+  --sky: #050505;
+  --sky-low: #111111;
+  --hill: #0c0c0c;
+  --platform: #262626;
+  --platform-edge: #1a1a1a;
+  --ballast: #141414;
+  --rail: #a3a3a3;
+  --steel: #737373;
+  --loco: #d94e1f;
+  --cream: #f5f0e1;
+  --coach: #2c4a75;
+  --lamp: #ffd166;
+  --board: #ffb000;
+  --board-ink: #000000;
 }
 
 @layer base {
@@ -216,25 +219,61 @@
     border-color: var(--color-border);
   }
 
+  html,
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
+    overflow-x: clip;
+  }
+
+  select,
+  option {
+    background-color: #0a0a0a;
+    color: #ffffff;
+  }
+
+  .font-mono {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Crisp dark scrollbars for control-room surfaces */
+  * {
+    scrollbar-color: #262626 #000000;
+    scrollbar-width: thin;
+  }
+
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: #000000;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: #262626;
+    border-radius: 4px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: #404040;
   }
 }
 
-/* LED board lettering: amber glow over a dark panel. */
+/* LED board lettering: crisp railway amber over a near-black matrix panel. */
 @utility led-text {
   font-family: var(--font-mono);
   color: var(--led);
-  text-shadow: 0 0 6px color-mix(in oklab, var(--led) 70%, transparent);
   letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Fine dot grid laid over LED panels to suggest a dot-matrix display. */
 @utility led-grid {
   background-image: radial-gradient(
-    color-mix(in oklab, var(--led-bg) 85%, transparent) 38%,
+    color-mix(in srgb, var(--led-bg) 82%, transparent) 38%,
     transparent 40%
   );
   background-size: 3px 3px;

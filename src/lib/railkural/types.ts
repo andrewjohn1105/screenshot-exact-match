@@ -43,10 +43,11 @@ export interface SampleTrain {
   origin: string;
   destination: string;
   via: string[];
-  /** Illustrative timings for the demo board, not real schedules. */
+  /** Illustrative timings for the demo board, or "--:--" when unspecified. */
   departs: string;
   arrives: string;
-  platform: number;
+  /** Platform number (1–12), or null when unspecified. */
+  platform: number | null;
   coaches: string[];
 }
 

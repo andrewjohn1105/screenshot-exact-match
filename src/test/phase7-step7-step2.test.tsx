@@ -480,15 +480,16 @@ describe("Phase 7 Step 7 Step 2 — WebGL Context-Loss Recovery & SW Refinement"
     const { listeners, storeMap, fakeCaches, swVersion } = createSwHarness(
       {
         "railkural-shell-v1": { "/": makeSameOriginResponse("old-shell", { status: 200 }) },
+        "railkural-shell-v2": { "/": makeSameOriginResponse("prev-shell", { status: 200 }) },
         "railkural-assets-v1": { "/old.js": makeSameOriginResponse("old-js", { status: 200 }) },
         "railkural-fonts-v1": { "/old.woff2": makeSameOriginResponse("old-font", { status: 200 }) },
       },
       fetchMock as unknown as typeof fetch,
     );
 
-    expect(swVersion).toBe("v2");
+    expect(swVersion).toBe("v4");
 
-    // 1. Activate cleans up legacy v1 caches safely
+    // 1. Activate cleans up legacy v1/v2 caches safely
     const waitUntilPromises: Array<Promise<unknown>> = [];
     const activateListener = listeners.get("activate")!;
     activateListener({
@@ -497,6 +498,7 @@ describe("Phase 7 Step 7 Step 2 — WebGL Context-Loss Recovery & SW Refinement"
     await Promise.all(waitUntilPromises);
 
     expect(storeMap.has("railkural-shell-v1")).toBe(false);
+    expect(storeMap.has("railkural-shell-v2")).toBe(false);
     expect(storeMap.has("railkural-assets-v1")).toBe(false);
     expect(storeMap.has("railkural-fonts-v1")).toBe(false);
 

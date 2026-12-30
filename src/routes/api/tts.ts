@@ -1,10 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { isClientAbortError } from "@/lib/error-capture";
+import { withAllowedMethods } from "@/lib/railkural/request-security";
 
 export const Route = createFileRoute("/api/tts")({
   server: {
-    handlers: {
+    handlers: withAllowedMethods({
       POST: async ({ request }) => {
         if (request.signal?.aborted) {
           return new Response(null, { status: 499, headers: { "Cache-Control": "no-store" } });
@@ -25,6 +26,6 @@ export const Route = createFileRoute("/api/tts")({
           );
         }
       },
-    },
+    }),
   },
 });

@@ -1,24 +1,73 @@
-# Screenshot Exact Match
+# RailKural – The Voice of Every Station
 
-Implement exactly the screenshot and nothing else
+RailKural is an independent Indian railway-style station announcement simulator. It lets you compose, preview, queue, export, and play multilingual station announcements alongside a synchronized 3D station simulation and LED information board.
 
-This project was built with [Lovable](https://lovable.dev).
+> **Project Status:** Phase 7 completed; release preparation in progress.
 
-## Build with Lovable
+## Features
 
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/4b2a9568-a627-446d-9ac5-29f343574a53).
+- **Multilingual Announcements:** Generate railway-style announcements in **Tamil, Hindi, and English** (in Tamil → Hindi → English playback order) across six announcement types: On Platform, Arriving, Departing, Running Late, Cancelled, and Coach Position. Spoken station pronunciation normalization is kept separate from official display text.
+- **Sarvam AI Text-to-Speech:** Server-side synthesis via `/api/tts` defined in `src/lib/railkural/sarvam.server.ts`, with browser `SpeechSynthesis` as fallback. In the server configuration, the model constants are `SARVAM_TTS_MODEL` (`bulbul:v4-flash`) and `SARVAM_AUDITION_MODEL` (`bulbul:v3`). At runtime, when a request does not explicitly specify `model`, normal female voice requests default to `bulbul:v3` with `simran` as the default female speaker across Tamil (`ta-IN`), Hindi (`hi-IN`), and English (`en-IN`), while normal male voice requests default to `bulbul:v4-flash` with `shubh_en_recovery` (`ta-IN`), `rohan_en_recovery` (`en-IN`), and `shubh_hi_ecomm` (`hi-IN`). When a model is selected explicitly, `bulbul:v4-flash` also provides its own female speaker defaults—`simran_en_customer` for Tamil (`ta-IN`) and English (`en-IN`), and `aparna_hi_customer` for Hindi (`hi-IN`)—and `bulbul:v3` provides male speaker defaults `vijay` (`ta-IN`), `rohan` (`en-IN`), and `shubh` (`hi-IN`).
+- **Intro Chime & Station PA Audio:** Plays the `TRAN.mp3` announcement intro chime with concurrent Tamil TTS preloading, Web Audio station PA processing and ambience controls, and persistent audio playback that continues smoothly across routes.
+- **3D Station Simulation & LED Boards:** Built with Three.js featuring continuous train movement, five camera views with automatic cycling, an automatic 2.5D SVG fallback if WebGL is unavailable or lost, and synchronized multilingual LED display boards.
+- **Operator Workflows:** Manage announcement queues, local-timezone scheduling, repeat intervals, multi-stage workflows, reusable saved templates, announcement history, custom trains, favourites, and recents (persisted locally in your browser).
+- **Exports & Offline PWA:** Export announcements as **WAV** audio or UTF-8 **TXT** scripts, share announcement presets via URL, install RailKural as a Progressive Web App (PWA), and replay cached announcements offline using a bounded IndexedDB audio cache and Service Worker.
 
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
+## Technology Stack
 
-## Development
+- **React** & **TypeScript**
+- **Vite** & **TanStack Start** (SSR & routing)
+- **Tailwind CSS**
+- **Three.js** (3D station simulation)
+- **Vitest** (automated test suite)
 
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+## Local Development
 
-```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
-npm run dev
+### Prerequisites
+
+- **Node.js** and **npm** installed on your machine.
+
+### Commands
+
 ```
+# 1. Install dependencies
+npm install
+
+# 2. Start the local development server (port 3000)
+npm run dev
+
+# 3. Run the automated test suite
+npm run test
+
+# 4. Build the application for production
+npm run build
+```
+
+## Environment Setup
+
+Copy `.env.example` to a local `.env` file and configure your server-side variables:
+
+- `SARVAM_API_KEY` (server-side only): Used strictly by the server route (`/api/tts`) to call Sarvam AI for text-to-speech synthesis. **Do not** prefix this variable with `VITE_`, as doing so would expose it to the browser.
+- **Keep secrets out of Git:** Never paste a real API key into source code, documentation, or `.env.example`, and never commit a `.env` file containing real credentials.
+- **Optional overrides:** `.env.example` also lists optional speaker persona override variables (`SARVAM_SPEAKER_TA_MALE`, `SARVAM_SPEAKER_TA_FEMALE`, `SARVAM_SPEAKER_EN_MALE`, `SARVAM_SPEAKER_EN_FEMALE`, `SARVAM_SPEAKER_HI_MALE`, `SARVAM_SPEAKER_HI_FEMALE`); default voice selections are preconfigured out of the box.
+- **Service requirements:** Sarvam AI text-to-speech (and WAV audio export) requires a valid `SARVAM_API_KEY` and available Sarvam API quota. Without a configured key or quota, announcement playback falls back to the browser's built-in `SpeechSynthesis` where supported.
+
+## Production Runtime
+
+The current production build is configured to use Nitro's `node-server` preset.
+
+After running `npm run build`, start the production server with:
+
+```
+npm run start
+```
+
+This runs the compiled Node.js server bundle (`.output/server/index.mjs`) on port `3000` by default (bound to `0.0.0.0`). Make sure `SARVAM_API_KEY` is supplied in the server's runtime environment if you want Sarvam AI TTS enabled.
+
+> **Hosting note:** Deployment compatibility depends on your target environment supporting a Node.js server runtime and server-side environment variables. Hosting-provider compatibility should be verified separately before deploying to production.
+
+## Important Disclaimer
+
+- **Independent Project:** RailKural is an independent simulator project. It is **not affiliated with, endorsed by, or operated by Indian Railways** or any government body.
+- **Demonstration Data Only:** Train names, numbers, routes, timings, platforms, and coach orders included in this app are demonstration data and do **not** represent live or official railway information.
+- **Travel Information:** Do not use RailKural to plan travel. Always check official Indian Railways sources for accurate, real-time train schedules and status.

@@ -173,7 +173,7 @@ export function ControlPanel() {
       >
         <div>
           <p className="mb-2 text-xs text-muted-foreground">
-            Start from a demo train, then edit anything:
+            Start from a built-in demonstration catalogue train, then edit anything:
           </p>
           <div className="flex flex-wrap gap-2">
             {SAMPLE_TRAINS.map((train) => {
@@ -182,8 +182,10 @@ export function ControlPanel() {
               return (
                 <div
                   key={train.number}
-                  className={`inline-flex items-center overflow-hidden rounded-md border transition-colors ${
-                    isSelected ? "border-primary text-primary" : "text-muted-foreground"
+                  className={`inline-flex items-center overflow-hidden rounded-md border bg-secondary transition-colors ${
+                    isSelected
+                      ? "border-primary text-primary"
+                      : "border-border text-muted-foreground hover:border-primary/60"
                   }`}
                 >
                   <button
@@ -191,7 +193,7 @@ export function ControlPanel() {
                     aria-label={`Load demo train ${train.number} ${train.name}`}
                     title={`${train.name} · ${train.origin} to ${train.destination}`}
                     onClick={() => selectTrain(train)}
-                    className="cursor-pointer px-2.5 py-1 font-mono text-xs transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+                    className="min-h-8 cursor-pointer px-2.5 py-1 font-mono text-xs transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden sm:min-h-7"
                   >
                     {train.number}
                   </button>
@@ -204,7 +206,7 @@ export function ControlPanel() {
                         : `Add demo train ${train.number} to favourites`
                     }
                     onClick={() => toggleFavouriteTrain(train.number)}
-                    className={`cursor-pointer border-l border-border/60 px-1.5 py-1 transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden ${
+                    className={`min-h-8 cursor-pointer border-l border-border/60 px-2 py-1 transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden sm:min-h-7 sm:px-1.5 ${
                       isFav ? "text-primary" : "text-muted-foreground/80"
                     }`}
                   >
@@ -261,7 +263,10 @@ export function ControlPanel() {
           <p className="mt-1.5 text-xs text-muted-foreground">{info.hint}.</p>
         </div>
 
-        <div className="rounded-xl border bg-secondary/30 p-3" data-testid="quick-adjustments">
+        <div
+          className="rounded-md border border-border bg-secondary p-3"
+          data-testid="quick-adjustments"
+        >
           <p className="mb-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
             Quick adjustments
           </p>
@@ -272,7 +277,7 @@ export function ControlPanel() {
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-7 px-2 font-mono text-xs"
+                className="h-8 px-2.5 font-mono text-xs sm:h-7 sm:px-2"
                 aria-label="Previous platform"
                 data-testid="platform-step-down"
                 disabled={(form.platform ?? 1) <= 1}
@@ -287,7 +292,7 @@ export function ControlPanel() {
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-7 px-2 font-mono text-xs"
+                className="h-8 px-2.5 font-mono text-xs sm:h-7 sm:px-2"
                 aria-label="Next platform"
                 data-testid="platform-step-up"
                 disabled={(form.platform ?? 1) >= 12}
@@ -309,7 +314,7 @@ export function ControlPanel() {
                     form.type === "late" && form.delayMinutes === minutes ? "default" : "outline"
                   }
                   size="sm"
-                  className="h-7 px-2 font-mono text-xs"
+                  className="h-8 px-2.5 font-mono text-xs sm:h-7 sm:px-2"
                   data-testid={`delay-preset-${minutes}`}
                   aria-label={`Set ${minutes} minutes delay`}
                   onClick={() => applyDelayPreset(minutes)}
@@ -321,7 +326,7 @@ export function ControlPanel() {
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-7 px-2 font-mono text-xs"
+                className="h-8 px-2.5 font-mono text-xs sm:h-7 sm:px-2"
                 data-testid="delay-increment-15"
                 aria-label="Add 15 minutes delay"
                 onClick={() => incrementDelay(15)}
@@ -373,7 +378,10 @@ export function ControlPanel() {
               </span>
             )}
           </p>
-          <RadioGroup ariaLabelledBy="platform-label" className="grid grid-cols-6 gap-2">
+          <RadioGroup
+            ariaLabelledBy="platform-label"
+            className="grid grid-cols-4 gap-2 sm:grid-cols-6"
+          >
             {PLATFORM_NUMBERS.map((number, idx) => {
               const hasPlatformSelection =
                 form.platform !== null && PLATFORM_NUMBERS.includes(form.platform);
@@ -420,7 +428,7 @@ export function ControlPanel() {
               data-testid="swap-origin-destination"
               onClick={swapOriginAndDestination}
             >
-              <ArrowLeftRight className="size-4" aria-hidden="true" />
+              <ArrowLeftRight className="size-4 rotate-90 sm:rotate-0" aria-hidden="true" />
             </Button>
           </div>
           <Field id="destination" label="Destination" error={errors.destination}>
@@ -449,57 +457,32 @@ export function ControlPanel() {
           />
         </Field>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <p id="language-label" className="mb-1.5 text-sm font-medium">
-              Languages
-            </p>
-            <div role="group" aria-labelledby="language-label" className="grid grid-cols-3 gap-2">
-              {LANGUAGES.map((lang) => (
-                <ChoiceButton
-                  key={lang.id}
-                  mode="toggle"
-                  label={lang.label}
-                  selected={form.languages.includes(lang.id)}
-                  onClick={() => toggleLanguage(lang.id)}
-                  className="px-1"
-                >
-                  {lang.native}
-                </ChoiceButton>
-              ))}
-            </div>
-            {errors.languages ? (
-              <p role="alert" className="mt-1.5 text-xs font-medium text-stop">
-                {errors.languages}
-              </p>
-            ) : null}
-          </div>
-          <div>
-            <p id="voice-label" className="mb-1.5 text-sm font-medium">
-              Voice
-            </p>
-            <RadioGroup ariaLabelledBy="voice-label" className="grid grid-cols-2 gap-2">
+        <div>
+          <p id="language-label" className="mb-1.5 text-sm font-medium">
+            Languages
+          </p>
+          <div role="group" aria-labelledby="language-label" className="grid grid-cols-3 gap-2">
+            {LANGUAGES.map((lang) => (
               <ChoiceButton
-                mode="radio"
-                selected={form.voice === "male"}
-                tabIndex={form.voice === "male" ? 0 : -1}
-                onClick={() => updateForm({ voice: "male" })}
+                key={lang.id}
+                mode="toggle"
+                label={lang.label}
+                selected={form.languages.includes(lang.id)}
+                onClick={() => toggleLanguage(lang.id)}
+                className="px-1"
               >
-                Male
+                {lang.native}
               </ChoiceButton>
-              <ChoiceButton
-                mode="radio"
-                selected={form.voice === "female"}
-                tabIndex={form.voice === "female" ? 0 : -1}
-                onClick={() => updateForm({ voice: "female" })}
-              >
-                Female
-              </ChoiceButton>
-            </RadioGroup>
+            ))}
           </div>
+          {errors.languages ? (
+            <p role="alert" className="mt-1.5 text-xs font-medium text-stop">
+              {errors.languages}
+            </p>
+          ) : null}
         </div>
 
-        <div className="grid gap-3 rounded-xl border bg-secondary/40 p-3">
+        <div className="grid gap-3 rounded-md border border-border bg-secondary p-3">
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
             <label htmlFor="play-ad" className="min-w-0 text-sm">
               <span className="font-medium">Play an advertisement first</span>
@@ -544,13 +527,13 @@ export function ControlPanel() {
               data-testid="generate-and-play-btn"
               disabled={isPlaybackBusy}
               onClick={handleGenerateAndPlay}
-              className="h-12 border border-primary/40 bg-primary/15 font-display text-sm tracking-wide text-primary hover:bg-primary/25"
+              className="h-12 border border-primary bg-secondary font-display text-sm tracking-wide text-primary hover:bg-accent"
             >
               <Play aria-hidden="true" /> {isPlaybackBusy ? "Playing..." : "Generate & Play"}
             </Button>
           </div>
           {naming ? (
-            <div className="grid gap-2.5 rounded-xl border bg-secondary/30 p-3">
+            <div className="grid gap-2.5 rounded-md border border-border bg-secondary p-3">
               <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
                 <div className="grid gap-1">
                   <label

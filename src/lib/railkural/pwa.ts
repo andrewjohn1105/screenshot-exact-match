@@ -27,6 +27,7 @@ export interface OfflineRuntimeDiagnostics {
   updateStatus: PwaUpdateStatus;
   deferredCount: number;
   lastUpdateCheckAt: number | null;
+  lastRegistrationError: string | null;
 }
 
 type PwaListener = (snapshot: PwaRuntimeSnapshot) => void;
@@ -42,6 +43,31 @@ let reloadOnControllerChange = false;
 let reconnectingTimer: ReturnType<typeof setTimeout> | null = null;
 let deferredCount = 0;
 let lastUpdateCheckAt: number | null = null;
+let lastRegistrationError: string | null = null;
+
+function formatSafeSwError(error: unknown): string {
+  if (error instanceof Error) {
+    return `${error.name}: ${error.message}`.replace(/[\r\n]+/g, " ").slice(0, 180);
+  }
+  return String(error ?? "Unknown service worker error")
+    .replace(/[\r\n]+/g, " ")
+    .slice(0, 180);
+}
+
+function logPwaWarning(message: string, error?: unknown): void {
+  if (typeof console === "undefined" || typeof console.warn !== "function") return;
+  const isDev = Boolean((import.meta as { env?: { DEV?: boolean } }).env?.DEV);
+  if (error !== undefined) {
+    const safeReason = formatSafeSwError(error);
+    if (isDev) {
+      console.warn(`[RailKural PWA] ${message} (${safeReason})`, error);
+    } else {
+      console.warn(`[RailKural PWA] ${message} (${safeReason})`);
+    }
+    return;
+  }
+  console.warn(`[RailKural PWA] ${message}`);
+}
 
 const listeners = new Set<PwaListener>();
 
@@ -80,6 +106,7 @@ export function getOfflineRuntimeDiagnostics(): OfflineRuntimeDiagnostics {
     updateStatus: state.updateStatus,
     deferredCount,
     lastUpdateCheckAt,
+    lastRegistrationError,
   };
 }
 
@@ -247,9 +274,12 @@ export async function registerRailKuralServiceWorker(): Promise<ServiceWorkerReg
 
   try {
     const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+    lastRegistrationError = null;
     attachRegistrationListeners(registration);
     return registration;
-  } catch {
+  } catch (error) {
+    lastRegistrationError = formatSafeSwError(error);
+    logPwaWarning("Service worker registration failed; offline support may be unavailable.", error);
     state = { ...state, swRegistered: false };
     emit();
     return null;
@@ -279,7 +309,8 @@ export async function checkForServiceWorkerUpdate(): Promise<boolean> {
       return true;
     }
     return state.updateStatus === "available" || state.updateStatus === "deferred";
-  } catch {
+  } catch (error) {
+    logPwaWarning("Service worker update check failed.", error);
     return false;
   }
 }
@@ -444,6 +475,12 @@ export function initializePwaLifecycle(options?: { onControllerChange?: () => vo
       } else {
         window.location.reload();
       }
+      return;
+    }
+    try {
+      navigator.serviceWorker?.controller?.postMessage({ type: "CLEANUP_LEGACY_CACHES" });
+    } catch (error) {
+      logPwaWarning("Could not request legacy cache cleanup after activation.", error);
     }
   };
 
@@ -484,6 +521,7 @@ export function __resetPwaForTests(): void {
   reloadOnControllerChange = false;
   deferredCount = 0;
   lastUpdateCheckAt = null;
+  lastRegistrationError = null;
   state = {
     networkStatus: isNavigatorOffline() ? "offline" : "online",
     isStandalone: false,

@@ -77,42 +77,42 @@ function getDisplayStatus(
   if (item.status === "playing") {
     return {
       label: "Playing",
-      badgeClass: "border-go/45 bg-go/15 text-go font-semibold",
+      badgeClass: "border-go/60 bg-background text-go font-semibold",
     };
   }
   if (isFutureScheduled(item, nowMs)) {
     return {
       label: "Scheduled",
-      badgeClass: "border-primary/40 bg-primary/15 text-primary font-semibold",
+      badgeClass: "border-primary/60 bg-background text-primary font-semibold",
     };
   }
   if (item.status === "pending") {
     return {
       label: "Ready",
-      badgeClass: "border-border bg-secondary/70 text-foreground font-medium",
+      badgeClass: "border-border bg-secondary text-foreground font-medium",
     };
   }
   if (item.status === "overdue") {
     return {
       label: "Overdue",
-      badgeClass: "border-amber-500/45 bg-amber-500/15 text-amber-500 font-semibold",
+      badgeClass: "border-warning/60 bg-background text-warning font-semibold",
     };
   }
   if (item.status === "failed") {
     return {
       label: "Failed",
-      badgeClass: "border-destructive/45 bg-destructive/15 text-stop font-semibold",
+      badgeClass: "border-stop/60 bg-background text-stop font-semibold",
     };
   }
   if (item.status === "completed") {
     return {
       label: "Completed",
-      badgeClass: "border-border bg-muted/50 text-muted-foreground",
+      badgeClass: "border-border bg-background text-muted-foreground",
     };
   }
   return {
     label: "Cancelled",
-    badgeClass: "border-border bg-muted/40 text-muted-foreground",
+    badgeClass: "border-border bg-background text-muted-foreground",
   };
 }
 
@@ -512,7 +512,7 @@ export function QueuePanel() {
     >
       <div className="grid gap-4" data-testid="queue-panel">
         {/* Live status & browser capability bar */}
-        <div className="grid gap-3 rounded-xl border bg-secondary/30 p-3.5 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+        <div className="grid gap-3 rounded-md border border-border bg-secondary p-3.5 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
           <div className="grid gap-1 text-xs">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <span className="font-medium text-foreground" data-testid="scheduler-readiness">
@@ -579,9 +579,9 @@ export function QueuePanel() {
           <div
             role="alert"
             data-testid="scheduler-blocked-alert"
-            className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-foreground"
+            className="flex items-start gap-2 rounded-md border border-warning/60 bg-secondary p-3 text-xs text-foreground"
           >
-            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden="true" />
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
             <span>{schedulerBlockedReason}</span>
           </div>
         ) : null}
@@ -757,7 +757,7 @@ export function QueuePanel() {
         {/* Add with schedule & repeat drawer */}
         {showAddOptions ? (
           <div
-            className="grid gap-3 rounded-xl border bg-secondary/25 p-3.5"
+            className="grid gap-3 rounded-md border border-border bg-secondary p-3.5"
             data-testid="queue-schedule-add-drawer"
           >
             <div className="flex items-center justify-between gap-2">
@@ -922,7 +922,7 @@ export function QueuePanel() {
         {/* Automated workflow builder */}
         {showWorkflowBuilder ? (
           <div
-            className="grid gap-3 rounded-xl border bg-secondary/25 p-3.5"
+            className="grid gap-3 rounded-md border border-border bg-secondary p-3.5"
             data-testid="workflow-builder"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1189,8 +1189,8 @@ export function QueuePanel() {
                   onClick={() => setStatusFilter(chip.id)}
                   className={`cursor-pointer rounded-md border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden ${
                     selected
-                      ? "border-primary bg-primary/15 text-primary"
-                      : "border-border bg-secondary/40 text-muted-foreground hover:text-foreground"
+                      ? "border-primary bg-background text-primary"
+                      : "border-border bg-secondary text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   {chip.label} ({chip.count})
@@ -1203,7 +1203,7 @@ export function QueuePanel() {
         {/* Queue list */}
         {queue.length === 0 ? (
           <p
-            className="rounded-xl border border-dashed p-5 text-sm text-muted-foreground"
+            className="rounded-md border border-dashed border-border bg-secondary p-5 text-sm text-muted-foreground"
             data-testid="queue-empty-state"
           >
             No announcements in queue. Use &ldquo;Add current&rdquo;, or queue items from Train
@@ -1211,7 +1211,7 @@ export function QueuePanel() {
           </p>
         ) : filteredQueue.length === 0 ? (
           <div
-            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed p-4 text-xs text-muted-foreground"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed border-border bg-secondary p-4 text-xs text-muted-foreground"
             data-testid="queue-filter-empty"
           >
             <span>No announcements match the selected status filter.</span>
@@ -1239,16 +1239,16 @@ export function QueuePanel() {
                   key={item.id}
                   data-testid={`queue-item-${item.id}`}
                   data-status={item.status}
-                  className={`rounded-xl border p-3.5 transition-colors ${
+                  className={`rounded-md border p-3.5 transition-colors ${
                     isItemPlaying
-                      ? "border-primary bg-primary/8"
+                      ? "border-primary bg-secondary"
                       : item.status === "overdue"
-                        ? "border-amber-500/45 bg-amber-500/5"
+                        ? "border-warning/60 bg-secondary"
                         : item.status === "failed"
-                          ? "border-destructive/45 bg-destructive/5"
+                          ? "border-stop/60 bg-secondary"
                           : isFutureScheduled(item, nowMs)
-                            ? "border-primary/35 bg-primary/4"
-                            : "bg-secondary/20"
+                            ? "border-primary/40 bg-secondary"
+                            : "border-border bg-secondary"
                   }`}
                 >
                   {isEditing && editDraft ? (
@@ -1545,73 +1545,34 @@ export function QueuePanel() {
                         </div>
                       ) : null}
 
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <div className="grid gap-1">
-                          <span className="text-[11px] font-medium text-muted-foreground">
-                            Languages (Tamil → Hindi → English)
-                          </span>
-                          <div className="grid grid-cols-3 gap-1.5">
-                            {LANGUAGES.map((lang) => {
-                              const selected = editDraft.form.languages.includes(lang.id);
-                              return (
-                                <button
-                                  key={lang.id}
-                                  type="button"
-                                  aria-pressed={selected}
-                                  aria-label={`Edit queued language ${lang.label}`}
-                                  onClick={() => toggleEditLanguage(lang.id)}
-                                  className={`cursor-pointer rounded-md border px-2 py-1.5 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden ${
-                                    selected
-                                      ? "border-primary bg-primary/15 text-primary"
-                                      : "border-border bg-background text-muted-foreground hover:text-foreground"
-                                  }`}
-                                >
-                                  {lang.native}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        <div className="grid gap-1">
-                          <span className="text-[11px] font-medium text-muted-foreground">
-                            Voice
-                          </span>
-                          <div className="grid grid-cols-2 gap-1.5">
-                            {(["female", "male"] as const).map((voiceOption) => {
-                              const selected = editDraft.form.voice === voiceOption;
-                              const label = voiceOption === "female" ? "Female" : "Male";
-                              return (
-                                <button
-                                  key={voiceOption}
-                                  type="button"
-                                  aria-pressed={selected}
-                                  aria-label={`Edit queued voice ${label}`}
-                                  onClick={() =>
-                                    setEditDraft((prev) =>
-                                      prev
-                                        ? {
-                                            ...prev,
-                                            form: { ...prev.form, voice: voiceOption },
-                                          }
-                                        : prev,
-                                    )
-                                  }
-                                  className={`cursor-pointer rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden ${
-                                    selected
-                                      ? "border-primary bg-primary/15 text-primary"
-                                      : "border-border bg-background text-muted-foreground hover:text-foreground"
-                                  }`}
-                                >
-                                  {label}
-                                </button>
-                              );
-                            })}
-                          </div>
+                      <div className="grid gap-1">
+                        <span className="text-[11px] font-medium text-muted-foreground">
+                          Languages (Tamil → Hindi → English)
+                        </span>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {LANGUAGES.map((lang) => {
+                            const selected = editDraft.form.languages.includes(lang.id);
+                            return (
+                              <button
+                                key={lang.id}
+                                type="button"
+                                aria-pressed={selected}
+                                aria-label={`Edit queued language ${lang.label}`}
+                                onClick={() => toggleEditLanguage(lang.id)}
+                                className={`cursor-pointer rounded-md border px-2 py-1.5 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden ${
+                                  selected
+                                    ? "border-primary bg-secondary text-primary"
+                                    : "border-border bg-background text-muted-foreground hover:text-foreground"
+                                }`}
+                              >
+                                {lang.native}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
 
-                      <div className="grid gap-2 rounded-lg border bg-background/60 p-2.5">
+                      <div className="grid gap-2 rounded-md border border-border bg-background p-2.5">
                         <div className="flex items-center justify-between gap-2">
                           <label
                             htmlFor={`edit-play-ad-${item.id}`}
@@ -1889,7 +1850,7 @@ export function QueuePanel() {
                           <p
                             className={`text-xs ${
                               item.status === "overdue"
-                                ? "font-medium text-amber-500"
+                                ? "font-medium text-warning"
                                 : "text-muted-foreground"
                             }`}
                           >

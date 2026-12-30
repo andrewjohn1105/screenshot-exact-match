@@ -9,6 +9,7 @@ import { StationScene } from "@/components/railkural/StationScene";
 import { StatusBoard } from "@/components/railkural/StatusBoard";
 import { PageHeader } from "@/components/railkural/ui-bits";
 import { pageHead } from "@/lib/railkural/head";
+import { useOptionalPublicConfig } from "@/lib/railkural/public-config";
 import { useRailKural } from "@/lib/railkural/store";
 
 export const Route = createFileRoute("/")({
@@ -22,6 +23,26 @@ export const Route = createFileRoute("/")({
 
 function Dashboard() {
   const { form } = useRailKural();
+  const publicConfig = useOptionalPublicConfig();
+  const consoleEnabled = publicConfig?.settings.features.publicConsoleEnabled ?? true;
+
+  if (!consoleEnabled) {
+    return (
+      <>
+        <PageHeader eyebrow="Dashboard" title="Announcement Console">
+          The public announcement console is currently paused by the administrator.
+        </PageHeader>
+        <div
+          role="status"
+          data-testid="public-console-disabled"
+          className="rounded-lg border border-border bg-card p-6 text-sm text-muted-foreground"
+        >
+          Please check back shortly while maintenance or configuration updates are completed.
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       <PageHeader eyebrow="Dashboard" title="Announcement Console">

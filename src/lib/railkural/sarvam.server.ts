@@ -1,5 +1,16 @@
+import crypto from "node:crypto";
+
 import { z } from "zod";
 
+import {
+  isLoopbackHostname,
+  isStrictJsonContentType,
+  isTrustedProxyEnabled as isEnvTrustedProxyEnabled,
+  resolveValidatedOrigin,
+  sanitizeIpHeader,
+} from "./request-security";
+
+import { prepareSpeechTextForTts } from "./pronunciation";
 import {
   BULBUL_V3_FEMALE_SPEAKERS,
   BULBUL_V3_MALE_SPEAKERS,
@@ -21,7 +32,15 @@ export const DEFAULT_RATE_LIMIT_BURST = 25;
 export const DEFAULT_RATE_LIMIT_PER_MINUTE = 30;
 export const DEFAULT_PREPARSE_BURST = 60;
 export const DEFAULT_PREPARSE_PER_MINUTE = 60;
+export const DEFAULT_FALLBACK_AGGREGATE_BURST = 100;
+export const DEFAULT_FALLBACK_AGGREGATE_PER_MINUTE = 120;
 export const MAX_RATE_LIMIT_BUCKETS = 512;
+export const TTS_FALLBACK_COOKIE_NAME = "railkural_tts_rl";
+const TTS_FALLBACK_COOKIE_MAX_AGE_SEC = 3600;
+const FALLBACK_TOKEN_ID_RE = /^[A-Za-z0-9_-]{22}$/;
+const FALLBACK_TOKEN_SIG_RE = /^[A-Za-z0-9_-]{43}$/;
+const FALLBACK_ANONYMOUS_KEY = "fallback:anonymous";
+const FALLBACK_AGGREGATE_KEY = "fallback:aggregate";
 
 /**
  * Deployment limitation note:
@@ -44,6 +63,10 @@ export function sanitizeTtsText(raw: string): string {
   return raw.replace(CONTROL_CHARS_REGEX, "").trim();
 }
 
+export const LOCKED_SERVER_VOICE: Voice = "female";
+export const LOCKED_SERVER_MODEL: SarvamModelId = "bulbul:v3";
+export const LOCKED_SERVER_SPEAKER = "simran";
+
 export const ttsRequestSchema = z.object({
   text: z
     .string()
@@ -55,9 +78,10 @@ export const ttsRequestSchema = z.object({
         .max(MAX_TTS_TEXT_LENGTH, `Text exceeds ${MAX_TTS_TEXT_LENGTH} characters.`),
     ),
   languageCode: z.enum(["ta-IN", "en-IN", "hi-IN"]),
-  voice: z.enum(["male", "female"]),
-  model: z.enum(["bulbul:v4-flash", "bulbul:v3"]).optional(),
-  speaker: z.string().trim().min(1, "Speaker ID cannot be empty.").max(64).optional(),
+  // Legacy optional fields accepted only for backward compatibility and strictly ignored server-side.
+  voice: z.enum(["male", "female"]).optional(),
+  model: z.string().optional(),
+  speaker: z.string().optional(),
 });
 
 export type TtsLanguageCode = z.infer<typeof ttsRequestSchema>["languageCode"];
@@ -163,23 +187,11 @@ export function getSpeakerEnvOverride(
 }
 
 export function resolveSarvamSpeaker(
-  languageCode: TtsLanguageCode,
-  voice: Voice,
-  env: Record<string, string | undefined> = process.env,
+  _languageCode: TtsLanguageCode,
+  _voice: Voice,
+  _env: Record<string, string | undefined> = process.env,
 ): string {
-  const override = getSpeakerEnvOverride(languageCode, voice, env);
-  if (voice === "female") {
-    if (
-      override &&
-      isSpeakerSupportedForModel(override, SARVAM_AUDITION_MODEL, languageCode, "female", {
-        allowExtendedV3Female: true,
-      })
-    ) {
-      return override.toLowerCase();
-    }
-    return BULBUL_V3_DEFAULT_SPEAKERS[languageCode].female;
-  }
-  return override || DEFAULT_SPEAKERS[languageCode].male;
+  return LOCKED_SERVER_SPEAKER;
 }
 
 export function isSpeakerSupportedForModel(
@@ -433,99 +445,151 @@ function consumeBucketToken(
   };
 }
 
+let fallbackCookieHmacKey: Buffer | null = null;
+
+function getFallbackCookieHmacKey(): Buffer {
+  if (!fallbackCookieHmacKey) {
+    fallbackCookieHmacKey = crypto.randomBytes(32);
+  }
+  return fallbackCookieHmacKey;
+}
+
+function signFallbackTokenId(id: string): string {
+  return crypto.createHmac("sha256", getFallbackCookieHmacKey()).update(id).digest("base64url");
+}
+
+function mintFallbackCookieToken(): { id: string; value: string } {
+  const id = crypto.randomBytes(16).toString("base64url");
+  const sig = signFallbackTokenId(id);
+  return { id, value: `${id}.${sig}` };
+}
+
+function readCookieValue(rawCookieHeader: string | null, name: string): string | null {
+  if (!rawCookieHeader) return null;
+  for (const part of rawCookieHeader.split(";")) {
+    const trimmed = part.trim();
+    const eqIndex = trimmed.indexOf("=");
+    if (eqIndex <= 0) continue;
+    if (trimmed.slice(0, eqIndex).trim() === name) {
+      return trimmed.slice(eqIndex + 1).trim();
+    }
+  }
+  return null;
+}
+
+function verifyFallbackCookieId(request: Request): string | null {
+  const raw = readCookieValue(request.headers.get("cookie"), TTS_FALLBACK_COOKIE_NAME);
+  if (!raw) return null;
+  const dotIndex = raw.indexOf(".");
+  if (dotIndex <= 0 || raw.indexOf(".", dotIndex + 1) !== -1) return null;
+  const id = raw.slice(0, dotIndex);
+  const sig = raw.slice(dotIndex + 1);
+  if (!FALLBACK_TOKEN_ID_RE.test(id) || !FALLBACK_TOKEN_SIG_RE.test(sig)) {
+    return null;
+  }
+  const expectedSig = signFallbackTokenId(id);
+  const sigBuf = Buffer.from(sig, "utf8");
+  const expectedBuf = Buffer.from(expectedSig, "utf8");
+  if (sigBuf.byteLength !== expectedBuf.byteLength) return null;
+  return crypto.timingSafeEqual(sigBuf, expectedBuf) ? id : null;
+}
+
+function buildFallbackSetCookieHeader(request: Request, value: string): string {
+  let secure = false;
+  try {
+    const parsed = new URL(request.url);
+    const forwardedProto =
+      request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase() ?? "";
+    const loopback = isLoopbackHostname(parsed.hostname);
+    secure = parsed.protocol === "https:" || (forwardedProto === "https" && !loopback);
+  } catch {
+    secure = false;
+  }
+  const parts = [
+    `${TTS_FALLBACK_COOKIE_NAME}=${value}`,
+    "Path=/api/tts",
+    "HttpOnly",
+    "SameSite=Lax",
+    `Max-Age=${TTS_FALLBACK_COOKIE_MAX_AGE_SEC}`,
+  ];
+  if (secure) {
+    parts.push("Secure");
+  }
+  return parts.join("; ");
+}
+
 function isTrustedProxyEnabled(
   env: Record<string, string | undefined>,
   explicit?: boolean,
 ): boolean {
   if (explicit !== undefined) return explicit;
-  const raw = (env["RAILKURAL_TRUST_PROXY"] ?? env["TRUST_PROXY"] ?? "").trim().toLowerCase();
-  return raw === "1" || raw === "true" || raw === "yes";
+  return isEnvTrustedProxyEnabled(env);
 }
 
-function sanitizeClientIdentifier(raw: string): string | null {
-  const trimmed = raw.trim().slice(0, 64);
-  if (!trimmed) return null;
-  if (/^[a-fA-F0-9.:]{3,45}$/.test(trimmed)) {
-    return trimmed.toLowerCase();
-  }
-  return null;
-}
+type ResolvedClientIdentity =
+  | { kind: "ip"; bucketKey: string; setCookieValue: null }
+  | { kind: "fallback-cookie"; bucketKey: string; setCookieValue: null }
+  | { kind: "fallback-anonymous"; bucketKey: string; setCookieValue: string };
 
-function resolveClientBucketKey(
+function resolveClientIdentity(
   request: Request,
   env: Record<string, string | undefined>,
   options: SynthesizeOptions,
-): string {
+): ResolvedClientIdentity {
   if (options.clientIp) {
-    const clean = sanitizeClientIdentifier(options.clientIp);
-    if (clean) return `ip:${clean}`;
+    const clean = sanitizeIpHeader(options.clientIp);
+    if (clean) return { kind: "ip", bucketKey: `ip:${clean}`, setCookieValue: null };
   }
 
   if (isTrustedProxyEnabled(env, options.trustProxy)) {
-    const cfIp = request.headers.get("cf-connecting-ip");
-    if (cfIp) {
-      const clean = sanitizeClientIdentifier(cfIp);
-      if (clean) return `ip:${clean}`;
-    }
-    const realIp = request.headers.get("x-real-ip");
-    if (realIp) {
-      const clean = sanitizeClientIdentifier(realIp);
-      if (clean) return `ip:${clean}`;
-    }
-    const forwardedFor = request.headers.get("x-forwarded-for");
+    const cfIp = sanitizeIpHeader(request.headers.get("cf-connecting-ip"));
+    if (cfIp) return { kind: "ip", bucketKey: `ip:${cfIp}`, setCookieValue: null };
+    const realIp = sanitizeIpHeader(request.headers.get("x-real-ip"));
+    if (realIp) return { kind: "ip", bucketKey: `ip:${realIp}`, setCookieValue: null };
+    const forwardedFor = sanitizeIpHeader(request.headers.get("x-forwarded-for"));
     if (forwardedFor) {
-      const firstHop = forwardedFor.split(",")[0] ?? "";
-      const clean = sanitizeClientIdentifier(firstHop);
-      if (clean) return `ip:${clean}`;
+      return { kind: "ip", bucketKey: `ip:${forwardedFor}`, setCookieValue: null };
     }
-    return "proxy-unknown";
   }
 
-  // When not behind an explicitly trusted proxy, ignore all client-supplied forwarding headers.
-  return "direct-client";
+  // When no trusted client identity exists, ignore all spoofable forwarding headers.
+  // Visitors presenting a valid server-signed opaque HttpOnly cookie get an isolated bucket
+  // (still bounded by a shared aggregate ceiling); callers without one share the strict
+  // anonymous/mint bucket so dropping cookies or forging headers cannot bypass rate limits.
+  const verifiedCookieId = verifyFallbackCookieId(request);
+  if (verifiedCookieId) {
+    return {
+      kind: "fallback-cookie",
+      bucketKey: `fb:${verifiedCookieId}`,
+      setCookieValue: null,
+    };
+  }
+
+  return {
+    kind: "fallback-anonymous",
+    bucketKey: FALLBACK_ANONYMOUS_KEY,
+    setCookieValue: mintFallbackCookieToken().value,
+  };
+}
+
+function attachFallbackCookie(
+  response: Response,
+  request: Request,
+  setCookieValue: string | null,
+): Response {
+  if (!setCookieValue) return response;
+  response.headers.append("Set-Cookie", buildFallbackSetCookieHeader(request, setCookieValue));
+  return response;
 }
 
 function resolveModelAndSpeaker(
-  input: TtsRequestPayload,
-  env: Record<string, string | undefined>,
+  _input: TtsRequestPayload,
+  _env: Record<string, string | undefined>,
 ): { model: SarvamModelId; speaker: string } {
-  const model: SarvamModelId =
-    input.model ?? (input.voice === "female" ? SARVAM_AUDITION_MODEL : SARVAM_TTS_MODEL);
-
-  if (input.speaker) {
-    const requestedSpeaker = input.speaker.trim().toLowerCase();
-    if (!isSpeakerSupportedForModel(requestedSpeaker, model, input.languageCode, input.voice)) {
-      throw new SarvamSpeakerError(
-        `Speaker "${input.speaker}" is not supported for model "${model}" (${input.languageCode}, ${input.voice}).`,
-      );
-    }
-    return { model, speaker: requestedSpeaker };
-  }
-
-  if (model === "bulbul:v3") {
-    const envOverride = getSpeakerEnvOverride(input.languageCode, input.voice, env);
-    if (
-      envOverride &&
-      isSpeakerSupportedForModel(envOverride, model, input.languageCode, input.voice, {
-        allowExtendedV3Female: true,
-      })
-    ) {
-      return { model, speaker: envOverride.toLowerCase() };
-    }
-    return { model, speaker: BULBUL_V3_DEFAULT_SPEAKERS[input.languageCode][input.voice] };
-  }
-
-  // bulbul:v4-flash explicit alternative (or default male)
-  const v4Override = getSpeakerEnvOverride(input.languageCode, input.voice, env);
-  if (
-    v4Override &&
-    isSpeakerSupportedForModel(v4Override, model, input.languageCode, input.voice)
-  ) {
-    return { model, speaker: v4Override.toLowerCase() };
-  }
+  // Always enforce the locked public voice configuration server-side.
   return {
-    model,
-    speaker: DEFAULT_SPEAKERS[input.languageCode][input.voice],
+    model: LOCKED_SERVER_MODEL,
+    speaker: LOCKED_SERVER_SPEAKER,
   };
 }
 
@@ -731,8 +795,13 @@ export async function synthesizeSarvamSpeech(
       ? options.timeoutMs
       : UPSTREAM_TTS_TIMEOUT_MS;
 
+  const ttsText =
+    input.languageCode === "ta-IN"
+      ? prepareSpeechTextForTts(input.text, input.languageCode) || input.text
+      : input.text;
+
   const flightKey = buildFlightKey({
-    text: input.text,
+    text: ttsText,
     languageCode: input.languageCode,
     model,
     speaker,
@@ -763,19 +832,16 @@ export async function synthesizeSarvamSpeech(
     flightController.signal.addEventListener("abort", onFlightAbort, { once: true });
 
     const requestBody: Record<string, unknown> = {
-      text: input.text,
+      text: ttsText,
       target_language_code: input.languageCode,
-      model,
-      speaker,
-      pace: model === SARVAM_AUDITION_MODEL ? SARVAM_AUDITION_PACE : 0.94,
+      model: LOCKED_SERVER_MODEL,
+      speaker: LOCKED_SERVER_SPEAKER,
+      pace: SARVAM_AUDITION_PACE,
+      temperature: SARVAM_AUDITION_TEMPERATURE,
       speech_sample_rate: 24000,
       output_audio_codec: "wav",
       enable_preprocessing: true,
     };
-
-    if (model === SARVAM_AUDITION_MODEL) {
-      requestBody["temperature"] = SARVAM_AUDITION_TEMPERATURE;
-    }
 
     let response: Response;
     try {
@@ -1027,19 +1093,46 @@ export async function handleTtsPostRequest(
     serverDiagnostics.rejectedRequests += 1;
     return Response.json(
       { error: "Method not allowed. Use POST.", code: "METHOD_NOT_ALLOWED" },
-      { status: 405, headers: { Allow: "POST", "Cache-Control": "no-store" } },
+      {
+        status: 405,
+        headers: {
+          Allow: "POST",
+          "Cache-Control": "no-store, no-cache, must-revalidate, private",
+          Pragma: "no-cache",
+          "X-Content-Type-Options": "nosniff",
+        },
+      },
     );
   }
 
   const env = options.env ?? process.env;
-  const bucketKey = resolveClientBucketKey(request, env, options);
+  const validatedOrigin = resolveValidatedOrigin(request, "POST", env);
+  if (!validatedOrigin) {
+    serverDiagnostics.rejectedRequests += 1;
+    return Response.json(
+      { error: "Invalid request origin.", code: "INVALID_ORIGIN" },
+      {
+        status: 403,
+        headers: {
+          "Cache-Control": "no-store, no-cache, must-revalidate, private",
+          Pragma: "no-cache",
+          "X-Content-Type-Options": "nosniff",
+        },
+      },
+    );
+  }
+
+  const identity = resolveClientIdentity(request, env, options);
+  const bucketKey = identity.bucketKey;
+  const preParseMax = options.rateLimit?.preParseMaxTokens ?? DEFAULT_PREPARSE_BURST;
+  const preParsePerMinute = options.rateLimit?.preParsePerMinute ?? DEFAULT_PREPARSE_PER_MINUTE;
 
   // Pre-parse flood guard protects parsing & memory from malformed bursts
   const preParseCheck = consumeBucketToken(
     preParseRateBuckets,
     bucketKey,
-    options.rateLimit?.preParseMaxTokens ?? DEFAULT_PREPARSE_BURST,
-    options.rateLimit?.preParsePerMinute ?? DEFAULT_PREPARSE_PER_MINUTE,
+    preParseMax,
+    preParsePerMinute,
   );
   if (!preParseCheck.allowed) {
     serverDiagnostics.rateLimitedRequests += 1;
@@ -1058,15 +1151,46 @@ export async function handleTtsPostRequest(
     );
   }
 
-  const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
-  if (contentType && !contentType.includes("json") && !contentType.startsWith("text/plain")) {
+  if (identity.kind !== "ip") {
+    const aggregatePreParseCheck = consumeBucketToken(
+      preParseRateBuckets,
+      FALLBACK_AGGREGATE_KEY,
+      Math.max(preParseMax, DEFAULT_FALLBACK_AGGREGATE_BURST * 2),
+      Math.max(preParsePerMinute, DEFAULT_FALLBACK_AGGREGATE_PER_MINUTE * 2),
+    );
+    if (!aggregatePreParseCheck.allowed) {
+      serverDiagnostics.rateLimitedRequests += 1;
+      return Response.json(
+        {
+          error: `Too many requests. Please retry in ${aggregatePreParseCheck.retryAfterSeconds}s.`,
+          code: "TTS_RATE_LIMITED",
+        },
+        {
+          status: 429,
+          headers: {
+            "Cache-Control": "no-store",
+            "Retry-After": String(aggregatePreParseCheck.retryAfterSeconds),
+          },
+        },
+      );
+    }
+  }
+
+  if (!isStrictJsonContentType(request.headers.get("content-type"))) {
     serverDiagnostics.rejectedRequests += 1;
     return Response.json(
       {
         error: "Unsupported Content-Type. Expected application/json.",
         code: "UNSUPPORTED_MEDIA_TYPE",
       },
-      { status: 415, headers: { "Cache-Control": "no-store" } },
+      {
+        status: 415,
+        headers: {
+          "Cache-Control": "no-store, no-cache, must-revalidate, private",
+          Pragma: "no-cache",
+          "X-Content-Type-Options": "nosniff",
+        },
+      },
     );
   }
 
@@ -1137,11 +1261,13 @@ export async function handleTtsPostRequest(
     throw error;
   }
 
+  const synthesisMax = options.rateLimit?.maxTokens ?? DEFAULT_RATE_LIMIT_BURST;
+  const synthesisPerMinute = options.rateLimit?.refillPerMinute ?? DEFAULT_RATE_LIMIT_PER_MINUTE;
   const synthesisCheck = consumeBucketToken(
     synthesisRateBuckets,
     bucketKey,
-    options.rateLimit?.maxTokens ?? DEFAULT_RATE_LIMIT_BURST,
-    options.rateLimit?.refillPerMinute ?? DEFAULT_RATE_LIMIT_PER_MINUTE,
+    synthesisMax,
+    synthesisPerMinute,
   );
   if (!synthesisCheck.allowed) {
     serverDiagnostics.rateLimitedRequests += 1;
@@ -1160,6 +1286,31 @@ export async function handleTtsPostRequest(
     );
   }
 
+  if (identity.kind !== "ip") {
+    const aggregateSynthesisCheck = consumeBucketToken(
+      synthesisRateBuckets,
+      FALLBACK_AGGREGATE_KEY,
+      Math.max(synthesisMax, DEFAULT_FALLBACK_AGGREGATE_BURST),
+      Math.max(synthesisPerMinute, DEFAULT_FALLBACK_AGGREGATE_PER_MINUTE),
+    );
+    if (!aggregateSynthesisCheck.allowed) {
+      serverDiagnostics.rateLimitedRequests += 1;
+      return Response.json(
+        {
+          error: `Speech generation rate limit reached. Please wait ${aggregateSynthesisCheck.retryAfterSeconds}s before requesting more audio.`,
+          code: "TTS_RATE_LIMITED",
+        },
+        {
+          status: 429,
+          headers: {
+            "Cache-Control": "no-store",
+            "Retry-After": String(aggregateSynthesisCheck.retryAfterSeconds),
+          },
+        },
+      );
+    }
+  }
+
   try {
     const result = await synthesizeSarvamSpeech(parsed.data, {
       ...options,
@@ -1174,15 +1325,17 @@ export async function handleTtsPostRequest(
     const headers: Record<string, string> = {
       "Content-Type": result.contentType,
       "Cache-Control": "no-store",
-      "X-TTS-Provider": result.model,
-      "X-TTS-Speaker": result.speaker,
     };
     if (result.requestId) {
       headers["X-TTS-Request-Id"] = result.requestId;
     }
     const body = new Uint8Array(result.audio.byteLength);
     body.set(result.audio);
-    return new Response(body, { status: 200, headers });
+    return attachFallbackCookie(
+      new Response(body, { status: 200, headers }),
+      request,
+      identity.setCookieValue,
+    );
   } catch (error) {
     if (isIncomingRequestAbortError(error, signal)) {
       serverDiagnostics.abortedRequests += 1;

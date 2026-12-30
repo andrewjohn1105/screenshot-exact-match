@@ -249,10 +249,13 @@ export function formatStationLedBoardData(
 
   let scheduleText: string | null = null;
   if (sample && form.type !== "cancelled") {
-    scheduleText =
-      form.type === "departing"
-        ? `${labels.dep} ${sample.departs}`
-        : `${labels.arr} ${sample.arrives}`;
+    const scheduledTime = form.type === "departing" ? sample.departs : sample.arrives;
+    if (scheduledTime && scheduledTime !== "--:--") {
+      scheduleText =
+        form.type === "departing"
+          ? `${labels.dep} ${scheduledTime}`
+          : `${labels.arr} ${scheduledTime}`;
+    }
   }
 
   const coachItems = parseList(form.coaches);

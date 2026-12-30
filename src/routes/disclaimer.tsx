@@ -16,7 +16,7 @@ const POINTS = [
   "RailKural is an independent project. It is not affiliated with, endorsed by or operated by Indian Railways or any government body.",
   "Train names, routes, timings, platforms and coach orders shown here are demonstration data. They are not live and may not match real services.",
   "Do not use RailKural to plan travel. Check official railway sources for real train information.",
-  "Simulated station announcements use server-side Sarvam Bulbul v3 (Simran default female) and Bulbul V4 Flash synthesis with Web Audio station PA processing and a browser SpeechSynthesis fallback.",
+  "Simulated station announcements use server-side speech synthesis with Web Audio station PA processing and automatic browser speech fallback.",
 ];
 
 function DisclaimerPage() {
