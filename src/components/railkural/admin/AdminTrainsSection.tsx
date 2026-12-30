@@ -1,8 +1,15 @@
-import { ArrowDown, ArrowUp, Check, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -51,17 +58,28 @@ const EMPTY_FORM: TrainFormState = {
 };
 
 function recordToForm(train: ManagedTrainRecord): TrainFormState {
+  const viaList = Array.isArray(train.via)
+    ? train.via.filter((s): s is string => typeof s === "string")
+    : [];
+  const coachesList = Array.isArray(train.coaches)
+    ? train.coaches.filter((c): c is string => typeof c === "string")
+    : [];
+  const departs = typeof train.departs === "string" ? train.departs : "--:--";
+  const arrives = typeof train.arrives === "string" ? train.arrives : "--:--";
   return {
-    number: train.number,
-    name: train.name,
-    origin: train.origin,
-    destination: train.destination,
-    via: [...train.via],
-    departs: train.departs === "--:--" ? "" : train.departs,
-    arrives: train.arrives === "--:--" ? "" : train.arrives,
-    platform: train.platform === null ? "" : String(train.platform),
-    coachesText: train.coaches.join(", "),
-    status: train.status,
+    number: typeof train.number === "string" ? train.number : "",
+    name: typeof train.name === "string" ? train.name : "",
+    origin: typeof train.origin === "string" ? train.origin : "",
+    destination: typeof train.destination === "string" ? train.destination : "",
+    via: viaList,
+    departs: departs === "--:--" ? "" : departs,
+    arrives: arrives === "--:--" ? "" : arrives,
+    platform:
+      typeof train.platform === "number" && Number.isFinite(train.platform)
+        ? String(train.platform)
+        : "",
+    coachesText: coachesList.join(", "),
+    status: train.status === "published" ? "published" : "draft",
   };
 }
 
@@ -88,8 +106,9 @@ export function AdminTrainsSection({
     return trains.filter((train) => {
       if (statusFilter !== "all" && train.status !== statusFilter) return false;
       if (!clean) return true;
-      return [train.number, train.name, train.origin, train.destination, ...train.via].some((v) =>
-        v.toLowerCase().includes(clean),
+      const viaStops = Array.isArray(train.via) ? train.via : [];
+      return [train.number, train.name, train.origin, train.destination, ...viaStops].some(
+        (v) => typeof v === "string" && v.toLowerCase().includes(clean),
       );
     });
   }, [trains, search, statusFilter]);
@@ -103,6 +122,7 @@ export function AdminTrainsSection({
   };
 
   const startEdit = (train: ManagedTrainRecord) => {
+    if (!databaseConfigured || isOffline || busy) return;
     setEditingId(train.id);
     setForm(recordToForm(train));
     setNewStop("");
@@ -151,6 +171,7 @@ export function AdminTrainsSection({
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (mutationsDisabled) return;
     setFormError(null);
 
     const parsedPlatform = form.platform.trim() === "" ? null : Number(form.platform.trim());
@@ -259,233 +280,252 @@ export function AdminTrainsSection({
         </Button>
       </div>
 
-      {formOpen ? (
-        <form
-          onSubmit={(e) => void handleSubmit(e)}
-          className="space-y-4 rounded-xl border border-primary/50 bg-card p-5"
-          noValidate
+      <Dialog
+        open={formOpen}
+        onOpenChange={(open) => {
+          if (!open && !busy) {
+            closeForm();
+          }
+        }}
+      >
+        <DialogContent
+          className="max-h-[90vh] max-w-3xl overflow-y-auto border-primary/50 bg-card p-5 sm:p-6"
+          onEscapeKeyDown={(e) => {
+            if (busy) e.preventDefault();
+          }}
+          onInteractOutside={(e) => {
+            if (busy) e.preventDefault();
+          }}
         >
-          <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
-            <h3 className="font-display text-base font-semibold text-white">
+          <DialogHeader className="border-b border-border pr-8 pb-3 text-left">
+            <DialogTitle className="font-display text-base font-semibold text-white">
               {editingId ? "Edit Managed Train" : "Create Managed Train"}
-            </h3>
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              onClick={closeForm}
-              aria-label="Close form"
-            >
-              <X className="size-4" aria-hidden="true" />
-            </Button>
-          </div>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              {editingId
+                ? "Update the selected train details and click Save Train Changes. Cancel discards edits."
+                : "Enter train details and save to add it to the managed catalogue."}
+            </DialogDescription>
+          </DialogHeader>
 
-          {formError ? (
-            <p
-              role="alert"
-              className="rounded-lg border border-destructive/50 bg-destructive/10 px-3 py-2 text-xs text-red-200"
-            >
-              {formError}
-            </p>
-          ) : null}
-
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="adm-train-number">Train number (4–6 digits)</Label>
-              <Input
-                id="adm-train-number"
-                inputMode="numeric"
-                maxLength={6}
-                placeholder="e.g. 02635"
-                value={form.number}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    number: e.target.value.replace(/\D/g, "").slice(0, 6),
-                  }))
-                }
-                disabled={busy}
-              />
-            </div>
-            <div className="space-y-1.5 sm:col-span-2 lg:col-span-2">
-              <Label htmlFor="adm-train-name">Train name</Label>
-              <Input
-                id="adm-train-name"
-                placeholder="e.g. Vaigai Superfast Express"
-                value={form.name}
-                onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
-                disabled={busy}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="adm-train-status">Status</Label>
-              <select
-                id="adm-train-status"
-                value={form.status}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    status: e.target.value === "published" ? "published" : "draft",
-                  }))
-                }
-                disabled={busy}
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+          <form
+            onSubmit={(e) => void handleSubmit(e)}
+            className="space-y-4"
+            data-testid="admin-train-form"
+            noValidate
+          >
+            {formError ? (
+              <p
+                role="alert"
+                className="rounded-lg border border-destructive/50 bg-destructive/10 px-3 py-2 text-xs text-red-200"
               >
-                <option value="draft">Draft (admin only)</option>
-                <option value="published">Published (public Train Finder)</option>
-              </select>
-            </div>
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="adm-train-origin">Origin station</Label>
-              <Input
-                id="adm-train-origin"
-                placeholder="e.g. Chennai Egmore"
-                value={form.origin}
-                onChange={(e) => setForm((prev) => ({ ...prev, origin: e.target.value }))}
-                disabled={busy}
-              />
-            </div>
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="adm-train-dest">Destination station</Label>
-              <Input
-                id="adm-train-dest"
-                placeholder="e.g. Madurai Junction"
-                value={form.destination}
-                onChange={(e) => setForm((prev) => ({ ...prev, destination: e.target.value }))}
-                disabled={busy}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="adm-train-departs">Departure (HH:MM, optional)</Label>
-              <Input
-                id="adm-train-departs"
-                placeholder="13:50"
-                value={form.departs}
-                onChange={(e) => setForm((prev) => ({ ...prev, departs: e.target.value }))}
-                disabled={busy}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="adm-train-arrives">Arrival (HH:MM, optional)</Label>
-              <Input
-                id="adm-train-arrives"
-                placeholder="21:15"
-                value={form.arrives}
-                onChange={(e) => setForm((prev) => ({ ...prev, arrives: e.target.value }))}
-                disabled={busy}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="adm-train-platform">Platform (1–12, optional)</Label>
-              <Input
-                id="adm-train-platform"
-                type="number"
-                min={1}
-                max={12}
-                placeholder="Leave blank if unset"
-                value={form.platform}
-                onChange={(e) => setForm((prev) => ({ ...prev, platform: e.target.value }))}
-                disabled={busy}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="adm-train-coaches">Coaches (comma-separated)</Label>
-              <Input
-                id="adm-train-coaches"
-                placeholder="D1, D2, C1, B1, S1"
-                value={form.coachesText}
-                onChange={(e) => setForm((prev) => ({ ...prev, coachesText: e.target.value }))}
-                disabled={busy}
-              />
-            </div>
-          </div>
+                {formError}
+              </p>
+            ) : null}
 
-          <div className="space-y-2 rounded-lg border border-border bg-black/40 p-4">
-            <Label htmlFor="adm-add-stop">Intermediate stations (add &amp; reorder)</Label>
-            <div className="flex gap-2">
-              <Input
-                id="adm-add-stop"
-                placeholder="Station name (e.g. Villupuram Junction)"
-                value={newStop}
-                onChange={(e) => setNewStop(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    addIntermediateStop();
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="adm-train-number">Train number (4–6 digits)</Label>
+                <Input
+                  id="adm-train-number"
+                  inputMode="numeric"
+                  maxLength={6}
+                  placeholder="e.g. 02635"
+                  value={form.number}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      number: e.target.value.replace(/\D/g, "").slice(0, 6),
+                    }))
                   }
-                }}
-                disabled={busy}
-              />
-              <Button type="button" variant="outline" onClick={addIntermediateStop} disabled={busy}>
-                <Plus className="size-4" aria-hidden="true" />
-                Add Stop
+                  disabled={busy}
+                />
+              </div>
+              <div className="space-y-1.5 sm:col-span-2 lg:col-span-2">
+                <Label htmlFor="adm-train-name">Train name</Label>
+                <Input
+                  id="adm-train-name"
+                  placeholder="e.g. Vaigai Superfast Express"
+                  value={form.name}
+                  onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
+                  disabled={busy}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="adm-train-status">Status</Label>
+                <select
+                  id="adm-train-status"
+                  value={form.status}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      status: e.target.value === "published" ? "published" : "draft",
+                    }))
+                  }
+                  disabled={busy}
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+                >
+                  <option value="draft">Draft (admin only)</option>
+                  <option value="published">Published (public Train Finder)</option>
+                </select>
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="adm-train-origin">Origin station</Label>
+                <Input
+                  id="adm-train-origin"
+                  placeholder="e.g. Chennai Egmore"
+                  value={form.origin}
+                  onChange={(e) => setForm((prev) => ({ ...prev, origin: e.target.value }))}
+                  disabled={busy}
+                />
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="adm-train-dest">Destination station</Label>
+                <Input
+                  id="adm-train-dest"
+                  placeholder="e.g. Madurai Junction"
+                  value={form.destination}
+                  onChange={(e) => setForm((prev) => ({ ...prev, destination: e.target.value }))}
+                  disabled={busy}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="adm-train-departs">Departure (HH:MM, optional)</Label>
+                <Input
+                  id="adm-train-departs"
+                  placeholder="13:50"
+                  value={form.departs}
+                  onChange={(e) => setForm((prev) => ({ ...prev, departs: e.target.value }))}
+                  disabled={busy}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="adm-train-arrives">Arrival (HH:MM, optional)</Label>
+                <Input
+                  id="adm-train-arrives"
+                  placeholder="21:15"
+                  value={form.arrives}
+                  onChange={(e) => setForm((prev) => ({ ...prev, arrives: e.target.value }))}
+                  disabled={busy}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="adm-train-platform">Platform (1–12, optional)</Label>
+                <Input
+                  id="adm-train-platform"
+                  type="number"
+                  min={1}
+                  max={12}
+                  placeholder="Leave blank if unset"
+                  value={form.platform}
+                  onChange={(e) => setForm((prev) => ({ ...prev, platform: e.target.value }))}
+                  disabled={busy}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="adm-train-coaches">Coaches (comma-separated)</Label>
+                <Input
+                  id="adm-train-coaches"
+                  placeholder="D1, D2, C1, B1, S1"
+                  value={form.coachesText}
+                  onChange={(e) => setForm((prev) => ({ ...prev, coachesText: e.target.value }))}
+                  disabled={busy}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2 rounded-lg border border-border bg-black/40 p-4">
+              <Label htmlFor="adm-add-stop">Intermediate stations (add &amp; reorder)</Label>
+              <div className="flex gap-2">
+                <Input
+                  id="adm-add-stop"
+                  placeholder="Station name (e.g. Villupuram Junction)"
+                  value={newStop}
+                  onChange={(e) => setNewStop(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      addIntermediateStop();
+                    }
+                  }}
+                  disabled={busy}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={addIntermediateStop}
+                  disabled={busy}
+                >
+                  <Plus className="size-4" aria-hidden="true" />
+                  Add Stop
+                </Button>
+              </div>
+              {form.via.length > 0 ? (
+                <ol className="mt-2 space-y-1.5">
+                  {form.via.map((stop, idx) => (
+                    <li
+                      key={`${stop}-${idx}`}
+                      className="flex items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-1.5 text-xs"
+                    >
+                      <span className="truncate text-white">
+                        <span className="mr-2 font-mono text-muted-foreground">{idx + 1}.</span>
+                        {stop}
+                      </span>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="size-7"
+                          aria-label={`Move ${stop} up`}
+                          disabled={idx === 0 || busy}
+                          onClick={() => moveStop(idx, -1)}
+                        >
+                          <ArrowUp className="size-3.5" aria-hidden="true" />
+                        </Button>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="size-7"
+                          aria-label={`Move ${stop} down`}
+                          disabled={idx === form.via.length - 1 || busy}
+                          onClick={() => moveStop(idx, 1)}
+                        >
+                          <ArrowDown className="size-3.5" aria-hidden="true" />
+                        </Button>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="size-7 text-destructive"
+                          aria-label={`Remove ${stop}`}
+                          disabled={busy}
+                          onClick={() => removeStop(idx)}
+                        >
+                          <Trash2 className="size-3.5" aria-hidden="true" />
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="text-xs text-muted-foreground">No intermediate stations added yet.</p>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" disabled={mutationsDisabled}>
+                <Check className="size-4" aria-hidden="true" />
+                {busy ? "Saving..." : editingId ? "Save Train Changes" : "Create Train"}
+              </Button>
+              <Button type="button" variant="outline" onClick={closeForm} disabled={busy}>
+                Cancel
               </Button>
             </div>
-            {form.via.length > 0 ? (
-              <ol className="mt-2 space-y-1.5">
-                {form.via.map((stop, idx) => (
-                  <li
-                    key={`${stop}-${idx}`}
-                    className="flex items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-1.5 text-xs"
-                  >
-                    <span className="truncate text-white">
-                      <span className="mr-2 font-mono text-muted-foreground">{idx + 1}.</span>
-                      {stop}
-                    </span>
-                    <div className="flex shrink-0 items-center gap-1">
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
-                        className="size-7"
-                        aria-label={`Move ${stop} up`}
-                        disabled={idx === 0 || busy}
-                        onClick={() => moveStop(idx, -1)}
-                      >
-                        <ArrowUp className="size-3.5" aria-hidden="true" />
-                      </Button>
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
-                        className="size-7"
-                        aria-label={`Move ${stop} down`}
-                        disabled={idx === form.via.length - 1 || busy}
-                        onClick={() => moveStop(idx, 1)}
-                      >
-                        <ArrowDown className="size-3.5" aria-hidden="true" />
-                      </Button>
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
-                        className="size-7 text-destructive"
-                        aria-label={`Remove ${stop}`}
-                        disabled={busy}
-                        onClick={() => removeStop(idx)}
-                      >
-                        <Trash2 className="size-3.5" aria-hidden="true" />
-                      </Button>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="text-xs text-muted-foreground">No intermediate stations added yet.</p>
-            )}
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={mutationsDisabled}>
-              <Check className="size-4" aria-hidden="true" />
-              {busy ? "Saving..." : editingId ? "Save Train Changes" : "Create Train"}
-            </Button>
-            <Button type="button" variant="outline" onClick={closeForm} disabled={busy}>
-              Cancel
-            </Button>
-          </div>
-        </form>
-      ) : null}
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative w-full max-w-md">
@@ -534,7 +574,9 @@ export function AdminTrainsSection({
             <article
               key={train.id}
               data-testid={`admin-train-${train.number}`}
-              className="rounded-xl border border-border bg-card p-4"
+              className={`rounded-xl border bg-card p-4 transition-colors ${
+                formOpen && editingId === train.id ? "border-primary/70" : "border-border"
+              }`}
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -560,6 +602,7 @@ export function AdminTrainsSection({
                     size="icon"
                     variant="ghost"
                     aria-label={`Edit train ${train.number}`}
+                    title={`Edit train ${train.number}`}
                     disabled={mutationsDisabled}
                     onClick={() => startEdit(train)}
                   >
@@ -585,12 +628,13 @@ export function AdminTrainsSection({
                 {train.origin} → {train.destination}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Via: {train.via.length > 0 ? train.via.join(" → ") : "None"}
+                Via:{" "}
+                {Array.isArray(train.via) && train.via.length > 0 ? train.via.join(" → ") : "None"}
               </p>
               <p className="mt-2 font-mono text-xs text-muted-foreground">
                 Dep {train.departs} · Arr {train.arrives} · PF {train.platform ?? "--"}
               </p>
-              {train.coaches.length > 0 ? (
+              {Array.isArray(train.coaches) && train.coaches.length > 0 ? (
                 <p className="mt-1 text-xs text-muted-foreground">
                   Coaches: {train.coaches.join(" · ")}
                 </p>
