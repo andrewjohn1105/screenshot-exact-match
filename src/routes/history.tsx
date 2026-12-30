@@ -110,7 +110,7 @@ export function HistoryPage() {
           Generate an announcement on the Dashboard and it will be listed here.
         </EmptyState>
       ) : (
-        <div className="grid max-w-4xl gap-4">
+        <div className="grid max-w-5xl gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-muted-foreground">
               Showing {history.length} of {MAX_HISTORY_ENTRIES} maximum saved entries
@@ -172,7 +172,7 @@ export function HistoryPage() {
 
                   {isCloning && cloneForm ? (
                     <div
-                      className="mt-4 grid gap-3 rounded-xl border bg-secondary/30 p-3"
+                      className="mt-4 grid gap-3 rounded-md border border-border bg-secondary p-3.5"
                       data-testid={`history-clone-editor-${entry.id}`}
                     >
                       <p className="text-xs font-medium text-foreground">

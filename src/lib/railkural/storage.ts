@@ -197,7 +197,8 @@ export function sanitizeAnnouncementForm(raw: unknown): AnnouncementForm | null 
         : null;
 
   const languages = sanitizeLanguages(raw["languages"]);
-  const voice = sanitizeVoice(raw["voice"]) ?? DEFAULT_FORM.voice;
+  // Always enforce the locked female voice even when loading legacy saved records.
+  const voice: Voice = "female";
 
   const customAdRaw =
     typeof raw["customAdText"] === "string" ? raw["customAdText"].trim().slice(0, 300) : "";
@@ -381,10 +382,12 @@ export function sanitizeCustomTrains(raw: unknown): SampleTrain[] | undefined {
     const coaches = Array.isArray(item["coaches"])
       ? item["coaches"].filter((c): c is string => typeof c === "string" && c.trim().length > 0)
       : [];
-    const platformRaw = typeof item["platform"] === "number" ? item["platform"] : 1;
-    const platform = Number.isFinite(platformRaw)
-      ? Math.max(1, Math.min(12, Math.round(platformRaw)))
-      : 1;
+    const platform =
+      item["platform"] === null
+        ? null
+        : typeof item["platform"] === "number" && Number.isFinite(item["platform"])
+          ? Math.max(1, Math.min(12, Math.round(item["platform"])))
+          : 1;
 
     byNumber.set(cleanNumber, {
       number: cleanNumber,
@@ -433,21 +436,7 @@ export function sanitizeTrainNumberList(
 
 function sanitizeAuditionVoices(raw: unknown): Record<Language, string> | undefined {
   if (!isRecord(raw)) return undefined;
-  const result: Record<Language, string> = { ...DEFAULT_AUDITION_VOICES };
-  let hasAnyValid = false;
-
-  for (const lang of ["ta", "en", "hi"] as const) {
-    const candidate = raw[lang];
-    if (typeof candidate !== "string") continue;
-    const normalized = candidate.trim().toLowerCase();
-    const isCatalogOption = FEMALE_AUDITION_CATALOG[lang].some((opt) => opt.id === normalized);
-    if (normalized === "default" || isCatalogOption) {
-      result[lang] = normalized;
-      hasAnyValid = true;
-    }
-  }
-
-  return hasAnyValid ? result : undefined;
+  return { ...DEFAULT_AUDITION_VOICES };
 }
 
 function sanitizeFormPreferences(raw: unknown): FormPreferences | undefined {
@@ -463,7 +452,7 @@ function sanitizeFormPreferences(raw: unknown): FormPreferences | undefined {
 
   return {
     languages: languages.length > 0 ? languages : [...DEFAULT_FORM_PREFERENCES.languages],
-    voice: voice ?? DEFAULT_FORM_PREFERENCES.voice,
+    voice: "female",
     playAd: playAd ?? DEFAULT_FORM_PREFERENCES.playAd,
   };
 }
@@ -622,13 +611,13 @@ export function savePersistedPreferences(preferences: UserPreferences): boolean 
     ambienceEnabled: preferences.ambienceEnabled,
     ambienceLevel: Math.max(0, Math.min(100, Math.round(preferences.ambienceLevel))),
     paEffectsEnabled: preferences.paEffectsEnabled,
-    auditionVoices: { ...preferences.auditionVoices },
+    auditionVoices: { ...DEFAULT_AUDITION_VOICES },
     formPreferences: {
       languages:
         preferences.formPreferences.languages.length > 0
           ? getOrderedLanguages(preferences.formPreferences.languages)
           : [...DEFAULT_FORM_PREFERENCES.languages],
-      voice: preferences.formPreferences.voice,
+      voice: "female",
       playAd: preferences.formPreferences.playAd,
     },
     simulation: {

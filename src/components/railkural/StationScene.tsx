@@ -9,8 +9,9 @@ import {
   RotateCcw,
   Video,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ComponentType } from "react";
+import { memo, useEffect, useRef, useState, type ComponentType } from "react";
 
+import { useOptionalPublicConfig } from "@/lib/railkural/public-config";
 import { TONE_TEXT, statusFor } from "@/lib/railkural/status";
 import { useOptionalRailKural } from "@/lib/railkural/store";
 import type { AnnouncementForm } from "@/lib/railkural/types";
@@ -37,10 +38,19 @@ const CAMERA_ICONS: Record<CameraAngleId, ComponentType<{ className?: string }>>
   passenger_pov: Eye,
 };
 
-export function StationScene({ form }: { form: AnnouncementForm }) {
+export const StationScene = memo(function StationScene({ form }: { form: AnnouncementForm }) {
   const store = useOptionalRailKural();
+  const publicConfig = useOptionalPublicConfig();
+  const features = publicConfig?.settings.features;
+  const admin3dEnabled = features?.station3dEnabled ?? true;
+  const admin2dEnabled = features?.station2dEnabled ?? true;
+  const adminAutoCameraEnabled = features?.autoCameraEnabled ?? true;
+  const adminDefaultMode = publicConfig?.settings.defaultDisplayMode ?? "3d";
+
   const simPrefs = store?.simulationPreferences;
-  const preferredAutoCamera = simPrefs?.autoCameraDefault ?? true;
+  const preferredAutoCamera = adminAutoCameraEnabled
+    ? (simPrefs?.autoCameraDefault ?? true)
+    : false;
   const [autoCamera, setAutoCamera] = useState(preferredAutoCamera);
   const [camera, setCamera] = useState<CameraAngleId>(() => cameraForAnnouncement(form.type));
   const [autoDisplayCamera, setAutoDisplayCamera] = useState<CameraAngleId>(() =>
@@ -54,11 +64,19 @@ export function StationScene({ form }: { form: AnnouncementForm }) {
   const lastPlaybackStatusRef = useRef(playbackState?.status ?? "idle");
   const manualCameraInteractedRef = useRef(false);
 
+  const shouldRender3d =
+    admin3dEnabled && !webglUnsupported && (adminDefaultMode === "3d" || !admin2dEnabled);
+  const shouldRender2d = admin2dEnabled && !shouldRender3d;
+
   useEffect(() => {
+    if (!adminAutoCameraEnabled) {
+      setAutoCamera(false);
+      return;
+    }
     if (!manualCameraInteractedRef.current) {
       setAutoCamera(preferredAutoCamera);
     }
-  }, [preferredAutoCamera]);
+  }, [adminAutoCameraEnabled, preferredAutoCamera]);
 
   useEffect(() => {
     if (autoCamera) {
@@ -130,21 +148,21 @@ export function StationScene({ form }: { form: AnnouncementForm }) {
   return (
     <section
       aria-label="Station simulation viewport and camera controls"
-      className="overflow-hidden rounded-2xl border bg-card shadow-lg shadow-background/40"
+      className="overflow-hidden rounded-lg border border-border bg-card"
     >
       {/* 3D WebGL Simulation Viewport (falls back to 2.5D SVG if WebGL unavailable) */}
       <div
         className={cn(
-          "rk-stage relative aspect-[960/504] w-full overflow-hidden bg-sky",
+          "rk-stage relative aspect-[960/504] w-full overflow-hidden bg-background",
           paused && "rk-paused",
         )}
       >
-        {!webglUnsupported ? (
+        {shouldRender3d ? (
           <>
             <StationWorld3D
               form={form}
               activeCamera={activeCamera}
-              autoCamera={autoCamera}
+              autoCamera={autoCamera && adminAutoCameraEnabled}
               {...(simPrefs
                 ? {
                     waitDurationSec: simPrefs.platformWaitSec,
@@ -165,9 +183,10 @@ export function StationScene({ form }: { form: AnnouncementForm }) {
               >{`Train ${form.trainNumber} ${form.trainName} (${status.text})`}</span>
             ) : null}
           </>
-        ) : (
+        ) : shouldRender2d ? (
           <div
             key={activeCamera}
+            data-testid="station-scene-2d-fallback"
             className={cn(
               "rk-cam-frame h-full w-full",
               activeCamera === "birds_eye" && "rk-cam-birds",
@@ -187,11 +206,19 @@ export function StationScene({ form }: { form: AnnouncementForm }) {
               <PassengerPerspectiveView form={form} replayKey={replay} />
             ) : null}
           </div>
+        ) : (
+          <div
+            role="status"
+            data-testid="station-scene-disabled"
+            className="flex h-full w-full items-center justify-center p-6 text-center text-sm text-muted-foreground"
+          >
+            Station simulation display is temporarily disabled by the administrator.
+          </div>
         )}
 
-        {/* Top-left & top-right solid/translucent HUD readouts (no backdrop-blur over WebGL) */}
-        <div className="pointer-events-none absolute inset-x-3 top-3 flex items-start justify-between gap-2">
-          <div className="rounded-lg border border-border/60 bg-background/90 px-2.5 py-1.5 text-xs">
+        {/* Top-left & top-right solid HUD readouts (no backdrop-blur over WebGL) */}
+        <div className="pointer-events-none absolute inset-x-2.5 top-2.5 flex flex-wrap items-start justify-between gap-2 sm:inset-x-3 sm:top-3">
+          <div className="max-w-full rounded-md border border-border bg-background/95 px-2.5 py-1.5 text-[11px] sm:text-xs">
             <span className="font-display font-semibold tracking-wide text-foreground">
               {meta.label}
             </span>
@@ -223,10 +250,10 @@ export function StationScene({ form }: { form: AnnouncementForm }) {
 
           <div
             data-testid="station-scene-hud-trn"
-            className="hidden rounded-lg border border-border/60 bg-background/90 px-2.5 py-1.5 font-mono text-xs tabular-nums sm:block"
+            className="hidden rounded-md border border-border bg-background/95 px-2.5 py-1.5 font-mono text-xs tabular-nums sm:block"
           >
             <span className="text-muted-foreground">TRN</span>{" "}
-            <span className="font-semibold text-foreground">{form.trainNumber || "-----"}</span>
+            <span className="font-semibold text-primary">{form.trainNumber || "-----"}</span>
             <span className="mx-1.5 text-muted-foreground" aria-hidden="true">
               ·
             </span>
@@ -237,19 +264,21 @@ export function StationScene({ form }: { form: AnnouncementForm }) {
 
         {/* Quiet bottom caption inside viewport */}
         <div className="pointer-events-none absolute inset-x-3 bottom-2.5 flex items-center justify-between gap-2">
-          <span className="rounded-md bg-background/85 px-2 py-0.5 text-[11px] text-muted-foreground">
-            {!webglUnsupported
+          <span className="rounded-md border border-border bg-background/95 px-2 py-0.5 text-[11px] text-muted-foreground">
+            {shouldRender3d
               ? "3D station simulation · not a live feed"
-              : "Illustration · not a live feed"}
+              : shouldRender2d
+                ? "Illustration · not a live feed"
+                : "Display disabled"}
           </span>
-          <span className="hidden rounded-md bg-background/85 px-2 py-0.5 text-[11px] text-muted-foreground md:inline">
+          <span className="hidden rounded-md border border-border bg-background/95 px-2 py-0.5 text-[11px] text-muted-foreground md:inline">
             {meta.description}
           </span>
         </div>
       </div>
 
       {/* Manual Camera Controls & Playback Deck */}
-      <div className="border-t bg-panel/75 p-3 sm:px-4 sm:py-3">
+      <div className="border-t border-border bg-card p-3 sm:px-4 sm:py-3">
         <div className="flex flex-col gap-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="font-display text-[11px] font-semibold tracking-[0.18em] text-muted-foreground uppercase">
@@ -263,12 +292,13 @@ export function StationScene({ form }: { form: AnnouncementForm }) {
               <button
                 type="button"
                 aria-pressed={autoCamera}
+                disabled={!adminAutoCameraEnabled}
                 onClick={toggleAuto}
                 className={cn(
-                  "inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden",
+                  "inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-8",
                   autoCamera
-                    ? "border-primary bg-primary/15 text-primary"
-                    : "border-border bg-secondary/60 text-muted-foreground hover:border-primary/60 hover:text-foreground",
+                    ? "border-primary bg-secondary text-primary"
+                    : "border-border bg-secondary text-muted-foreground hover:border-primary/60 hover:text-foreground",
                 )}
               >
                 <Video className="size-3.5 shrink-0" aria-hidden="true" />
@@ -283,10 +313,10 @@ export function StationScene({ form }: { form: AnnouncementForm }) {
                     aria-label={paused ? "Resume animation" : "Pause animation"}
                     onClick={() => setPaused((p) => !p)}
                     className={cn(
-                      "inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden",
+                      "inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden sm:min-h-8",
                       paused
-                        ? "border-primary bg-primary/15 text-primary"
-                        : "border-border bg-secondary/60 text-foreground hover:border-primary/60 hover:bg-secondary",
+                        ? "border-primary bg-secondary text-primary"
+                        : "border-border bg-secondary text-foreground hover:border-primary/60 hover:bg-accent",
                     )}
                   >
                     {paused ? (
@@ -303,7 +333,7 @@ export function StationScene({ form }: { form: AnnouncementForm }) {
                   <button
                     type="button"
                     onClick={triggerReplay}
-                    className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-secondary/60 px-2.5 py-1 text-xs font-medium whitespace-nowrap text-foreground transition-colors hover:border-primary/60 hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+                    className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-secondary px-2.5 py-1 text-xs font-medium whitespace-nowrap text-foreground transition-colors hover:border-primary/60 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden sm:min-h-8"
                   >
                     <RotateCcw className="size-3.5 shrink-0" aria-hidden="true" /> Replay
                   </button>
@@ -328,11 +358,11 @@ export function StationScene({ form }: { form: AnnouncementForm }) {
                   title={angle.description}
                   onClick={() => selectCamera(angle.id)}
                   className={cn(
-                    "inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden",
+                    "inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-md border px-2 py-1.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden",
                     index === 4 && "col-span-2 sm:col-span-1",
                     selected
                       ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-secondary/50 text-foreground hover:border-primary/60 hover:bg-secondary",
+                      : "border-border bg-secondary text-foreground hover:border-primary/60 hover:bg-accent",
                   )}
                 >
                   <Icon className="size-3.5 shrink-0" aria-hidden="true" />
@@ -345,4 +375,4 @@ export function StationScene({ form }: { form: AnnouncementForm }) {
       </div>
     </section>
   );
-}
+});

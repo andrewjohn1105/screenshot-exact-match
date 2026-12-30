@@ -549,7 +549,7 @@ describe("Phase 7 Step 7 Step 4 — Missing Test Coverage", () => {
     expect(prefsSanitized?.audioCacheMaxMb).toBe(500);
     expect(prefsSanitized?.auditionVoices).toEqual({
       ta: "simran",
-      en: "kavitha",
+      en: "simran",
       hi: "simran",
     });
     expect(prefsSanitized?.simulation).toEqual({

@@ -70,7 +70,6 @@ export function TemplatesPage() {
     deleteTemplate,
     generateAndPlay,
     enqueueForm,
-    auditionVoices,
   } = useRailKural();
   const navigate = useNavigate();
 
@@ -213,7 +212,7 @@ export function TemplatesPage() {
     try {
       const origin =
         typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
-      const url = buildSharePresetUrl(template.form, origin, auditionVoices);
+      const url = buildSharePresetUrl(template.form, origin);
       await navigator.clipboard.writeText(url);
       toast.success(`Copied share link for "${template.name}".`);
     } catch (error) {
@@ -261,7 +260,7 @@ export function TemplatesPage() {
         custom sponsor wording, or inspect the built-in script templates.
       </PageHeader>
 
-      <div className="mb-5 grid gap-3 rounded-xl border bg-secondary/30 p-4">
+      <div className="mb-5 grid gap-3 rounded-lg border border-border bg-card p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div
             className="flex flex-wrap items-center gap-1.5"
@@ -298,11 +297,11 @@ export function TemplatesPage() {
               </Button>
             ) : null}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <Input
               aria-label="Search templates"
               placeholder="Search name, train, tag..."
-              className="w-56"
+              className="w-full min-w-0 sm:w-56"
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
             />
@@ -320,7 +319,7 @@ export function TemplatesPage() {
 
         {creatingFromConsole ? (
           <div
-            className="grid gap-3 border-t border-border/60 pt-3"
+            className="grid gap-3 border-t border-border pt-3"
             data-testid="create-template-panel"
           >
             <p className="text-xs text-muted-foreground">
@@ -447,7 +446,7 @@ export function TemplatesPage() {
                             }
                           />
                         </div>
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                           <div className="grid gap-1">
                             <label
                               htmlFor={`edit-tpl-cat-${template.id}`}
@@ -528,7 +527,7 @@ export function TemplatesPage() {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         <div className="grid gap-1">
                           <label
                             htmlFor={`edit-tpl-type-${template.id}`}
@@ -614,7 +613,7 @@ export function TemplatesPage() {
                         </div>
                       ) : null}
 
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         <div className="grid gap-1">
                           <label
                             htmlFor={`edit-tpl-origin-${template.id}`}
@@ -688,7 +687,7 @@ export function TemplatesPage() {
                         })}
                       </div>
 
-                      <div className="grid gap-2 rounded-lg border bg-secondary/40 p-2.5">
+                      <div className="grid gap-2 rounded-md border border-border bg-secondary p-2.5">
                         <label
                           htmlFor={`edit-tpl-play-ad-${template.id}`}
                           className="flex items-center justify-between gap-2 text-xs font-medium"
@@ -730,7 +729,7 @@ export function TemplatesPage() {
                             {template.name}
                           </h2>
                           {template.category ? (
-                            <span className="mt-1 inline-block rounded border border-primary/30 bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">
+                            <span className="mt-1 inline-block rounded border border-primary/50 bg-background px-1.5 py-0.5 text-[11px] font-medium text-primary">
                               {template.category}
                             </span>
                           ) : null}
@@ -739,19 +738,22 @@ export function TemplatesPage() {
                       </div>
 
                       <p className="mt-2 text-sm text-muted-foreground">
-                        {template.form.trainNumber} {template.form.trainName} ·{" "}
-                        {typeInfo(template.form.type).label} · PF {template.form.platform ?? "--"}
+                        <span className="font-mono font-medium text-primary">
+                          {template.form.trainNumber}
+                        </span>{" "}
+                        {template.form.trainName} · {typeInfo(template.form.type).label} · PF{" "}
+                        {template.form.platform ?? "--"}
                       </p>
                       <p className="mt-0.5 text-xs text-muted-foreground">
                         {template.form.station} → {template.form.destination}
                       </p>
 
                       {template.tags && template.tags.length > 0 ? (
-                        <div className="mt-2 flex flex-wrap gap-1">
+                        <div className="mt-2 flex flex-wrap gap-1.5">
                           {template.tags.map((tag) => (
                             <span
                               key={tag}
-                              className="rounded border border-border bg-secondary/40 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
+                              className="rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
                             >
                               #{tag}
                             </span>

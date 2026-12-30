@@ -32,7 +32,7 @@ export function RequestsPage() {
         Keep a personal list of trains and announcements you would like to cover next. Requests are
         saved locally in your browser and are not sent externally.
       </PageHeader>
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+      <div className="grid max-w-5xl gap-6 lg:grid-cols-[minmax(0,25rem)_minmax(0,1fr)]">
         <Panel title="New request">
           <form
             noValidate

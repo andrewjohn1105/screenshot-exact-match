@@ -204,39 +204,33 @@ export function shortLanguageFromCode(code: string): Language {
   return "en";
 }
 
+export const LOCKED_TTS_CONFIG = {
+  model: "bulbul:v3" as SarvamModelId,
+  speaker: "simran",
+  voice: "female" as Voice,
+  pace: SARVAM_V3_PACE,
+  temperature: SARVAM_V3_TEMPERATURE,
+  speechSampleRate: SARVAM_SAMPLE_RATE,
+  outputAudioCodec: SARVAM_AUDIO_CODEC,
+  enablePreprocessing: true,
+} as const;
+
 export function resolveCanonicalTtsSettings(input: {
   languageCode: string;
-  voice: Voice;
+  voice?: Voice | undefined;
   model?: SarvamModelId | undefined;
   speaker?: string | undefined;
 }): TtsSynthesisSettings {
-  const model: SarvamModelId =
-    input.model ?? (input.voice === "female" ? "bulbul:v3" : "bulbul:v4-flash");
-
-  const defaultSpeaker =
-    model === "bulbul:v3"
-      ? input.voice === "female"
-        ? "simran"
-        : `default-v3-${input.languageCode}`
-      : input.voice === "female"
-        ? `default-v4-female-${input.languageCode}`
-        : `default-v4-male-${input.languageCode}`;
-
-  const speaker =
-    typeof input.speaker === "string" && input.speaker.trim().length > 0
-      ? input.speaker.trim().toLowerCase()
-      : defaultSpeaker;
-
   return {
     languageCode: input.languageCode,
-    voice: input.voice,
-    model,
-    speaker,
-    pace: model === "bulbul:v3" ? SARVAM_V3_PACE : SARVAM_V4_PACE,
-    temperature: model === "bulbul:v3" ? SARVAM_V3_TEMPERATURE : null,
-    speechSampleRate: SARVAM_SAMPLE_RATE,
-    outputAudioCodec: SARVAM_AUDIO_CODEC,
-    enablePreprocessing: true,
+    voice: LOCKED_TTS_CONFIG.voice,
+    model: LOCKED_TTS_CONFIG.model,
+    speaker: LOCKED_TTS_CONFIG.speaker,
+    pace: LOCKED_TTS_CONFIG.pace,
+    temperature: LOCKED_TTS_CONFIG.temperature,
+    speechSampleRate: LOCKED_TTS_CONFIG.speechSampleRate,
+    outputAudioCodec: LOCKED_TTS_CONFIG.outputAudioCodec,
+    enablePreprocessing: LOCKED_TTS_CONFIG.enablePreprocessing,
   };
 }
 

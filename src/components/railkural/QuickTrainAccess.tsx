@@ -3,7 +3,8 @@ import { Clock, ListPlus, Search, Star } from "lucide-react";
 import { useMemo } from "react";
 import { toast } from "sonner";
 
-import { SAMPLE_TRAINS } from "@/lib/railkural/sample-data";
+import { useOptionalPublicConfig } from "@/lib/railkural/public-config";
+import { SAMPLE_TRAINS, mergeTrainCatalogue } from "@/lib/railkural/sample-data";
 import { useRailKural } from "@/lib/railkural/store";
 import type { SampleTrain } from "@/lib/railkural/types";
 
@@ -18,13 +19,18 @@ export function QuickTrainAccess() {
     toggleFavouriteTrain,
   } = useRailKural();
 
-  const trainByNumber = useMemo(() => {
-    const map = new Map<string, SampleTrain>();
-    for (const train of [...SAMPLE_TRAINS, ...customTrains]) {
-      map.set(train.number, train);
-    }
-    return map;
-  }, [customTrains]);
+  const publicConfig = useOptionalPublicConfig();
+  const publishedTrains = publicConfig?.publishedTrains;
+
+  const { trainByNumber } = useMemo(
+    () =>
+      mergeTrainCatalogue({
+        builtInTrains: SAMPLE_TRAINS,
+        publishedTrains: publishedTrains ?? [],
+        customTrains,
+      }),
+    [publishedTrains, customTrains],
+  );
 
   const favouriteList = useMemo(
     () =>
@@ -48,7 +54,7 @@ export function QuickTrainAccess() {
     <section
       aria-label="Quick-access favourite and recent trains"
       data-testid="dashboard-quick-access"
-      className="mb-4 rounded-2xl border bg-card/85 px-4 py-3 shadow-sm lg:mb-6"
+      className="mb-4 rounded-lg border border-border bg-card px-4 py-3 lg:mb-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-display text-xs font-semibold tracking-[0.18em] text-muted-foreground uppercase">
@@ -84,10 +90,10 @@ export function QuickTrainAccess() {
                   return (
                     <div
                       key={`fav-${train.number}`}
-                      className={`inline-flex items-center overflow-hidden rounded-lg border text-xs transition-colors ${
+                      className={`inline-flex max-w-full items-center overflow-hidden rounded-md border text-xs transition-colors ${
                         active
-                          ? "border-primary bg-primary/15 text-primary"
-                          : "border-border bg-secondary/40 text-foreground"
+                          ? "border-primary bg-secondary text-primary"
+                          : "border-border bg-secondary text-foreground hover:border-primary/60"
                       }`}
                     >
                       <button
@@ -95,7 +101,7 @@ export function QuickTrainAccess() {
                         aria-label={`Select favourite train ${train.number} ${train.name}`}
                         data-testid={`quick-favourite-${train.number}`}
                         onClick={() => selectTrain(train)}
-                        className="cursor-pointer px-2.5 py-1 text-left transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+                        className="min-h-8 min-w-0 cursor-pointer truncate px-2.5 py-1 text-left transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden sm:min-h-7"
                       >
                         <span className="font-mono font-semibold">{train.number}</span>{" "}
                         <span className="text-muted-foreground">{train.name}</span>
@@ -113,7 +119,7 @@ export function QuickTrainAccess() {
                           }
                           toast.success(`Added ${train.number} ${train.name} to queue.`);
                         }}
-                        className="cursor-pointer border-l border-border/70 px-1.5 py-1 text-muted-foreground transition-colors hover:bg-secondary hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+                        className="min-h-8 shrink-0 cursor-pointer border-l border-border/70 px-2 py-1 text-muted-foreground transition-colors hover:bg-secondary hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden sm:min-h-7 sm:px-1.5"
                       >
                         <ListPlus className="size-3" aria-hidden="true" />
                       </button>
@@ -122,7 +128,7 @@ export function QuickTrainAccess() {
                         aria-pressed="true"
                         aria-label={`Remove ${train.number} from favourites`}
                         onClick={() => toggleFavouriteTrain(train.number)}
-                        className="cursor-pointer border-l border-border/70 px-1.5 py-1 text-primary transition-colors hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+                        className="min-h-8 shrink-0 cursor-pointer border-l border-border/70 px-2 py-1 text-primary transition-colors hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden sm:min-h-7 sm:px-1.5"
                       >
                         <Star className="size-3 fill-current" aria-hidden="true" />
                       </button>
@@ -148,10 +154,10 @@ export function QuickTrainAccess() {
                   return (
                     <div
                       key={`recent-${train.number}`}
-                      className={`inline-flex items-center overflow-hidden rounded-lg border text-xs transition-colors ${
+                      className={`inline-flex max-w-full items-center overflow-hidden rounded-md border text-xs transition-colors ${
                         active
-                          ? "border-primary bg-primary/15 text-primary"
-                          : "border-border bg-secondary/40 text-foreground"
+                          ? "border-primary bg-secondary text-primary"
+                          : "border-border bg-secondary text-foreground hover:border-primary/60"
                       }`}
                     >
                       <button
@@ -159,7 +165,7 @@ export function QuickTrainAccess() {
                         aria-label={`Select recent train ${train.number} ${train.name}`}
                         data-testid={`quick-recent-${train.number}`}
                         onClick={() => selectTrain(train)}
-                        className="cursor-pointer px-2.5 py-1 text-left transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+                        className="min-h-8 min-w-0 cursor-pointer truncate px-2.5 py-1 text-left transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden sm:min-h-7"
                       >
                         <span className="font-mono font-semibold">{train.number}</span>{" "}
                         <span className="text-muted-foreground">{train.name}</span>
@@ -177,7 +183,7 @@ export function QuickTrainAccess() {
                           }
                           toast.success(`Added ${train.number} ${train.name} to queue.`);
                         }}
-                        className="cursor-pointer border-l border-border/70 px-1.5 py-1 text-muted-foreground transition-colors hover:bg-secondary hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+                        className="min-h-8 shrink-0 cursor-pointer border-l border-border/70 px-2 py-1 text-muted-foreground transition-colors hover:bg-secondary hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden sm:min-h-7 sm:px-1.5"
                       >
                         <ListPlus className="size-3" aria-hidden="true" />
                       </button>
@@ -190,7 +196,7 @@ export function QuickTrainAccess() {
                             : `Add ${train.number} to favourites`
                         }
                         onClick={() => toggleFavouriteTrain(train.number)}
-                        className={`cursor-pointer border-l border-border/70 px-1.5 py-1 transition-colors hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden ${
+                        className={`min-h-8 shrink-0 cursor-pointer border-l border-border/70 px-2 py-1 transition-colors hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden sm:min-h-7 sm:px-1.5 ${
                           isFav ? "text-primary" : "text-muted-foreground hover:text-primary"
                         }`}
                       >

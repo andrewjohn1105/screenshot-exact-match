@@ -57,8 +57,15 @@ import {
 import { STORAGE_KEYS } from "@/lib/railkural/storage";
 import { RailKuralProvider } from "@/lib/railkural/store";
 import type { HistoryEntry } from "@/lib/railkural/types";
+import os from "node:os";
+import { PUBLIC_CONFIG_CACHE_KEY, PublicConfigProvider } from "@/lib/railkural/public-config";
+import { parseSingleByteRange } from "@/lib/railkural/byte-range";
 import { Route as RootRoute } from "@/routes/__root";
 import { PreferencesPage } from "@/routes/preferences";
+import {
+  collectProductionPrecacheAssets,
+  injectPrecacheManifestIntoSwSource,
+} from "../../scripts/sw-precache-manifest.mjs";
 
 interface FakeIdbOptions {
   quotaLimitBytes?: number;
@@ -465,8 +472,8 @@ describe("Phase 6 Step 7 – Full Offline PWA & Bounded TTS Audio Cache", () => 
     expect(manifest.start_url).toBe("/");
     expect(manifest.scope).toBe("/");
     expect(manifest.display).toBe("standalone");
-    expect(manifest.theme_color).toBe("#101a33");
-    expect(manifest.background_color).toBe("#101a33");
+    expect(manifest.theme_color).toBe("#000000");
+    expect(manifest.background_color).toBe("#000000");
 
     const any192 = manifest.icons.find((i) => i.sizes === "192x192" && i.purpose === "any");
     const any512 = manifest.icons.find((i) => i.sizes === "512x512" && i.purpose === "any");
@@ -656,6 +663,151 @@ describe("Phase 6 Step 7 – Full Offline PWA & Bounded TTS Audio Cache", () => 
     expect(waitingPostMessage).toHaveBeenCalledWith({ type: "SKIP_WAITING" });
   });
 
+  it("precaches /contact for offline use, preserves private/API exclusions, and uses pitch-black offline fallback HTML", async () => {
+    const swSource = fs.readFileSync(path.resolve(process.cwd(), "public/sw.js"), "utf8");
+
+    expect(swSource).toContain('const SW_VERSION = "v4"');
+    const precacheMatch = swSource.match(/const PRECACHE_ROUTES = \[([\s\S]*?)\];/);
+    expect(precacheMatch).not.toBeNull();
+    expect(precacheMatch![1]).toContain('"/contact"');
+
+    // Pitch-black offline fallback colours (no legacy navy)
+    expect(swSource).toContain("background:#000000");
+    expect(swSource).toContain("color:#ffffff");
+    expect(swSource).toContain("background:#0a0a0a");
+    expect(swSource).toContain("background:#f59e0b");
+    expect(swSource).not.toContain("#101a33");
+    expect(swSource).not.toContain("#162241");
+
+    // Preserve exclusions for /admin, /admin/*, /api/*, and private response headers
+    expect(swSource).toContain('url.pathname.startsWith("/api/")');
+    expect(swSource).toContain('url.pathname === "/admin" || url.pathname.startsWith("/admin/")');
+    expect(swSource).toContain('cacheControl.includes("no-store")');
+    expect(swSource).toContain('cacheControl.includes("private")');
+    expect(swSource).toContain('response.headers.has("set-cookie")');
+    expect(swSource).toContain('part.trim() === "cookie"');
+
+    const swListeners = new Map<string, (ev: unknown) => void>();
+    const cacheStore = new Map<string, Map<string, Response>>();
+    const mockCaches = {
+      open: vi.fn(async (name: string) => {
+        let m = cacheStore.get(name);
+        if (!m) {
+          m = new Map();
+          cacheStore.set(name, m);
+        }
+        return {
+          put: vi.fn(async (req: RequestInfo, res: Response) => {
+            const key = typeof req === "string" ? req : req.url;
+            m!.set(key, res);
+          }),
+          match: vi.fn(async (req: RequestInfo) => {
+            const key = typeof req === "string" ? req : req.url;
+            return (
+              m!.get(key) ?? (key.startsWith("http") ? m!.get(new URL(key).pathname) : undefined)
+            );
+          }),
+        };
+      }),
+      keys: vi.fn(async () => Array.from(cacheStore.keys())),
+      delete: vi.fn(async (name: string) => cacheStore.delete(name)),
+    };
+
+    const swFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const urlStr = typeof input === "string" ? input : input.toString();
+      if (urlStr === "/contact") {
+        return new Response("<html><body>Contact RailKural</body></html>", {
+          status: 200,
+          headers: { "Content-Type": "text/html; charset=utf-8" },
+        });
+      }
+      return new Response(`ok:${urlStr}`, { status: 200 });
+    });
+
+    const swGlobal = {
+      location: { origin: "http://localhost:3000" },
+      caches: mockCaches,
+      clients: { claim: vi.fn(async () => {}) },
+      fetch: swFetch,
+      skipWaiting: vi.fn(async () => {}),
+      addEventListener: (type: string, cb: (ev: unknown) => void) => {
+        swListeners.set(type, cb);
+      },
+    };
+
+    const runner = new Function("self", "caches", "fetch", "Response", "URL", swSource);
+    runner(swGlobal, mockCaches, swFetch, Response, URL);
+
+    // /admin, /admin/login, and /api/public/config must never be intercepted
+    for (const excludedPath of ["/admin", "/admin/login", "/api/public/config"]) {
+      let intercepted = false;
+      swListeners.get("fetch")?.({
+        request: new Request(`http://localhost:3000${excludedPath}`),
+        respondWith: () => {
+          intercepted = true;
+        },
+      });
+      expect(intercepted).toBe(false);
+    }
+
+    // Install precaches /contact into railkural-shell-v4
+    let installPromise: Promise<void> = Promise.resolve();
+    swListeners.get("install")?.({
+      waitUntil: (p: Promise<void>) => {
+        installPromise = p;
+      },
+    });
+    await installPromise;
+    expect(cacheStore.get("railkural-shell-v4")?.has("/contact")).toBe(true);
+
+    // Offline navigation to /contact serves the cached /contact response
+    setOnlineState(false);
+    swFetch.mockRejectedValue(new TypeError("Offline"));
+    let contactNavPromise: Promise<Response> | null = null;
+    const contactReq = {
+      method: "GET",
+      mode: "navigate",
+      url: "http://localhost:3000/contact",
+      headers: new Headers(),
+    } as unknown as Request;
+    swListeners.get("fetch")?.({
+      request: contactReq,
+      respondWith: (p: Promise<Response>) => {
+        contactNavPromise = p;
+      },
+    });
+    expect(contactNavPromise).not.toBeNull();
+    const contactRes = await contactNavPromise!;
+    expect(contactRes.status).toBe(200);
+    expect(await contactRes.text()).toContain("Contact RailKural");
+
+    // Uncached navigation with no "/" fallback returns pitch-black 503 offline HTML
+    cacheStore.get("railkural-shell-v4")?.delete("/");
+    let fallbackPromise: Promise<Response> | null = null;
+    const uncachedReq = {
+      method: "GET",
+      mode: "navigate",
+      url: "http://localhost:3000/not-yet-cached",
+      headers: new Headers(),
+    } as unknown as Request;
+    swListeners.get("fetch")?.({
+      request: uncachedReq,
+      respondWith: (p: Promise<Response>) => {
+        fallbackPromise = p;
+      },
+    });
+    expect(fallbackPromise).not.toBeNull();
+    const fallbackRes = await fallbackPromise!;
+    expect(fallbackRes.status).toBe(503);
+    const fallbackHtml = await fallbackRes.text();
+    expect(fallbackHtml).toContain("#000000");
+    expect(fallbackHtml).toContain("#0a0a0a");
+    expect(fallbackHtml).toContain("#ffffff");
+    expect(fallbackHtml).toContain("#f59e0b");
+    expect(fallbackHtml).not.toContain("#101a33");
+    expect(fallbackHtml).not.toContain("#162241");
+  });
+
   it("caches TTS audio in IndexedDB with canonical keys, LRU eviction, per-item 10MB cap, corruption cleanup, QuotaExceeded handling, and isolated clear", async () => {
     const fakeIdb = createFakeIndexedDb();
     vi.stubGlobal("indexedDB", fakeIdb.factory);
@@ -682,7 +834,9 @@ describe("Phase 6 Step 7 – Full Offline PWA & Bounded TTS Audio Cache", () => 
     const keyTaSimran = await computeTtsCacheKey({ text: "Vanakkam", settings: taSettings });
     const keyTaKavitha = await computeTtsCacheKey({ text: "Vanakkam", settings: kavithaSettings });
     const keyHiSimran = await computeTtsCacheKey({ text: "Vanakkam", settings: hiSettings });
-    expect(new Set([keyTaSimran, keyTaKavitha, keyHiSimran]).size).toBe(3);
+    // Locked voice config coerces all ta-IN requests to simran (bulbul:v3), so taSimran === taKavitha !== hiSimran
+    expect(keyTaKavitha).toBe(keyTaSimran);
+    expect(new Set([keyTaSimran, keyTaKavitha, keyHiSimran]).size).toBe(2);
 
     // Reject oversized (>10MB) entry cleanly
     const oversizedBuf = new ArrayBuffer(MAX_TTS_CACHE_ENTRY_BYTES + 1024);
@@ -920,7 +1074,7 @@ describe("Phase 6 Step 7 – Full Offline PWA & Bounded TTS Audio Cache", () => 
     fireEvent.click(screen.getByRole("button", { name: /^Play$/i }));
     await waitFor(() => {
       expect(ttsCalls).toEqual([]);
-      expect(screen.getByTestId("voice-engine-detail").textContent).toContain("Cached offline");
+      expect(screen.queryByTestId("voice-engine-detail")).toBeNull();
       expect(screen.getByRole("status").textContent).toContain("Ready to speak");
     });
     expect(playedIntroSrcs.some((src) => src.includes("/audio/TRAN.mp3"))).toBe(true);
@@ -1135,5 +1289,427 @@ describe("Phase 6 Step 7 – Full Offline PWA & Bounded TTS Audio Cache", () => 
       expect(screen.getByTestId("pref-cache-count").textContent).toContain("0 clips");
     });
     expect(window.localStorage.getItem(STORAGE_KEYS.templates)).toContain("Keep Template");
+  });
+
+  it("Phase 8 – builds precache manifest including JS/CSS, logo, and favicon while excluding admin bundles", () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "rk-precache-"));
+    try {
+      const writeAsset = (rel: string, content = "ok") => {
+        const full = path.join(tmpRoot, rel);
+        fs.mkdirSync(path.dirname(full), { recursive: true });
+        fs.writeFileSync(full, content, "utf8");
+      };
+      writeAsset("assets/index-aaa111.js", "console.log('index')");
+      writeAsset("assets/styles-bbb222.css", "body{}");
+      writeAsset("assets/admin-zzz999.js", "console.log('admin')");
+      writeAsset("assets/aistudio/RailKural__Voice_of_Every_Station_eceaa4a9.png", "png");
+      writeAsset("favicon.png", "png");
+      writeAsset("favicon.svg", "<svg/>");
+      writeAsset("manifest.webmanifest", "{}");
+      writeAsset("pwa-192x192.png", "png");
+      writeAsset("pwa-512x512.png", "png");
+      writeAsset("pwa-maskable-512x512.png", "png");
+      writeAsset("apple-touch-icon.png", "png");
+      writeAsset("audio/TRAN.mp3", "mp3data");
+      writeAsset("fonts/IBMPlexMono-Regular.woff2", "font");
+
+      const manifest = collectProductionPrecacheAssets(tmpRoot);
+      expect(manifest.buildId).toMatch(/^[a-f0-9]{12}$/);
+      expect(manifest.missingRequired).toEqual([]);
+      expect(manifest.buildAssets).toContain("/assets/index-aaa111.js");
+      expect(manifest.buildAssets).toContain("/assets/styles-bbb222.css");
+      expect(manifest.buildAssets).toContain(
+        "/assets/aistudio/RailKural__Voice_of_Every_Station_eceaa4a9.png",
+      );
+      expect(manifest.buildAssets).toContain("/favicon.png");
+      expect(manifest.buildAssets).toContain("/audio/TRAN.mp3");
+      expect(manifest.buildAssets).toContain("/fonts/IBMPlexMono-Regular.woff2");
+      expect(manifest.buildAssets.some((a) => a.includes("admin-"))).toBe(false);
+
+      const template = fs.readFileSync(path.resolve(process.cwd(), "public/sw.js"), "utf8");
+      const builtSw = injectPrecacheManifestIntoSwSource(template, manifest);
+      expect(builtSw).toContain(`const BUILD_ID = "${manifest.buildId}"`);
+      expect(builtSw).toContain('"/assets/index-aaa111.js"');
+      expect(builtSw).toContain('"/assets/styles-bbb222.css"');
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("Phase 8 – handles safe v4 updates, visible precache/registration errors, trailing slashes, 5xx fallback, and TRAN.mp3 byte-range synthesis", async () => {
+    const templateSw = fs.readFileSync(path.resolve(process.cwd(), "public/sw.js"), "utf8");
+    const builtSw = injectPrecacheManifestIntoSwSource(templateSw, {
+      buildId: "test12345678",
+      buildAssets: [
+        "/assets/index-test123.js",
+        "/assets/styles-test123.css",
+        "/assets/aistudio/RailKural__Voice_of_Every_Station_eceaa4a9.png",
+        "/favicon.png",
+        "/audio/TRAN.mp3",
+      ],
+    });
+
+    // 1. Verify registration error is logged visibly and recorded in diagnostics
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: {
+        controller: null,
+        register: vi.fn(async () => {
+          throw new DOMException("SecurityError: blocked", "SecurityError");
+        }),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      },
+    });
+    const { registerRailKuralServiceWorker, getOfflineRuntimeDiagnostics } =
+      await import("@/lib/railkural/pwa");
+    const failedReg = await registerRailKuralServiceWorker();
+    expect(failedReg).toBeNull();
+    expect(warnSpy).toHaveBeenCalled();
+    expect(getOfflineRuntimeDiagnostics().lastRegistrationError).toContain("SecurityError");
+
+    // 2. Build simulated SW v4 environment with previous v3 asset cache and 2 open windows
+    const mp3Bytes = new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    const cacheStore = new Map<string, Map<string, Response>>([
+      [
+        "railkural-assets-v3",
+        new Map([["/assets/legacy-prev.js", new Response("legacy-ok", { status: 200 })]]),
+      ],
+      ["railkural-shell-v3", new Map([["/", new Response("old-shell", { status: 200 })]])],
+    ]);
+    const mockCaches = {
+      open: vi.fn(async (name: string) => {
+        let m = cacheStore.get(name);
+        if (!m) {
+          m = new Map();
+          cacheStore.set(name, m);
+        }
+        return {
+          put: vi.fn(async (req: RequestInfo, res: Response) => {
+            const key = typeof req === "string" ? req : req.url;
+            m!.set(key, res);
+          }),
+          match: vi.fn(async (req: RequestInfo) => {
+            const key = typeof req === "string" ? req : req.url;
+            const hit =
+              m!.get(key) ?? (key.startsWith("http") ? m!.get(new URL(key).pathname) : undefined);
+            return hit ? hit.clone() : undefined;
+          }),
+          keys: vi.fn(async () => Array.from(m!.keys())),
+          delete: vi.fn(async (key: string) => m!.delete(key)),
+        };
+      }),
+      keys: vi.fn(async () => Array.from(cacheStore.keys())),
+      delete: vi.fn(async (name: string) => cacheStore.delete(name)),
+    };
+
+    const swListeners = new Map<string, (ev: unknown) => void>();
+    const skipWaiting = vi.fn(async () => {});
+    const claim = vi.fn(async () => {});
+    const swFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const urlStr = typeof input === "string" ? input : input.toString();
+      if (urlStr === "/audio/TRAN.mp3") {
+        return new Response(mp3Bytes.slice(0).buffer, {
+          status: 200,
+          headers: { "Content-Type": "audio/mpeg" },
+        });
+      }
+      if (urlStr === "/contact") {
+        return new Response("<html><body>Contact Cached Page</body></html>", {
+          status: 200,
+          headers: { "Content-Type": "text/html; charset=utf-8" },
+        });
+      }
+      if (urlStr === "/assets/index-test123.js") {
+        return new Response("console.log('ok')", { status: 200 });
+      }
+      if (urlStr === "/assets/styles-test123.css") {
+        return new Response("body{color:white}", { status: 200 });
+      }
+      return new Response(`ok:${urlStr}`, { status: 200 });
+    });
+
+    const swSelf = {
+      location: { origin: "http://localhost:3000" },
+      registration: { active: null },
+      caches: mockCaches,
+      clients: {
+        claim,
+        matchAll: vi.fn(async () => [{ id: "win-1" }, { id: "win-2" }]),
+      },
+      skipWaiting,
+      addEventListener: (t: string, cb: (ev: unknown) => void) => swListeners.set(t, cb),
+    };
+    new Function("self", "caches", "fetch", "Response", "URL", builtSw)(
+      swSelf,
+      mockCaches,
+      swFetch,
+      Response,
+      URL,
+    );
+
+    // Install succeeds, caches all build assets + routes, and calls skipWaiting on first install
+    let installP: Promise<void> = Promise.resolve();
+    swListeners.get("install")?.({
+      waitUntil: (p: Promise<void>) => {
+        installP = p;
+      },
+    });
+    await installP;
+    expect(skipWaiting).toHaveBeenCalledTimes(1);
+    expect(cacheStore.get("railkural-assets-v4")?.has("/assets/index-test123.js")).toBe(true);
+    expect(cacheStore.get("railkural-assets-v4")?.has("/assets/styles-test123.css")).toBe(true);
+    expect(cacheStore.get("railkural-assets-v4")?.has("/favicon.png")).toBe(true);
+
+    // Activate deletes obsolete shell-v3 but retains railkural-assets-v3 while 2 windows are open
+    let activateP: Promise<void> = Promise.resolve();
+    swListeners.get("activate")?.({
+      waitUntil: (p: Promise<void>) => {
+        activateP = p;
+      },
+    });
+    await activateP;
+    expect(claim).toHaveBeenCalledTimes(1);
+    expect(cacheStore.has("railkural-shell-v3")).toBe(false);
+    expect(cacheStore.has("railkural-assets-v3")).toBe(true);
+
+    // Legacy hashed asset from v3 remains readable during transition
+    let legacyAssetP: Promise<Response> | null = null;
+    swListeners.get("fetch")?.({
+      request: {
+        method: "GET",
+        mode: "cors",
+        url: "http://localhost:3000/assets/legacy-prev.js",
+        headers: new Headers(),
+      },
+      respondWith: (p: Promise<Response>) => {
+        legacyAssetP = p;
+      },
+    });
+    expect(await (await legacyAssetP!).text()).toBe("legacy-ok");
+
+    // CLEANUP_LEGACY_CACHES removes railkural-assets-v3 safely when requested
+    let cleanupP: Promise<void> = Promise.resolve();
+    swListeners.get("message")?.({
+      data: { type: "CLEANUP_LEGACY_CACHES" },
+      waitUntil: (p: Promise<void>) => {
+        cleanupP = p;
+      },
+    });
+    await cleanupP;
+    expect(cacheStore.has("railkural-assets-v3")).toBe(false);
+
+    // Trailing slash /contact/ resolves to cached /contact offline
+    setOnlineState(false);
+    let slashP: Promise<Response> | null = null;
+    swListeners.get("fetch")?.({
+      request: {
+        method: "GET",
+        mode: "navigate",
+        url: "http://localhost:3000/contact/",
+        headers: new Headers(),
+      },
+      respondWith: (p: Promise<Response>) => {
+        slashP = p;
+      },
+    });
+    expect(await (await slashP!).text()).toContain("Contact Cached Page");
+
+    // Online HTTP 502 error falls back to cached page
+    setOnlineState(true);
+    swFetch.mockResolvedValueOnce(new Response("Bad Gateway", { status: 502 }));
+    let err5xxP: Promise<Response> | null = null;
+    swListeners.get("fetch")?.({
+      request: {
+        method: "GET",
+        mode: "navigate",
+        url: "http://localhost:3000/contact",
+        headers: new Headers(),
+      },
+      respondWith: (p: Promise<Response>) => {
+        err5xxP = p;
+      },
+    });
+    const res5xx = await err5xxP!;
+    expect(res5xx.status).toBe(200);
+    expect(await res5xx.text()).toContain("Contact Cached Page");
+
+    // Offline TRAN.mp3 single-byte Range request returns valid 206 Partial Content
+    setOnlineState(false);
+    let range206P: Promise<Response> | null = null;
+    swListeners.get("fetch")?.({
+      request: {
+        method: "GET",
+        mode: "no-cors",
+        url: "http://localhost:3000/audio/TRAN.mp3",
+        headers: new Headers({ Range: "bytes=2-5" }),
+      },
+      respondWith: (p: Promise<Response>) => {
+        range206P = p;
+      },
+    });
+    const range206 = await range206P!;
+    expect(range206.status).toBe(206);
+    expect(range206.headers.get("content-range")).toBe("bytes 2-5/10");
+    expect(range206.headers.get("content-length")).toBe("4");
+    expect(range206.headers.get("accept-ranges")).toBe("bytes");
+    expect(Array.from(new Uint8Array(await range206.arrayBuffer()))).toEqual([2, 3, 4, 5]);
+
+    // Offline TRAN.mp3 unsatisfiable Range returns 416
+    let range416P: Promise<Response> | null = null;
+    swListeners.get("fetch")?.({
+      request: {
+        method: "GET",
+        mode: "no-cors",
+        url: "http://localhost:3000/audio/TRAN.mp3",
+        headers: new Headers({ Range: "bytes=99-120" }),
+      },
+      respondWith: (p: Promise<Response>) => {
+        range416P = p;
+      },
+    });
+    const range416 = await range416P!;
+    expect(range416.status).toBe(416);
+    expect(range416.headers.get("content-range")).toBe("bytes */10");
+
+    // Shared parser edge cases
+    expect(parseSingleByteRange("bytes=-3", 10)).toEqual({
+      kind: "partial",
+      start: 7,
+      end: 9,
+      length: 3,
+      totalLength: 10,
+    });
+    expect(parseSingleByteRange("bytes=0-1, 4-5", 10)).toEqual({ kind: "ignore" });
+    expect(parseSingleByteRange("bytes=5-2", 10)).toEqual({
+      kind: "unsatisfiable",
+      totalLength: 10,
+    });
+
+    // Essential precache failure logs visibly, reports via GET_PRECACHE_STATUS, and fails install
+    const failSwListeners = new Map<string, (ev: unknown) => void>();
+    const failFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const urlStr = typeof input === "string" ? input : input.toString();
+      if (urlStr === "/assets/index-test123.js") {
+        return new Response("Not Found", { status: 404 });
+      }
+      return new Response("ok", { status: 200 });
+    });
+    new Function("self", "caches", "fetch", "Response", "URL", builtSw)(
+      {
+        location: { origin: "http://localhost:3000" },
+        registration: { active: null },
+        caches: mockCaches,
+        clients: { claim: vi.fn(async () => {}) },
+        skipWaiting: vi.fn(async () => {}),
+        addEventListener: (t: string, cb: (ev: unknown) => void) => failSwListeners.set(t, cb),
+      },
+      mockCaches,
+      failFetch,
+      Response,
+      URL,
+    );
+    let failInstallP: Promise<void> = Promise.resolve();
+    failSwListeners.get("install")?.({
+      waitUntil: (p: Promise<void>) => {
+        failInstallP = p;
+      },
+    });
+    await expect(failInstallP).rejects.toThrow(/Essential precache failed/);
+    expect(errSpy).toHaveBeenCalled();
+
+    const statusReplies: Array<{
+      report: { failed: Array<{ url: string; status: number | null }> };
+    }> = [];
+    failSwListeners.get("message")?.({
+      data: { type: "GET_PRECACHE_STATUS" },
+      ports: [
+        {
+          postMessage: (msg: (typeof statusReplies)[number]) => {
+            statusReplies.push(msg);
+          },
+        },
+      ],
+    });
+    expect(
+      statusReplies[0]?.report.failed.some(
+        (f) => f.url === "/assets/index-test123.js" && f.status === 404,
+      ),
+    ).toBe(true);
+  });
+
+  it("Phase 8 – caches published train catalogue under railkural.public-config.v1 and respects pwaOfflineEnabled=false", async () => {
+    // Existing user data must remain completely untouched
+    window.localStorage.setItem(STORAGE_KEYS.customTrains, JSON.stringify([{ number: "09999" }]));
+    window.localStorage.setItem(STORAGE_KEYS.favouriteTrains, JSON.stringify(["12637"]));
+
+    // Pre-seed cached snapshot with pwaOfflineEnabled=false -> must NOT be used offline
+    window.localStorage.setItem(
+      PUBLIC_CONFIG_CACHE_KEY,
+      JSON.stringify({
+        configured: true,
+        adsEnabled: false,
+        settings: {
+          websiteName: "RailKural",
+          websiteTagline: "The Voice of Every Station",
+          maintenanceMode: false,
+          publicWebsiteNotice: "",
+          defaultDisplayMode: "3d",
+          publicWebsiteStatus: "operational",
+          features: {
+            station3dEnabled: true,
+            station2dEnabled: true,
+            autoCameraEnabled: true,
+            ledBoardsEnabled: true,
+            platformAmbienceEnabled: true,
+            introChimeEnabled: true,
+            publicTrainFinderEnabled: true,
+            publicConsoleEnabled: true,
+            pwaOfflineEnabled: false,
+          },
+          updatedAt: null,
+        },
+        trains: [
+          {
+            number: "22999",
+            name: "Should Stay Hidden Offline",
+            origin: "Chennai",
+            destination: "Erode",
+            via: [],
+            departs: "--:--",
+            arrives: "--:--",
+            platform: null,
+            coaches: [],
+          },
+        ],
+        announcements: [],
+        fetchedAt: new Date().toISOString(),
+      }),
+    );
+
+    setOnlineState(false);
+    const { usePublicConfig } = await import("@/lib/railkural/public-config");
+    function Probe() {
+      const cfg = usePublicConfig();
+      return (
+        <div data-testid="cfg-probe">
+          {cfg.isUsingCachedData ? "cached" : "live"}|{cfg.publishedTrains.length}
+        </div>
+      );
+    }
+
+    render(
+      <PublicConfigProvider>
+        <Probe />
+      </PublicConfigProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("cfg-probe").textContent).toBe("live|0");
+    });
+    expect(window.localStorage.getItem(STORAGE_KEYS.customTrains)).toContain("09999");
+    expect(window.localStorage.getItem(STORAGE_KEYS.favouriteTrains)).toContain("12637");
   });
 });

@@ -1,15 +1,5 @@
-import {
-  Copy,
-  Download,
-  FileText,
-  Link2,
-  Pause,
-  Play,
-  RefreshCw,
-  Square,
-  Volume2,
-} from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Copy, Download, FileText, Link2, Pause, Play, Square, Volume2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -17,7 +7,6 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import {
   getOrderedLanguages,
-  LANGUAGE_ORDER,
   LANGUAGES,
   typeInfo,
   validateForm,
@@ -30,8 +19,6 @@ import {
   triggerBlobDownload,
 } from "@/lib/railkural/export";
 import { buildSharePresetUrl } from "@/lib/railkural/share";
-import { getTamilVoices, languageTag, TAMIL_UNAVAILABLE_MESSAGE } from "@/lib/railkural/speech";
-import { FEMALE_AUDITION_CATALOG } from "@/lib/railkural/speech-engine";
 import { useRailKural } from "@/lib/railkural/store";
 import type { Language } from "@/lib/railkural/types";
 
@@ -53,11 +40,7 @@ export function OutputPanel() {
     ambienceEnabled,
     ambienceLevel,
     paEffectsEnabled,
-    auditionVoices,
-    setAuditionVoice,
     audioSession,
-    browserVoices,
-    refreshBrowserSpeechVoices,
     playAudio,
     pauseAudio,
     resumeAudio,
@@ -88,20 +71,7 @@ export function OutputPanel() {
   const playback = audioSession.status;
   const isPlayingIntro = audioSession.isPlayingIntro;
   const currentSection = audioSession.sectionIndex;
-  const engineMode = audioSession.engineMode;
-  const activeProvider = audioSession.activeProvider;
-  const engineDetail = audioSession.engineDetail;
   const speechError = audioSession.speechError;
-  const voices = browserVoices;
-
-  const selectAuditionVoice = (lang: Language, speakerId: string) => {
-    stopAudio();
-    setAuditionVoice(lang, speakerId);
-  };
-
-  const refreshVoices = () => {
-    refreshBrowserSpeechVoices();
-  };
 
   const play = () => playAudio();
   const pause = () => pauseAudio();
@@ -141,7 +111,6 @@ export function OutputPanel() {
         ambienceEnabled,
         ambienceLevel,
         paEffectsEnabled,
-        auditionVoices,
         signal: controller.signal,
       });
       triggerBlobDownload(result.blob, result.filename);
@@ -191,7 +160,7 @@ export function OutputPanel() {
     try {
       const origin =
         typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
-      const url = buildSharePresetUrl(targetForm, origin, auditionVoices);
+      const url = buildSharePresetUrl(targetForm, origin);
       await navigator.clipboard.writeText(url);
       toast.success("Share link copied.");
     } catch (error) {
@@ -204,33 +173,26 @@ export function OutputPanel() {
     }
   };
 
-  const tamilVoices = getTamilVoices(voices);
   const active = generated?.script.sections[currentSection];
-  const effectiveVoice = generated && !isStale ? generated.form.voice : form.voice;
-  const activeLanguages = new Set<Language>(
-    generated && !isStale
-      ? generated.script.sections
-          .map((section) => section.id)
-          .filter((id): id is Language => id === "ta" || id === "en" || id === "hi")
-      : form.languages,
-  );
-  const orderedLanguages = getOrderedLanguages(Array.from(activeLanguages));
-  const sequenceDisplay =
-    orderedLanguages.length > 0
-      ? orderedLanguages
-          .map((lang) => (LANGUAGES.find((item) => item.id === lang)?.label ?? lang).toUpperCase())
-          .join(" → ")
-      : "No language selected";
-  const allFemaleSimranDefault =
-    effectiveVoice === "female" &&
-    auditionVoices.ta === "simran" &&
-    auditionVoices.en === "simran" &&
-    auditionVoices.hi === "simran";
-  const hasAnyBulbulV4Selected =
-    effectiveVoice === "female" &&
-    (auditionVoices.ta === "default" ||
-      auditionVoices.en === "default" ||
-      auditionVoices.hi === "default");
+  const { orderedLanguages, sequenceDisplay } = useMemo(() => {
+    const langSet = new Set<Language>(
+      generated && !isStale
+        ? generated.script.sections
+            .map((section) => section.id)
+            .filter((id): id is Language => id === "ta" || id === "en" || id === "hi")
+        : form.languages,
+    );
+    const ordered = getOrderedLanguages(Array.from(langSet));
+    const display =
+      ordered.length > 0
+        ? ordered
+            .map((lang) =>
+              (LANGUAGES.find((item) => item.id === lang)?.label ?? lang).toUpperCase(),
+            )
+            .join(" → ")
+        : "No language selected";
+    return { orderedLanguages: ordered, sequenceDisplay: display };
+  }, [form.languages, generated, isStale]);
 
   const status = !generated
     ? {
@@ -265,37 +227,8 @@ export function OutputPanel() {
             : {
                 dot: "bg-go",
                 text: "Ready to speak",
-                detail:
-                  effectiveVoice === "female"
-                    ? "Press Play for Sarvam Bulbul v3 (Simran) PA audio or browser voice fallback."
-                    : "Press Play for Sarvam Bulbul V4 Flash PA audio or browser voice fallback.",
+                detail: "Press Play to hear the announcement with railway PA processing.",
               };
-
-  const engineModeLabel =
-    engineMode === "sarvam"
-      ? activeProvider === "bulbul:v3"
-        ? "Active engine: Sarvam Bulbul v3 · Railway PA"
-        : "Active engine: Sarvam Bulbul V4 Flash · Railway PA"
-      : engineMode === "browser-fallback"
-        ? "Active engine: Browser SpeechSynthesis fallback"
-        : effectiveVoice === "female"
-          ? allFemaleSimranDefault
-            ? "Primary: Sarvam Bulbul v3 (Simran) · Browser fallback ready"
-            : "Primary: Sarvam Bulbul v3 / v4 Flash · Browser fallback ready"
-          : "Primary: Sarvam Bulbul V4 Flash · Browser fallback ready";
-
-  const configuredSpeakerSummary =
-    effectiveVoice === "female"
-      ? LANGUAGE_ORDER.filter((lang) => activeLanguages.size === 0 || activeLanguages.has(lang))
-          .map((lang) => {
-            const persona = auditionVoices[lang];
-            const langCode = languageTag(lang);
-            return persona === "default"
-              ? `${langCode}: default (bulbul:v4-flash)`
-              : `${langCode}: ${persona} (bulbul:v3)`;
-          })
-          .join(" · ")
-      : "Male profile (bulbul:v4-flash)";
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:gap-6">
@@ -311,8 +244,7 @@ export function OutputPanel() {
           <div className="grid gap-4" data-testid="script-preview">
             <p className="text-xs text-muted-foreground">
               {typeInfo(generated.form.type).label} · {generated.form.trainNumber}{" "}
-              {generated.form.trainName} · {generated.form.voice === "male" ? "Male" : "Female"}{" "}
-              voice preference · {sequenceDisplay}
+              {generated.form.trainName} · {sequenceDisplay}
             </p>
             {generated.script.sections.map((section, sectionIndex) => {
               const isActive = playback === "playing" && currentSection === sectionIndex;
@@ -321,10 +253,10 @@ export function OutputPanel() {
                   key={section.id}
                   aria-current={isActive ? "true" : undefined}
                   data-speaking={isActive ? "true" : "false"}
-                  className={`rounded-xl border p-4 transition-all duration-200 ${
+                  className={`rounded-md border p-4 transition-colors duration-150 ${
                     isActive
-                      ? "border-primary bg-primary/10 ring-2 ring-primary shadow-md"
-                      : "bg-secondary/40"
+                      ? "border-primary bg-secondary ring-1 ring-primary"
+                      : "border-border bg-secondary"
                   }`}
                 >
                   <p className="mb-2 flex items-center gap-2 font-display text-[11px] font-semibold tracking-[0.2em] text-primary uppercase">
@@ -348,7 +280,7 @@ export function OutputPanel() {
             })}
           </div>
         ) : (
-          <p className="rounded-xl border border-dashed p-6 text-sm text-muted-foreground">
+          <p className="rounded-md border border-dashed border-border bg-secondary p-6 text-sm text-muted-foreground">
             Your announcement script appears here once you press Generate Announcement.
           </p>
         )}
@@ -357,23 +289,23 @@ export function OutputPanel() {
       <Panel title="Audio player">
         <div
           role="status"
-          className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-xl border bg-secondary/40 p-3"
+          className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-md border border-border bg-secondary p-3"
         >
           <span className={`mt-1.5 size-2.5 rounded-full ${status.dot}`} />
           <div className="min-w-0">
-            <p className="text-sm font-semibold">{status.text}</p>
+            <p className="text-sm font-semibold text-foreground">{status.text}</p>
             <p className="text-xs text-muted-foreground">{status.detail}</p>
           </div>
         </div>
 
         <div
           data-testid="language-sequence"
-          className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-secondary/30 px-3 py-2"
+          className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-secondary px-3 py-2"
         >
           <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
             Language sequence
           </span>
-          <span className="font-display text-xs font-semibold tracking-wider text-primary">
+          <span className="font-mono text-xs font-semibold tracking-wider text-primary">
             {sequenceDisplay}
           </span>
         </div>
@@ -381,11 +313,11 @@ export function OutputPanel() {
         {pwaStatus.networkStatus === "offline" ? (
           <div
             data-testid="offline-audio-notice"
-            className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-foreground"
+            className="mt-3 rounded-md border border-warning/60 bg-secondary p-3 text-xs text-foreground"
           >
-            <strong className="font-semibold">Offline mode:</strong> Cached Sarvam audio, TRAN
+            <strong className="font-semibold text-warning">Offline mode:</strong> Cached audio, TRAN
             chime, station ambience, and <code className="font-mono">.txt</code> script export work
-            offline. Synthesizing new uncached voices requires internet access.
+            offline. Generating new uncached announcements requires internet access.
           </div>
         ) : null}
 
@@ -393,170 +325,13 @@ export function OutputPanel() {
           <div
             role="alert"
             data-testid="speech-error"
-            className="mt-3 rounded-xl border border-destructive/50 bg-destructive/10 p-3 text-xs font-medium text-destructive"
+            className="mt-3 rounded-md border border-stop/60 bg-secondary p-3 text-xs font-medium text-stop"
           >
             {speechError}
           </div>
         ) : null}
 
-        <div className="mt-4 rounded-xl border bg-secondary/30 p-3">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-medium text-muted-foreground">VOICE ENGINE</p>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-6 px-2 text-xs"
-              onClick={refreshVoices}
-              aria-label="Refresh browser voices"
-            >
-              <RefreshCw className="mr-1 size-3" aria-hidden="true" />
-              Refresh
-            </Button>
-          </div>
-          <p className="mt-1 text-sm font-medium" data-testid="voice-engine-mode">
-            {engineModeLabel}
-          </p>
-          {engineDetail ? (
-            <p className="mt-0.5 text-xs text-muted-foreground" data-testid="voice-engine-detail">
-              {engineDetail}
-            </p>
-          ) : null}
-          <p
-            className="mt-1 font-mono text-[11px] text-muted-foreground"
-            data-testid="active-speaker-diagnostics"
-          >
-            {configuredSpeakerSummary}
-          </p>
-          <p className="mt-2 text-xs text-muted-foreground">
-            {voices.length
-              ? `${voices.length} browser fallback voices available`
-              : "No browser fallback voices reported yet; press Play or Refresh to inspect."}
-          </p>
-          <div
-            className="mt-2 border-t border-border/60 pt-2"
-            data-testid="tamil-voice-diagnostics"
-          >
-            <p className="text-[11px] font-medium text-muted-foreground">
-              Available Tamil voices ({tamilVoices.length})
-            </p>
-            {tamilVoices.length > 0 ? (
-              <ul className="mt-1 space-y-1 text-xs">
-                {tamilVoices.map((voice) => (
-                  <li
-                    key={`${voice.voiceURI}-${voice.name}-${voice.lang}`}
-                    className="flex items-center justify-between gap-2"
-                  >
-                    <span className="truncate font-medium">{voice.name}</span>
-                    <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
-                      {voice.lang}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-1 text-xs text-muted-foreground">
-                {voices.length > 0
-                  ? TAMIL_UNAVAILABLE_MESSAGE
-                  : "Press Play or Refresh to inspect installed Tamil voices."}
-              </p>
-            )}
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">
-            {effectiveVoice === "female" ? "Female" : "Male"} is a preference; browser fallback
-            gender depends on installed voice metadata.
-          </p>
-        </div>
-
-        <div
-          className="mt-3 rounded-xl border bg-secondary/30 p-3"
-          data-testid="female-voice-audition"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-medium text-muted-foreground">
-              SIMRAN – DEFAULT FEMALE VOICE
-            </p>
-            <span className="font-mono text-[11px] text-muted-foreground">
-              {hasAnyBulbulV4Selected
-                ? "Alternative · includes Default (v4)"
-                : "Bulbul v3 · pace 0.90 · temp 0.40"}
-            </span>
-          </div>
-          {effectiveVoice === "male" ? (
-            <p className="mt-1.5 text-xs text-muted-foreground">
-              Male voice is active — existing Sarvam male configuration is preserved. Switch Voice
-              to Female in the console to use Simran or audition other female personas.
-            </p>
-          ) : (
-            <div className="mt-2 space-y-2">
-              {(
-                [
-                  { lang: "ta", title: "Tamil (ta-IN)" },
-                  { lang: "hi", title: "Hindi (hi-IN)" },
-                  { lang: "en", title: "English (en-IN)" },
-                ] as const
-              ).map(({ lang, title }) => {
-                const selected = auditionVoices[lang];
-                const isEnabled = activeLanguages.has(lang);
-                return (
-                  <div
-                    key={lang}
-                    className={`flex flex-wrap items-center justify-between gap-1.5 ${
-                      isEnabled ? "" : "opacity-60"
-                    }`}
-                  >
-                    <span className="text-xs font-medium text-muted-foreground">{title}</span>
-                    <div className="flex flex-wrap gap-1">
-                      {FEMALE_AUDITION_CATALOG[lang].map((option) => {
-                        const isSelected = selected === option.id;
-                        const isDefault = option.id === "simran";
-                        return (
-                          <button
-                            key={option.id}
-                            type="button"
-                            title={`${option.label} — ${option.styleHint} (Bulbul v3)`}
-                            aria-pressed={isSelected}
-                            aria-label={`${title} female voice ${option.label}`}
-                            data-testid={`audition-${lang}-${option.id}`}
-                            onClick={() => selectAuditionVoice(lang, option.id)}
-                            className={`cursor-pointer rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden ${
-                              isSelected
-                                ? "border-primary bg-primary/15 text-primary"
-                                : "border-border bg-background/60 text-muted-foreground hover:text-foreground"
-                            }`}
-                          >
-                            {isDefault ? `${option.label} (Default)` : option.label}
-                          </button>
-                        );
-                      })}
-                      <button
-                        type="button"
-                        aria-pressed={selected === "default"}
-                        aria-label={`${title} female voice Default (v4)`}
-                        data-testid={`audition-${lang}-default`}
-                        onClick={() => selectAuditionVoice(lang, "default")}
-                        className={`cursor-pointer rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden ${
-                          selected === "default"
-                            ? "border-primary bg-primary/15 text-primary"
-                            : "border-border bg-background/60 text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        Default (v4)
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-              <p className="text-[11px] text-muted-foreground">
-                {allFemaleSimranDefault
-                  ? "Simran (Bulbul v3) is selected automatically for Tamil, English and Hindi. Switch to Default (v4) or another persona anytime."
-                  : "Alternative female persona or Default (v4) active — click Simran to restore the default female voice."}
-              </p>
-            </div>
-          )}
-        </div>
-
-        <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border bg-secondary/30 p-3">
+        <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-border bg-secondary p-3">
           <label htmlFor="announcement-intro-sound" className="min-w-0 text-sm">
             <span className="font-medium">Announcement Intro Sound</span>
             <span className="block text-xs text-muted-foreground">
@@ -600,7 +375,7 @@ export function OutputPanel() {
           >
             <Square aria-hidden="true" />
           </Button>
-          <div className="grid min-w-40 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 pl-2">
+          <div className="grid min-w-[11rem] flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 pl-0 sm:pl-2">
             <Volume2 className="size-4 text-muted-foreground" aria-hidden="true" />
             <Slider
               aria-label="Volume"
@@ -617,7 +392,7 @@ export function OutputPanel() {
         </div>
 
         <div
-          className="mt-4 grid gap-2.5 rounded-xl border bg-secondary/30 p-3"
+          className="mt-4 grid gap-2.5 rounded-md border border-border bg-secondary p-3"
           data-testid="export-share-section"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -659,7 +434,7 @@ export function OutputPanel() {
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="h-8 flex-1 text-xs"
+                  className="h-9 min-w-[6.75rem] flex-1 whitespace-nowrap text-xs sm:h-8"
                   data-testid={`export-wav-${lang}`}
                   disabled={!generated || isStale || isExporting}
                   onClick={() => void handleAudioExport(lang)}
@@ -699,17 +474,16 @@ export function OutputPanel() {
             <div
               role="alert"
               data-testid="export-error"
-              className="rounded-lg border border-destructive/50 bg-destructive/10 p-2.5 text-xs font-medium text-destructive"
+              className="rounded-md border border-stop/60 bg-background p-2.5 text-xs font-medium text-stop"
             >
               {exportError}
             </div>
           ) : null}
         </div>
 
-        <p className="mt-4 rounded-xl border border-dashed p-3 text-xs leading-relaxed text-muted-foreground">
-          Server-side Sarvam Bulbul v3 (Simran default female) and Bulbul V4 Flash audio is
-          processed through a Web Audio railway PA chain with procedural station ambience while
-          speaking, with built-in browser speech synthesis as an automatic fallback.
+        <p className="mt-4 rounded-md border border-dashed border-border p-3 text-xs leading-relaxed text-muted-foreground">
+          Announcement audio is processed through a Web Audio railway PA chain with procedural
+          station ambience while speaking, with automatic browser speech fallback when offline.
         </p>
       </Panel>
     </div>

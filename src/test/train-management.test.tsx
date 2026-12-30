@@ -124,7 +124,7 @@ describe("Phase 6 Step 3: Favourite & Recent Trains + Train Editor", () => {
   it("tracks recent trains newest-first, deduplicates/reorders, and caps at 10 entries", async () => {
     let latestStore!: ReturnType<typeof useRailKural>;
     const customList = Array.from({ length: 8 }, (_, idx) =>
-      makeCustomTrain(String(16101 + idx), `Express ${16101 + idx}`),
+      makeCustomTrain(String(16901 + idx), `Express ${16901 + idx}`),
     );
     window.localStorage.setItem(STORAGE_KEYS.customTrains, JSON.stringify(customList));
 
@@ -152,12 +152,12 @@ describe("Phase 6 Step 3: Favourite & Recent Trains + Train Editor", () => {
       "12634",
       "12635",
       "12636",
-      "16101",
-      "16102",
-      "16103",
-      "16104",
-      "16105",
-      "16106",
+      "16901",
+      "16902",
+      "16903",
+      "16904",
+      "16905",
+      "16906",
     ];
     for (const num of sequence) {
       const target =
@@ -169,7 +169,7 @@ describe("Phase 6 Step 3: Favourite & Recent Trains + Train Editor", () => {
     }
 
     expect(latestStore.recentTrains).toHaveLength(10);
-    expect(latestStore.recentTrains[0]).toBe("16106");
+    expect(latestStore.recentTrains[0]).toBe("16906");
     expect(latestStore.recentTrains).not.toContain("12631");
     expect(latestStore.recentTrains).not.toContain("12632");
 
@@ -189,11 +189,11 @@ describe("Phase 6 Step 3: Favourite & Recent Trains + Train Editor", () => {
   });
 
   it("filters Train Finder by All, Favourites, Recent, and Custom combined with search", async () => {
-    const custom1 = makeCustomTrain("16101", "Boat Mail");
-    const custom2 = makeCustomTrain("16102", "Sethu Express");
+    const custom1 = makeCustomTrain("16901", "Boat Mail");
+    const custom2 = makeCustomTrain("16902", "Sethu Express");
     window.localStorage.setItem(STORAGE_KEYS.customTrains, JSON.stringify([custom1, custom2]));
-    window.localStorage.setItem(STORAGE_KEYS.favouriteTrains, JSON.stringify(["16101", "12635"]));
-    window.localStorage.setItem(STORAGE_KEYS.recentTrains, JSON.stringify(["16102", "12631"]));
+    window.localStorage.setItem(STORAGE_KEYS.favouriteTrains, JSON.stringify(["16901", "12635"]));
+    window.localStorage.setItem(STORAGE_KEYS.recentTrains, JSON.stringify(["16902", "12631"]));
 
     render(
       <RailKuralProvider>
@@ -226,7 +226,7 @@ describe("Phase 6 Step 3: Favourite & Recent Trains + Train Editor", () => {
     expect(screen.getByText("12631")).toBeInTheDocument();
     expect(screen.queryByText("Boat Mail")).not.toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Search trains"), { target: { value: "16102" } });
+    fireEvent.change(screen.getByLabelText("Search trains"), { target: { value: "16902" } });
     expect(screen.getByText("Sethu Express")).toBeInTheDocument();
     expect(screen.queryByText("12631")).not.toBeInTheDocument();
 
@@ -243,11 +243,11 @@ describe("Phase 6 Step 3: Favourite & Recent Trains + Train Editor", () => {
   });
 
   it("edits and persists custom trains, supports Cancel, and prevents duplicate or built-in collisions", async () => {
-    const custom1 = makeCustomTrain("16101", "Boat Mail");
-    const custom2 = makeCustomTrain("16102", "Sethu Express");
+    const custom1 = makeCustomTrain("16901", "Boat Mail");
+    const custom2 = makeCustomTrain("16902", "Sethu Express");
     window.localStorage.setItem(STORAGE_KEYS.customTrains, JSON.stringify([custom1, custom2]));
-    window.localStorage.setItem(STORAGE_KEYS.favouriteTrains, JSON.stringify(["16101"]));
-    window.localStorage.setItem(STORAGE_KEYS.recentTrains, JSON.stringify(["16101"]));
+    window.localStorage.setItem(STORAGE_KEYS.favouriteTrains, JSON.stringify(["16901"]));
+    window.localStorage.setItem(STORAGE_KEYS.recentTrains, JSON.stringify(["16901"]));
 
     const first = render(
       <RailKuralProvider>
@@ -256,7 +256,7 @@ describe("Phase 6 Step 3: Favourite & Recent Trains + Train Editor", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId("edit-train-16101")).toBeInTheDocument();
+      expect(screen.getByTestId("edit-train-16901")).toBeInTheDocument();
     });
 
     // Built-in demo trains have NO edit or delete buttons
@@ -264,16 +264,16 @@ describe("Phase 6 Step 3: Favourite & Recent Trains + Train Editor", () => {
     expect(screen.queryByTestId("delete-train-12631")).not.toBeInTheDocument();
 
     // Duplicate check on Add a train
-    fireEvent.change(screen.getByLabelText("Train number"), { target: { value: "16101" } });
+    fireEvent.change(screen.getByLabelText("Train number"), { target: { value: "16901" } });
     fireEvent.change(screen.getByLabelText("Train name"), { target: { value: "Dup Train" } });
     fireEvent.change(screen.getByLabelText("Origin station"), { target: { value: "A" } });
     fireEvent.change(screen.getByLabelText("Destination station"), { target: { value: "B" } });
     fireEvent.click(screen.getByRole("button", { name: /Save train/i }));
     expect(screen.getByTestId("add-train-error")).toHaveTextContent("already exists");
 
-    // Open inline editor for 16101 -> Cancel without saving
-    fireEvent.click(screen.getByTestId("edit-train-16101"));
-    const editForm = screen.getByTestId("edit-form-16101");
+    // Open inline editor for 16901 -> Cancel without saving
+    fireEvent.click(screen.getByTestId("edit-train-16901"));
+    const editForm = screen.getByTestId("edit-form-16901");
     fireEvent.change(within(editForm).getByLabelText("Edit train name"), {
       target: { value: "Temporary Name" },
     });
@@ -281,28 +281,28 @@ describe("Phase 6 Step 3: Favourite & Recent Trains + Train Editor", () => {
     expect(screen.getByText("Boat Mail")).toBeInTheDocument();
     expect(screen.queryByText("Temporary Name")).not.toBeInTheDocument();
 
-    // Edit 16101 -> try duplicate 16102 -> rejected
-    fireEvent.click(screen.getByTestId("edit-train-16101"));
-    const editForm2 = screen.getByTestId("edit-form-16101");
+    // Edit 16901 -> try duplicate 16902 -> rejected
+    fireEvent.click(screen.getByTestId("edit-train-16901"));
+    const editForm2 = screen.getByTestId("edit-form-16901");
     fireEvent.change(within(editForm2).getByLabelText("Edit train number"), {
-      target: { value: "16102" },
+      target: { value: "16902" },
     });
     fireEvent.click(within(editForm2).getByRole("button", { name: /Save changes/i }));
     expect(screen.getByTestId("edit-train-error")).toHaveTextContent("already exists");
 
-    // Edit 16101 -> try built-in 12631 -> rejected
+    // Edit 16901 -> try built-in 12631 -> rejected
     fireEvent.change(within(editForm2).getByLabelText("Edit train number"), {
       target: { value: "12631" },
     });
     fireEvent.click(within(editForm2).getByRole("button", { name: /Save changes/i }));
     expect(screen.getByTestId("edit-train-error")).toHaveTextContent("reserved");
 
-    // Valid edit updating number 16101 -> 16109 and name/origin/via/coaches/platform
+    // Valid edit updating number 16901 -> 16909 and name/origin/via/coaches/platform
     fireEvent.change(within(editForm2).getByLabelText("Edit train number"), {
-      target: { value: "16109" },
+      target: { value: "16909" },
     });
     fireEvent.change(within(editForm2).getByLabelText("Edit train name"), {
-      target: { value: "Rameswaram Express" },
+      target: { value: "Coastal Test Express" },
     });
     fireEvent.change(within(editForm2).getByLabelText("Edit origin station"), {
       target: { value: "Tambaram" },
@@ -318,8 +318,8 @@ describe("Phase 6 Step 3: Favourite & Recent Trains + Train Editor", () => {
     });
     fireEvent.click(within(editForm2).getByRole("button", { name: /Save changes/i }));
 
-    expect(screen.getByText("Rameswaram Express")).toBeInTheDocument();
-    expect(screen.getByText("16109")).toBeInTheDocument();
+    expect(screen.getByText("Coastal Test Express")).toBeInTheDocument();
+    expect(screen.getByText("16909")).toBeInTheDocument();
 
     // Reload and verify custom train edit + migrated favourite/recent numbers persisted
     first.unmount();
@@ -331,21 +331,21 @@ describe("Phase 6 Step 3: Favourite & Recent Trains + Train Editor", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("Rameswaram Express")).toBeInTheDocument();
+      expect(screen.getByText("Coastal Test Express")).toBeInTheDocument();
     });
-    expect(screen.getByTestId("favourite-toggle-16109")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("favourite-toggle-16909")).toHaveAttribute("aria-pressed", "true");
     const recents = JSON.parse(
       window.localStorage.getItem(STORAGE_KEYS.recentTrains) ?? "[]",
     ) as string[];
-    expect(recents).toContain("16109");
-    expect(recents).not.toContain("16101");
+    expect(recents).toContain("16909");
+    expect(recents).not.toContain("16901");
   });
 
   it("protects built-in trains in store and deletes custom trains with confirmation while cleaning favourites/recents", async () => {
-    const custom1 = makeCustomTrain("16101", "Boat Mail");
+    const custom1 = makeCustomTrain("16901", "Boat Mail");
     window.localStorage.setItem(STORAGE_KEYS.customTrains, JSON.stringify([custom1]));
-    window.localStorage.setItem(STORAGE_KEYS.favouriteTrains, JSON.stringify(["16101", "12635"]));
-    window.localStorage.setItem(STORAGE_KEYS.recentTrains, JSON.stringify(["16101", "12635"]));
+    window.localStorage.setItem(STORAGE_KEYS.favouriteTrains, JSON.stringify(["16901", "12635"]));
+    window.localStorage.setItem(STORAGE_KEYS.recentTrains, JSON.stringify(["16901", "12635"]));
 
     let storeRef!: ReturnType<typeof useRailKural>;
     render(
@@ -370,14 +370,14 @@ describe("Phase 6 Step 3: Favourite & Recent Trains + Train Editor", () => {
     );
 
     // Click Delete -> shows confirmation step; Cancel keeps train
-    fireEvent.click(screen.getByTestId("delete-train-16101"));
-    const dialog = screen.getByRole("alertdialog", { name: /Confirm delete train 16101/i });
+    fireEvent.click(screen.getByTestId("delete-train-16901"));
+    const dialog = screen.getByRole("alertdialog", { name: /Confirm delete train 16901/i });
     fireEvent.click(within(dialog).getByRole("button", { name: /Cancel/i }));
     expect(screen.getByText("Boat Mail")).toBeInTheDocument();
 
     // Confirm delete removes custom train + cleans its favourite & recent entries while keeping demo train 12635
-    fireEvent.click(screen.getByTestId("delete-train-16101"));
-    const dialog2 = screen.getByRole("alertdialog", { name: /Confirm delete train 16101/i });
+    fireEvent.click(screen.getByTestId("delete-train-16901"));
+    const dialog2 = screen.getByRole("alertdialog", { name: /Confirm delete train 16901/i });
     fireEvent.click(within(dialog2).getByRole("button", { name: /Confirm delete/i }));
 
     expect(screen.queryByText("Boat Mail")).not.toBeInTheDocument();
@@ -419,9 +419,9 @@ describe("Phase 6 Step 3: Favourite & Recent Trains + Train Editor", () => {
   });
 
   it("keeps favourites, recents, and custom trains consistent during SSR hydration and Preferences factory reset", async () => {
-    const custom1 = makeCustomTrain("16101", "Boat Mail");
+    const custom1 = makeCustomTrain("16901", "Boat Mail");
     window.localStorage.setItem(STORAGE_KEYS.customTrains, JSON.stringify([custom1]));
-    window.localStorage.setItem(STORAGE_KEYS.favouriteTrains, JSON.stringify(["16101"]));
+    window.localStorage.setItem(STORAGE_KEYS.favouriteTrains, JSON.stringify(["16901"]));
     window.localStorage.setItem(STORAGE_KEYS.recentTrains, JSON.stringify(["12635"]));
     window.localStorage.setItem(STORAGE_KEYS.preferences, JSON.stringify({ volume: 50 }));
 
@@ -459,7 +459,7 @@ describe("Phase 6 Step 3: Favourite & Recent Trains + Train Editor", () => {
 
     try {
       await waitFor(() => {
-        expect(container.querySelector('[data-testid="quick-favourite-16101"]')).not.toBeNull();
+        expect(container.querySelector('[data-testid="quick-favourite-16901"]')).not.toBeNull();
         expect(container.querySelector('[data-testid="quick-recent-12635"]')).not.toBeNull();
         expect(container.querySelector('[data-testid="pref-volume-value"]')?.textContent).toBe(
           "50%",
@@ -475,7 +475,7 @@ describe("Phase 6 Step 3: Favourite & Recent Trains + Train Editor", () => {
       fireEvent.click(resetButton!);
 
       expect(container.querySelector('[data-testid="pref-volume-value"]')?.textContent).toBe("80%");
-      expect(container.querySelector('[data-testid="quick-favourite-16101"]')).not.toBeNull();
+      expect(container.querySelector('[data-testid="quick-favourite-16901"]')).not.toBeNull();
       expect(container.querySelector('[data-testid="quick-recent-12635"]')).not.toBeNull();
     } finally {
       await act(async () => {

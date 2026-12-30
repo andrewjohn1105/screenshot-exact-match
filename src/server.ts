@@ -2,6 +2,25 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError, isClientAbortError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import {
+  buildSecurityHeaders,
+  extractSecurityHeaderOptions,
+} from "./lib/railkural/request-security";
+
+function applySecurityHeaders(response: Response, request: Request): Response {
+  const securityHeaders = buildSecurityHeaders(
+    extractSecurityHeaderOptions(request.url, (name) => request.headers.get(name)),
+  );
+  const headers = new Headers(response.headers);
+  for (const [key, value] of Object.entries(securityHeaders)) {
+    headers.set(key, value);
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -75,16 +94,20 @@ export default {
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return await normalizeCatastrophicSsrResponse(response, request);
+      const normalized = await normalizeCatastrophicSsrResponse(response, request);
+      return applySecurityHeaders(normalized, request);
     } catch (error) {
       if (request.signal?.aborted || isClientAbortError(error)) {
         return new Response(null, { status: 499 });
       }
       console.error(error);
-      return new Response(renderErrorPage(), {
-        status: 500,
-        headers: { "content-type": "text/html; charset=utf-8" },
-      });
+      return applySecurityHeaders(
+        new Response(renderErrorPage(), {
+          status: 500,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        }),
+        request,
+      );
     }
   },
 };

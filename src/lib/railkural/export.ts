@@ -9,7 +9,8 @@ import {
   clamp01,
   createAmbiencePlayback,
 } from "./audio-engine";
-import { FEMALE_AUDITION_CATALOG, SarvamClientError, fetchSarvamSpeech } from "./speech-engine";
+import { LOCKED_TTS_CONFIG } from "./audio-cache";
+import { SarvamClientError, fetchSarvamSpeech } from "./speech-engine";
 import type { HistoryEntry, Language } from "./types";
 
 export type AudioExportScope = "full" | Language;
@@ -70,7 +71,7 @@ export function formatAnnouncementTextExport(entry: HistoryEntry): string {
     lines.push(`Coaches: ${form.coaches.trim()}`);
   }
   lines.push(`Languages: ${languageNames || "None"}`);
-  lines.push(`Voice Profile: ${form.voice === "female" ? "Female" : "Male"}`);
+  lines.push("Voice Profile: Female");
   lines.push(
     `Generated At: ${new Date(createdAt).toISOString()} (${new Date(createdAt).toLocaleString()})`,
   );
@@ -233,7 +234,7 @@ export interface ExportAnnouncementWavParams {
   ambienceEnabled: boolean;
   ambienceLevel: number;
   paEffectsEnabled: boolean;
-  auditionVoices: Record<Language, string>;
+  auditionVoices?: Record<Language, string>;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
   offlineAudioContextCtor?: typeof OfflineAudioContext;
@@ -255,7 +256,6 @@ export async function exportAnnouncementWav({
   ambienceEnabled,
   ambienceLevel,
   paEffectsEnabled,
-  auditionVoices,
   signal,
   fetchImpl = fetch,
   offlineAudioContextCtor,
@@ -340,35 +340,13 @@ export async function exportAnnouncementWav({
       throw new DOMException("Export cancelled", "AbortError");
     }
 
-    const sectionLang: Language = section.id === "ad" ? "en" : section.id;
-    const requestedPersona =
-      entry.form.voice === "female" ? auditionVoices[sectionLang] : "male-default";
-    const useBulbulV4Alternative = entry.form.voice === "female" && requestedPersona === "default";
-    const useBulbulV3Female = entry.form.voice === "female" && requestedPersona !== "default";
-
-    if (useBulbulV3Female) {
-      const validSpeaker = FEMALE_AUDITION_CATALOG[sectionLang].some(
-        (opt) => opt.id === requestedPersona,
-      );
-      if (!validSpeaker) {
-        throw new SarvamClientError(
-          `Speaker "${requestedPersona}" is not valid for ${languageTag(section.id)} on bulbul:v3.`,
-          400,
-          "UNSUPPORTED_SPEAKER",
-        );
-      }
-    }
-
     try {
       const tts = await fetchSarvamSpeech({
         text: section.text,
         languageCode: languageTag(section.id),
-        voice: entry.form.voice,
-        ...(useBulbulV3Female
-          ? { model: "bulbul:v3" as const, speaker: requestedPersona }
-          : useBulbulV4Alternative
-            ? { model: "bulbul:v4-flash" as const }
-            : {}),
+        voice: LOCKED_TTS_CONFIG.voice,
+        model: LOCKED_TTS_CONFIG.model,
+        speaker: LOCKED_TTS_CONFIG.speaker,
         ...(signal ? { signal } : {}),
         fetchImpl,
       });

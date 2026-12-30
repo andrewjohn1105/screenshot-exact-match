@@ -2,6 +2,7 @@ import {
   computeTtsCacheKey,
   getCachedAudio,
   isTtsCacheSupported,
+  LOCKED_TTS_CONFIG,
   putCachedAudio,
   resolveCanonicalTtsSettings,
   shortLanguageFromCode,
@@ -177,9 +178,6 @@ function isLikelyNetworkError(error: unknown): boolean {
 export async function fetchSarvamSpeech({
   text,
   languageCode,
-  voice,
-  model,
-  speaker,
   signal,
   fetchImpl = fetch,
   useCache = true,
@@ -190,9 +188,9 @@ export async function fetchSarvamSpeech({
 
   const canonicalSettings = resolveCanonicalTtsSettings({
     languageCode,
-    voice,
-    model,
-    speaker,
+    voice: LOCKED_TTS_CONFIG.voice,
+    model: LOCKED_TTS_CONFIG.model,
+    speaker: LOCKED_TTS_CONFIG.speaker,
   });
   const cacheActive = useCache && isTtsCacheSupported();
   let cacheKey: string | undefined;
@@ -244,19 +242,10 @@ export async function fetchSarvamSpeech({
   }
 
   const executeNetworkFetch = async (requestSignal?: AbortSignal): Promise<SarvamFetchSuccess> => {
-    const payload: {
-      text: string;
-      languageCode: string;
-      voice: Voice;
-      model?: SarvamModelId;
-      speaker?: string;
-    } = {
+    const payload = {
       text: spokenText,
       languageCode,
-      voice,
     };
-    if (model) payload.model = model;
-    if (speaker) payload.speaker = speaker;
 
     const init: RequestInit = {
       method: "POST",

@@ -33,6 +33,7 @@ function makeTtsRequest(
     method: options.method ?? "POST",
     headers: {
       "Content-Type": "application/json",
+      Origin: "http://localhost:3000",
       ...(options.headers ?? {}),
     },
     ...(options.signal ? { signal: options.signal } : {}),
@@ -151,7 +152,10 @@ describe("Phase 7 Step 5 – API Protection & Server Security", () => {
     const formRes = await handleTtsPostRequest(
       new Request("http://localhost:3000/api/tts", {
         method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Origin: "http://localhost:3000",
+        },
         body: "text=hello",
       }),
       { env: { SARVAM_API_KEY: "secret-1" }, fetchImpl: fetchMock as unknown as typeof fetch },
@@ -224,12 +228,30 @@ describe("Phase 7 Step 5 – API Protection & Server Security", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("5. Rejects unsupported language, model, and arbitrary bulbul:v4-flash speaker names", async () => {
-    const fetchMock = vi.fn();
+  it("5. Rejects unsupported language/voice values and strictly ignores client model/speaker overrides", async () => {
+    const fetchMock = vi.fn(async () => {
+      return new Response(JSON.stringify({ audios: [makeFakeWavBase64()] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as unknown as typeof fetch;
 
-    const cases = [
+    const invalidCases = [
       { text: "Test", languageCode: "kn-IN", voice: "female" },
       { text: "Test", languageCode: "en-IN", voice: "neutral" },
+    ];
+
+    for (const payload of invalidCases) {
+      const res = await handleTtsPostRequest(makeTtsRequest(payload), {
+        env: { SARVAM_API_KEY: "secret-1" },
+        fetchImpl: fetchMock,
+      });
+      expect(res.status).toBe(400);
+    }
+
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const ignoredOverrideCases = [
       { text: "Test", languageCode: "en-IN", voice: "female", model: "bulbul:v99" },
       {
         text: "Test",
@@ -247,15 +269,23 @@ describe("Phase 7 Step 5 – API Protection & Server Security", () => {
       },
     ];
 
-    for (const payload of cases) {
+    for (const payload of ignoredOverrideCases) {
       const res = await handleTtsPostRequest(makeTtsRequest(payload), {
         env: { SARVAM_API_KEY: "secret-1" },
-        fetchImpl: fetchMock as unknown as typeof fetch,
+        fetchImpl: fetchMock,
       });
-      expect(res.status).toBe(400);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("X-TTS-Provider")).toBeNull();
+      expect(res.headers.get("X-TTS-Speaker")).toBeNull();
     }
 
-    expect(fetchMock).not.toHaveBeenCalled();
+    for (const call of (fetchMock as unknown as ReturnType<typeof vi.fn>).mock.calls) {
+      const sent = JSON.parse(String((call[1] as RequestInit).body)) as Record<string, unknown>;
+      expect(sent["model"]).toBe("bulbul:v3");
+      expect(sent["speaker"]).toBe("simran");
+      expect(sent["pace"]).toBe(0.9);
+      expect(sent["temperature"]).toBe(0.4);
+    }
   });
 
   it("6. Enforces 25-token rate limit with Retry-After and ignores spoofed forwarding headers unless trustedProxy is enabled", async () => {
@@ -329,8 +359,16 @@ describe("Phase 7 Step 5 – API Protection & Server Security", () => {
         { env: { SARVAM_API_KEY: "secret-1" }, fetchImpl: fetchMock },
       );
       expect(res.status).toBe(200);
-      expect(res.headers.get("X-TTS-Provider")).toBe(SARVAM_AUDITION_MODEL);
-      expect(res.headers.get("X-TTS-Speaker")).toBe("simran");
+      expect(res.headers.get("X-TTS-Provider")).toBeNull();
+      expect(res.headers.get("X-TTS-Speaker")).toBeNull();
+    }
+
+    for (const call of (fetchMock as unknown as ReturnType<typeof vi.fn>).mock.calls) {
+      const sent = JSON.parse(String((call[1] as RequestInit).body)) as Record<string, unknown>;
+      expect(sent["model"]).toBe(SARVAM_AUDITION_MODEL);
+      expect(sent["speaker"]).toBe("simran");
+      expect(sent["pace"]).toBe(0.9);
+      expect(sent["temperature"]).toBe(0.4);
     }
   });
 
@@ -680,7 +718,10 @@ describe("Phase 7 Step 5 – API Protection & Server Security", () => {
     });
     const abortedReq = new Request("http://localhost:3000/api/tts", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:3000",
+      },
       body: abortedStream,
       duplex: "half",
     } as RequestInit);

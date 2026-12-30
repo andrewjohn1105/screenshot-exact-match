@@ -1,5 +1,5 @@
 import { getOrderedLanguages, normalizeTrainNumber, validateForm } from "./announcements";
-import { FEMALE_AUDITION_CATALOG } from "./speech-engine";
+import { LOCKED_TTS_CONFIG } from "./audio-cache";
 import type {
   AnnouncementForm,
   AnnouncementType,
@@ -77,46 +77,14 @@ interface WireSharePresetV1 {
   av?: Partial<Record<Language, string>>;
 }
 
-function sanitizeAuditionSubset(raw: unknown): Partial<Record<Language, string>> | undefined {
-  if (raw === undefined) return undefined;
-  if (!isPlainObject(raw)) return undefined;
-  const out: Partial<Record<Language, string>> = {};
-  for (const lang of ["ta", "hi", "en"] as const) {
-    const value = raw[lang];
-    if (value === undefined) continue;
-    if (typeof value !== "string") return undefined;
-    const normalized = value.trim().toLowerCase();
-    const isAllowed =
-      normalized === "default" ||
-      FEMALE_AUDITION_CATALOG[lang].some((opt) => opt.id === normalized);
-    if (!isAllowed) return undefined;
-    out[lang] = normalized;
-  }
-  return Object.keys(out).length > 0 ? out : undefined;
-}
-
 export function encodeSharePreset(
   form: AnnouncementForm,
-  auditionVoices?: Record<Language, string>,
+  _auditionVoices?: Record<Language, string>,
 ): string {
   const orderedLanguages = getOrderedLanguages(form.languages);
   const customAd = form.customAdText?.trim().slice(0, 300) ?? "";
   const via = form.via.trim().slice(0, 200);
   const coaches = form.coaches.trim().slice(0, 200);
-
-  let nonDefaultVoices: Partial<Record<Language, string>> | undefined;
-  if (form.voice === "female" && auditionVoices) {
-    const diff: Partial<Record<Language, string>> = {};
-    for (const lang of ["ta", "hi", "en"] as const) {
-      const persona = auditionVoices[lang];
-      if (persona && persona !== "simran") {
-        diff[lang] = persona;
-      }
-    }
-    if (Object.keys(diff).length > 0) {
-      nonDefaultVoices = diff;
-    }
-  }
 
   const wire: WireSharePresetV1 = {
     ver: 1,
@@ -128,14 +96,13 @@ export function encodeSharePreset(
     ds: form.destination.trim().slice(0, 80),
     ...(via ? { v: via } : {}),
     l: orderedLanguages.length > 0 ? orderedLanguages : ["ta", "hi", "en"],
-    vc: form.voice,
+    vc: LOCKED_TTS_CONFIG.voice,
     ad: Boolean(form.playAd),
     ...(customAd ? { adt: customAd } : {}),
     ...(form.type === "late" && form.delayMinutes.trim()
       ? { dl: form.delayMinutes.trim().slice(0, 4) }
       : {}),
     ...(form.type === "coach_position" && coaches ? { cc: coaches } : {}),
-    ...(nonDefaultVoices ? { av: nonDefaultVoices } : {}),
   };
 
   const json = JSON.stringify(wire);
@@ -150,9 +117,9 @@ export function encodeSharePreset(
 export function buildSharePresetUrl(
   form: AnnouncementForm,
   baseUrl: string,
-  auditionVoices?: Record<Language, string>,
+  _auditionVoices?: Record<Language, string>,
 ): string {
-  const token = encodeSharePreset(form, auditionVoices);
+  const token = encodeSharePreset(form);
   const url = new URL("/", baseUrl);
   url.searchParams.set(SHARE_QUERY_PARAM, token);
   return url.toString();
@@ -257,8 +224,6 @@ export function parseSharePresetParam(rawParam: string): ParseSharePresetResult 
     return { ok: false, error: "The shared preset has an invalid advertisement setting." };
   }
 
-  const auditionVoices = sanitizeAuditionSubset(parsedRaw["av"]);
-
   const form: AnnouncementForm = {
     trainNumber,
     trainName,
@@ -268,7 +233,8 @@ export function parseSharePresetParam(rawParam: string): ParseSharePresetResult 
     destination,
     via,
     languages,
-    voice: voiceRaw,
+    // Always enforce the locked female voice even for legacy shared URLs.
+    voice: LOCKED_TTS_CONFIG.voice,
     playAd: playAdRaw,
     delayMinutes,
     coaches,
@@ -288,7 +254,6 @@ export function parseSharePresetParam(rawParam: string): ParseSharePresetResult 
     ok: true,
     preset: {
       form,
-      ...(auditionVoices ? { auditionVoices } : {}),
     },
   };
 }

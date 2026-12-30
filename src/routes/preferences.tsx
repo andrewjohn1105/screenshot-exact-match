@@ -14,7 +14,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { ChoiceButton, PageHeader, Panel, RadioGroup } from "@/components/railkural/ui-bits";
+import { ChoiceButton, PageHeader, Panel } from "@/components/railkural/ui-bits";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
@@ -28,7 +28,6 @@ import {
 } from "@/lib/railkural/audio-cache";
 import { pageHead } from "@/lib/railkural/head";
 import { DEFAULT_FORM } from "@/lib/railkural/sample-data";
-import { FEMALE_AUDITION_CATALOG } from "@/lib/railkural/speech-engine";
 import { useRailKural } from "@/lib/railkural/store";
 import type { Language } from "@/lib/railkural/types";
 
@@ -36,16 +35,10 @@ export const Route = createFileRoute("/preferences")({
   head: () =>
     pageHead(
       "Preferences",
-      "Customise RailKural audio mixing, Simran voice defaults, 3D station simulation timing, and console defaults.",
+      "Customise RailKural audio mixing, 3D station simulation timing, offline cache, and console defaults.",
     ),
   component: PreferencesPage,
 });
-
-const AUDITION_LANGUAGES: ReadonlyArray<{ lang: Language; title: string }> = [
-  { lang: "ta", title: "Tamil (ta-IN)" },
-  { lang: "hi", title: "Hindi (hi-IN)" },
-  { lang: "en", title: "English (en-IN)" },
-];
 
 export function PreferencesPage() {
   const {
@@ -73,7 +66,6 @@ export function PreferencesPage() {
     ambienceEnabled,
     ambienceLevel,
     paEffectsEnabled,
-    auditionVoices,
     formPreferences,
     simulation,
     defaultStation,
@@ -152,281 +144,112 @@ export function PreferencesPage() {
   return (
     <>
       <PageHeader eyebrow="Customisation" title="Preferences">
-        Configure audio mixing, default female voice personas, 3D station simulation pacing, and
-        console defaults. Changes save automatically in your browser.
+        Configure audio mixing, 3D station simulation pacing, offline cache storage, and console
+        defaults. Changes save automatically in your browser.
       </PageHeader>
 
       <div className="grid gap-6 xl:grid-cols-2">
-        <Panel title="Audio & voice">
-          <div className="grid gap-4">
-            <div className="rounded-xl border bg-secondary/30 p-3.5">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <label
-                  htmlFor="pref-volume-slider"
-                  className="flex items-center gap-2 text-sm font-medium"
-                >
-                  <Volume2 className="size-4 text-primary" aria-hidden="true" />
-                  Master announcement volume
-                </label>
-                <span
-                  data-testid="pref-volume-value"
-                  className="font-mono text-xs font-semibold text-primary"
-                >
-                  {volume}%
-                </span>
-              </div>
-              <Slider
-                id="pref-volume-slider"
-                aria-label="Master announcement volume"
-                value={[volume]}
-                min={0}
-                max={100}
-                step={5}
-                onValueChange={(value) => updatePreferences({ volume: value[0] ?? 0 })}
-              />
-            </div>
-
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border bg-secondary/30 p-3.5">
-              <label htmlFor="pref-intro-sound" className="min-w-0 text-sm">
-                <span className="font-medium">Announcement Intro Sound</span>
-                <span className="block text-xs text-muted-foreground">
-                  Plays the 2-second station chime before Tamil → Hindi → English playback.
-                </span>
-              </label>
-              <Switch
-                id="pref-intro-sound"
-                checked={introEnabled}
-                onCheckedChange={(checked) => updatePreferences({ introEnabled: checked })}
-              />
-            </div>
-
-            <div className="grid gap-3 rounded-xl border bg-secondary/30 p-3.5">
-              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-                <label htmlFor="pref-ambience-enabled" className="min-w-0 text-sm">
-                  <span className="font-medium">Station Ambience</span>
-                  <span className="block text-xs text-muted-foreground">
-                    Platform crowd murmur, distant rail movement, and PA carrier bed while speaking.
-                  </span>
-                </label>
-                <Switch
-                  id="pref-ambience-enabled"
-                  checked={ambienceEnabled}
-                  onCheckedChange={(checked) => updatePreferences({ ambienceEnabled: checked })}
-                />
-              </div>
-
-              <div className={ambienceEnabled ? "" : "opacity-50"}>
+        <div className="grid min-w-0 content-start gap-6">
+          <Panel title="Audio mixing">
+            <div className="grid gap-4">
+              <div className="rounded-md border border-border bg-secondary p-3.5">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <label
-                    htmlFor="pref-ambience-level"
-                    className="text-xs font-medium text-muted-foreground"
+                    htmlFor="pref-volume-slider"
+                    className="flex items-center gap-2 text-sm font-medium"
                   >
-                    Ambience blend level
+                    <Volume2 className="size-4 text-primary" aria-hidden="true" />
+                    Master announcement volume
                   </label>
                   <span
-                    data-testid="pref-ambience-level-value"
+                    data-testid="pref-volume-value"
                     className="font-mono text-xs font-semibold text-primary"
                   >
-                    {ambienceLevel}%
+                    {volume}%
                   </span>
                 </div>
                 <Slider
-                  id="pref-ambience-level"
-                  aria-label="Ambience blend level"
-                  disabled={!ambienceEnabled}
-                  value={[ambienceLevel]}
+                  id="pref-volume-slider"
+                  aria-label="Master announcement volume"
+                  value={[volume]}
                   min={0}
                   max={100}
                   step={5}
-                  onValueChange={(value) => updatePreferences({ ambienceLevel: value[0] ?? 0 })}
+                  onValueChange={(value) => updatePreferences({ volume: value[0] ?? 0 })}
                 />
               </div>
-            </div>
 
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border bg-secondary/30 p-3.5">
-              <label htmlFor="pref-pa-effects" className="min-w-0 text-sm">
-                <span className="font-medium">Classic Railway PA Processing</span>
-                <span className="block text-xs text-muted-foreground">
-                  Horn bandpass EQ, concourse reverb, and platform slapback. Turn off for clean
-                  studio speech.
-                </span>
-              </label>
-              <Switch
-                id="pref-pa-effects"
-                checked={paEffectsEnabled}
-                onCheckedChange={(checked) => updatePreferences({ paEffectsEnabled: checked })}
-              />
-            </div>
-
-            <div className="rounded-xl border bg-secondary/30 p-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                  Default female voice (Bulbul v3 · Simran default)
-                </p>
-                <span className="font-mono text-[11px] text-muted-foreground">
-                  pace 0.90 · temp 0.40
-                </span>
-              </div>
-              <div className="mt-3 space-y-2.5">
-                {AUDITION_LANGUAGES.map(({ lang, title }) => {
-                  const selected = auditionVoices[lang];
-                  return (
-                    <div key={lang} className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-muted-foreground">{title}</span>
-                      <div className="flex flex-wrap gap-1.5">
-                        {FEMALE_AUDITION_CATALOG[lang].map((option) => {
-                          const isSelected = selected === option.id;
-                          return (
-                            <button
-                              key={option.id}
-                              type="button"
-                              aria-pressed={isSelected}
-                              aria-label={`${title} default female voice ${option.label}`}
-                              data-testid={`pref-voice-${lang}-${option.id}`}
-                              onClick={() =>
-                                updatePreferences({ auditionVoices: { [lang]: option.id } })
-                              }
-                              className={`cursor-pointer rounded-md border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden ${
-                                isSelected
-                                  ? "border-primary bg-primary/15 text-primary"
-                                  : "border-border bg-background/60 text-muted-foreground hover:text-foreground"
-                              }`}
-                            >
-                              {option.id === "simran" ? `${option.label} (Default)` : option.label}
-                            </button>
-                          );
-                        })}
-                        <button
-                          type="button"
-                          aria-pressed={selected === "default"}
-                          aria-label={`${title} default female voice Default (v4)`}
-                          data-testid={`pref-voice-${lang}-default`}
-                          onClick={() =>
-                            updatePreferences({ auditionVoices: { [lang]: "default" } })
-                          }
-                          className={`cursor-pointer rounded-md border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden ${
-                            selected === "default"
-                              ? "border-primary bg-primary/15 text-primary"
-                              : "border-border bg-background/60 text-muted-foreground hover:text-foreground"
-                          }`}
-                        >
-                          Default (v4)
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </Panel>
-
-        <div className="grid content-start gap-6">
-          <Panel title="3D station & LED board">
-            <div className="grid gap-4">
-              <div className="rounded-xl border bg-secondary/30 p-3.5">
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <label htmlFor="pref-platform-wait" className="text-sm font-medium">
-                    Platform dwell duration
-                  </label>
-                  <span
-                    data-testid="pref-platform-wait-value"
-                    className="font-mono text-xs font-semibold text-primary"
-                  >
-                    {simulation.platformWaitSec.toFixed(1)} s
-                  </span>
-                </div>
-                <Slider
-                  id="pref-platform-wait"
-                  aria-label="Platform dwell duration"
-                  value={[simulation.platformWaitSec]}
-                  min={2}
-                  max={20}
-                  step={0.5}
-                  onValueChange={(value) =>
-                    updatePreferences({
-                      simulation: { platformWaitSec: value[0] ?? 5 },
-                    })
-                  }
-                />
-                <p className="mt-2 text-xs text-muted-foreground">
-                  Time the simulated train waits at the platform before departure.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border bg-secondary/30 p-3.5">
-                <label htmlFor="pref-auto-camera" className="min-w-0 text-sm">
-                  <span className="font-medium">Auto Camera Cycle by Default</span>
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-border bg-secondary p-3.5">
+                <label htmlFor="pref-intro-sound" className="min-w-0 text-sm">
+                  <span className="font-medium">Announcement Intro Sound</span>
                   <span className="block text-xs text-muted-foreground">
-                    Automatically rotates between the 5 station camera views when the dashboard
-                    loads.
+                    Plays the 2-second station chime before Tamil → Hindi → English playback.
                   </span>
                 </label>
                 <Switch
-                  id="pref-auto-camera"
-                  checked={simulation.autoCameraDefault}
-                  onCheckedChange={(checked) =>
-                    updatePreferences({ simulation: { autoCameraDefault: checked } })
-                  }
+                  id="pref-intro-sound"
+                  checked={introEnabled}
+                  onCheckedChange={(checked) => updatePreferences({ introEnabled: checked })}
                 />
               </div>
 
-              <div className="rounded-xl border bg-secondary/30 p-3.5">
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <label htmlFor="pref-camera-step" className="text-sm font-medium">
-                    Auto camera angle interval
+              <div className="grid gap-3 rounded-md border border-border bg-secondary p-3.5">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+                  <label htmlFor="pref-ambience-enabled" className="min-w-0 text-sm">
+                    <span className="font-medium">Station Ambience</span>
+                    <span className="block text-xs text-muted-foreground">
+                      Platform crowd murmur, distant rail movement, and PA carrier bed while
+                      speaking.
+                    </span>
                   </label>
-                  <span
-                    data-testid="pref-camera-step-value"
-                    className="font-mono text-xs font-semibold text-primary"
-                  >
-                    {simulation.cameraStepSec.toFixed(1)} s
-                  </span>
+                  <Switch
+                    id="pref-ambience-enabled"
+                    checked={ambienceEnabled}
+                    onCheckedChange={(checked) => updatePreferences({ ambienceEnabled: checked })}
+                  />
                 </div>
-                <Slider
-                  id="pref-camera-step"
-                  aria-label="Auto camera angle interval"
-                  value={[simulation.cameraStepSec]}
-                  min={2}
-                  max={15}
-                  step={0.5}
-                  onValueChange={(value) =>
-                    updatePreferences({
-                      simulation: { cameraStepSec: value[0] ?? 5.5 },
-                    })
-                  }
-                />
+
+                <div className={ambienceEnabled ? "" : "opacity-50"}>
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="pref-ambience-level"
+                      className="text-xs font-medium text-muted-foreground"
+                    >
+                      Ambience blend level
+                    </label>
+                    <span
+                      data-testid="pref-ambience-level-value"
+                      className="font-mono text-xs font-semibold text-primary"
+                    >
+                      {ambienceLevel}%
+                    </span>
+                  </div>
+                  <Slider
+                    id="pref-ambience-level"
+                    aria-label="Ambience blend level"
+                    disabled={!ambienceEnabled}
+                    value={[ambienceLevel]}
+                    min={0}
+                    max={100}
+                    step={5}
+                    onValueChange={(value) => updatePreferences({ ambienceLevel: value[0] ?? 0 })}
+                  />
+                </div>
               </div>
 
-              <div className="rounded-xl border bg-secondary/30 p-3.5">
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <label htmlFor="pref-led-cycle" className="text-sm font-medium">
-                    LED display language cycle
-                  </label>
-                  <span
-                    data-testid="pref-led-cycle-value"
-                    className="font-mono text-xs font-semibold text-primary"
-                  >
-                    {simulation.ledCycleSec.toFixed(1)} s
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-border bg-secondary p-3.5">
+                <label htmlFor="pref-pa-effects" className="min-w-0 text-sm">
+                  <span className="font-medium">Classic Railway PA Processing</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Horn bandpass EQ, concourse reverb, and platform slapback. Turn off for clean
+                    studio speech.
                   </span>
-                </div>
-                <Slider
-                  id="pref-led-cycle"
-                  aria-label="LED display language cycle"
-                  value={[simulation.ledCycleSec]}
-                  min={2}
-                  max={12}
-                  step={0.5}
-                  onValueChange={(value) =>
-                    updatePreferences({
-                      simulation: { ledCycleSec: value[0] ?? 4.5 },
-                    })
-                  }
+                </label>
+                <Switch
+                  id="pref-pa-effects"
+                  checked={paEffectsEnabled}
+                  onCheckedChange={(checked) => updatePreferences({ paEffectsEnabled: checked })}
                 />
-                <p className="mt-2 text-xs text-muted-foreground">
-                  Idle cycling speed between Tamil, Hindi, and English on the 3D LED boards when PA
-                  voice is not actively locking a language.
-                </p>
               </div>
             </div>
           </Panel>
@@ -459,36 +282,7 @@ export function PreferencesPage() {
                 </p>
               </div>
 
-              <div>
-                <p id="pref-voice-gender-label" className="mb-1.5 text-sm font-medium">
-                  Default voice gender
-                </p>
-                <RadioGroup
-                  ariaLabelledBy="pref-voice-gender-label"
-                  className="grid grid-cols-2 gap-2"
-                >
-                  <ChoiceButton
-                    mode="radio"
-                    label="Default voice Male"
-                    selected={formPreferences.voice === "male"}
-                    tabIndex={formPreferences.voice === "male" ? 0 : -1}
-                    onClick={() => updatePreferences({ formPreferences: { voice: "male" } })}
-                  >
-                    Male
-                  </ChoiceButton>
-                  <ChoiceButton
-                    mode="radio"
-                    label="Default voice Female"
-                    selected={formPreferences.voice === "female"}
-                    tabIndex={formPreferences.voice === "female" ? 0 : -1}
-                    onClick={() => updatePreferences({ formPreferences: { voice: "female" } })}
-                  >
-                    Female
-                  </ChoiceButton>
-                </RadioGroup>
-              </div>
-
-              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border bg-secondary/30 p-3.5">
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-border bg-secondary p-3.5">
                 <label htmlFor="pref-play-ad" className="min-w-0 text-sm">
                   <span className="font-medium">Include demo advertisement by default</span>
                   <span className="block text-xs text-muted-foreground">
@@ -553,10 +347,121 @@ export function PreferencesPage() {
               </div>
             </div>
           </Panel>
+        </div>
+
+        <div className="grid min-w-0 content-start gap-6">
+          <Panel title="3D station & LED board">
+            <div className="grid gap-4">
+              <div className="rounded-md border border-border bg-secondary p-3.5">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <label htmlFor="pref-platform-wait" className="text-sm font-medium">
+                    Platform dwell duration
+                  </label>
+                  <span
+                    data-testid="pref-platform-wait-value"
+                    className="font-mono text-xs font-semibold text-primary"
+                  >
+                    {simulation.platformWaitSec.toFixed(1)} s
+                  </span>
+                </div>
+                <Slider
+                  id="pref-platform-wait"
+                  aria-label="Platform dwell duration"
+                  value={[simulation.platformWaitSec]}
+                  min={2}
+                  max={20}
+                  step={0.5}
+                  onValueChange={(value) =>
+                    updatePreferences({
+                      simulation: { platformWaitSec: value[0] ?? 5 },
+                    })
+                  }
+                />
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Time the simulated train waits at the platform before departure.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-border bg-secondary p-3.5">
+                <label htmlFor="pref-auto-camera" className="min-w-0 text-sm">
+                  <span className="font-medium">Auto Camera Cycle by Default</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Automatically rotates between the 5 station camera views when the dashboard
+                    loads.
+                  </span>
+                </label>
+                <Switch
+                  id="pref-auto-camera"
+                  checked={simulation.autoCameraDefault}
+                  onCheckedChange={(checked) =>
+                    updatePreferences({ simulation: { autoCameraDefault: checked } })
+                  }
+                />
+              </div>
+
+              <div className="rounded-md border border-border bg-secondary p-3.5">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <label htmlFor="pref-camera-step" className="text-sm font-medium">
+                    Auto camera angle interval
+                  </label>
+                  <span
+                    data-testid="pref-camera-step-value"
+                    className="font-mono text-xs font-semibold text-primary"
+                  >
+                    {simulation.cameraStepSec.toFixed(1)} s
+                  </span>
+                </div>
+                <Slider
+                  id="pref-camera-step"
+                  aria-label="Auto camera angle interval"
+                  value={[simulation.cameraStepSec]}
+                  min={2}
+                  max={15}
+                  step={0.5}
+                  onValueChange={(value) =>
+                    updatePreferences({
+                      simulation: { cameraStepSec: value[0] ?? 5.5 },
+                    })
+                  }
+                />
+              </div>
+
+              <div className="rounded-md border border-border bg-secondary p-3.5">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <label htmlFor="pref-led-cycle" className="text-sm font-medium">
+                    LED display language cycle
+                  </label>
+                  <span
+                    data-testid="pref-led-cycle-value"
+                    className="font-mono text-xs font-semibold text-primary"
+                  >
+                    {simulation.ledCycleSec.toFixed(1)} s
+                  </span>
+                </div>
+                <Slider
+                  id="pref-led-cycle"
+                  aria-label="LED display language cycle"
+                  value={[simulation.ledCycleSec]}
+                  min={2}
+                  max={12}
+                  step={0.5}
+                  onValueChange={(value) =>
+                    updatePreferences({
+                      simulation: { ledCycleSec: value[0] ?? 4.5 },
+                    })
+                  }
+                />
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Idle cycling speed between Tamil, Hindi, and English on the 3D LED boards when PA
+                  voice is not actively locking a language.
+                </p>
+              </div>
+            </div>
+          </Panel>
 
           <Panel title="Offline & Audio Cache">
             <div className="grid gap-4" data-testid="offline-audio-cache-panel">
-              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border bg-secondary/30 p-3.5">
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-border bg-secondary p-3.5">
                 <div className="min-w-0">
                   <p className="flex items-center gap-2 text-sm font-medium">
                     {pwaStatus.networkStatus === "offline" ? (
@@ -568,10 +473,10 @@ export function PreferencesPage() {
                   </p>
                   <p className="mt-0.5 text-xs text-muted-foreground">
                     {pwaStatus.networkStatus === "offline"
-                      ? "Offline mode active. Cached Sarvam clips, TRAN chime, station ambience, scripts (.txt), trains, templates, history, and local schedules work offline."
+                      ? "Offline mode active. Cached announcement clips, TRAN chime, station ambience, scripts (.txt), trains, templates, history, and local schedules work offline."
                       : pwaStatus.networkStatus === "reconnecting"
-                        ? "Reconnecting to voice server. Previously cached audio remains playable."
-                        : "Connected. New Sarvam voices synthesize live and cache locally for offline reuse."}
+                        ? "Reconnecting to audio service. Previously cached audio remains playable."
+                        : "Connected. New announcement audio synthesizes live and caches locally for offline reuse."}
                   </p>
                 </div>
                 <span
@@ -588,7 +493,7 @@ export function PreferencesPage() {
                 </span>
               </div>
 
-              <div className="rounded-xl border bg-secondary/30 p-3.5">
+              <div className="rounded-md border border-border bg-secondary p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="flex items-center gap-2 text-sm font-medium">
@@ -633,7 +538,7 @@ export function PreferencesPage() {
                 </div>
               </div>
 
-              <div className="rounded-xl border bg-secondary/30 p-3.5">
+              <div className="rounded-md border border-border bg-secondary p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="flex items-center gap-2 text-sm font-medium">
                     <HardDrive className="size-4 text-primary" aria-hidden="true" />
@@ -651,7 +556,7 @@ export function PreferencesPage() {
                   </div>
                 </div>
 
-                <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-background/80">
+                <div className="mt-2.5 h-2 overflow-hidden rounded-sm bg-border">
                   <div
                     className="h-full bg-primary transition-all"
                     style={{ width: `${cacheUsagePct}%` }}
@@ -676,10 +581,10 @@ export function PreferencesPage() {
                           aria-pressed={active}
                           data-testid={`pref-cache-limit-${presetMb}`}
                           onClick={() => updatePreferences({ audioCacheMaxMb: presetMb })}
-                          className={`cursor-pointer rounded-md border px-2.5 py-1 font-mono text-xs font-medium transition-colors tabular-nums focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden ${
+                          className={`min-h-8 cursor-pointer rounded-md border px-2.5 py-1 font-mono text-xs font-medium transition-colors tabular-nums focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden sm:min-h-7 ${
                             active
-                              ? "border-primary bg-primary/15 text-primary"
-                              : "border-border bg-background/60 text-muted-foreground hover:text-foreground"
+                              ? "border-primary bg-background text-primary"
+                              : "border-border bg-card text-muted-foreground hover:text-foreground"
                           }`}
                         >
                           {presetMb} MB
@@ -691,13 +596,13 @@ export function PreferencesPage() {
 
                 <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">
                   Max {Math.round(MAX_TTS_CACHE_ENTRY_BYTES / (1024 * 1024))} MB per audio clip.
-                  Browser SpeechSynthesis fallback is never saved to cache. Generating new uncached
-                  Sarvam voices requires an internet connection.
+                  Offline browser speech fallback is never saved to cache. Generating new uncached
+                  announcement audio requires an internet connection.
                 </p>
 
                 <div
                   data-testid="pref-cache-diagnostics"
-                  className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/50 bg-background/40 px-2.5 py-1.5 font-mono text-[11px] text-muted-foreground tabular-nums"
+                  className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11px] text-muted-foreground tabular-nums"
                 >
                   <span>
                     Hits {audioCacheStats.diagnostics?.hits ?? 0} · Misses{" "}
@@ -716,13 +621,13 @@ export function PreferencesPage() {
                   <p
                     role="status"
                     data-testid="pref-cache-quota-notice"
-                    className="mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-xs text-foreground"
+                    className="mt-2 rounded-md border border-warning/60 bg-background px-2.5 py-1.5 text-xs text-warning"
                   >
                     {audioCacheStats.diagnostics.lastStatusMessage}
                   </p>
                 ) : null}
 
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
                   {!confirmClearCache ? (
                     <Button
                       type="button"
@@ -768,7 +673,7 @@ export function PreferencesPage() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-secondary/30 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-secondary p-3.5">
                 <div className="min-w-0">
                   <p className="text-sm font-medium">Offline App Updates</p>
                   <p className="text-xs text-muted-foreground">

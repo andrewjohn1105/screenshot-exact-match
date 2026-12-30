@@ -120,7 +120,7 @@ export function QuickPicks() {
         directly to the announcement queue.
       </PageHeader>
       <div className="mb-5">
-        <DemoTag />
+        <DemoTag>Built-in demonstration catalogue (not live or verified timetable data)</DemoTag>
       </div>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {picks.map((pick) => {
@@ -129,7 +129,7 @@ export function QuickPicks() {
             <div
               key={pick.trainNumber}
               data-testid={`quick-pick-card-${pick.trainNumber}`}
-              className="relative flex flex-col justify-between rounded-2xl border bg-card transition-colors hover:border-primary"
+              className="relative flex flex-col justify-between rounded-lg border border-border bg-card transition-colors hover:border-primary"
             >
               <Button
                 type="button"
@@ -157,22 +157,20 @@ export function QuickPicks() {
                   generate(pick);
                   void navigate({ to: "/" });
                 }}
-                className="w-full cursor-pointer rounded-t-2xl p-5 pr-12 pb-3 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+                className="w-full cursor-pointer rounded-t-lg p-5 pr-12 pb-3 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
               >
                 <p className="font-display text-xs font-semibold tracking-[0.2em] text-primary uppercase">
                   {typeInfo(pick.type).label}
                 </p>
                 <p className="mt-2 font-display text-xl font-semibold">
-                  <span className="font-mono text-base text-muted-foreground">
-                    {pick.trainNumber}
-                  </span>{" "}
+                  <span className="font-mono text-base text-primary">{pick.trainNumber}</span>{" "}
                   {pick.trainName}
                 </p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {pick.station} → {pick.destination} · PF {pick.platform}
+                  {pick.station} → {pick.destination} · PF {pick.platform ?? "--"}
                 </p>
               </button>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 px-5 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-5 py-3">
                 <span className="text-[11px] text-muted-foreground">
                   Uses saved language &amp; voice defaults
                 </span>
@@ -205,7 +203,7 @@ export function QuickPicks() {
                 <div
                   key={`synced-${train.number}`}
                   data-testid={`quick-synced-card-${train.number}`}
-                  className="flex flex-col justify-between gap-3 rounded-xl border bg-secondary/25 p-4"
+                  className="flex flex-col justify-between gap-3 rounded-md border border-border bg-secondary p-4"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -219,7 +217,7 @@ export function QuickPicks() {
                         ) : null}
                       </p>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        {train.origin} → {train.destination} · PF {train.platform}
+                        {train.origin} → {train.destination} · PF {train.platform ?? "--"}
                       </p>
                     </div>
                     <Button

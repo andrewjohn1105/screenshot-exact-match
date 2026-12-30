@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { routeTree } from "@/routeTree.gen";
 import { Route as AboutRoute } from "@/routes/about";
+import { Route as ContactRoute } from "@/routes/contact";
 import { Route as DisclaimerRoute } from "@/routes/disclaimer";
 import { Route as HistoryRoute } from "@/routes/history";
 import { Route as IndexRoute } from "@/routes/index";
@@ -28,6 +29,7 @@ const PAGE_ROUTES = [
   { path: "/requests", route: RequestsRoute, expectedTitle: /Requests · RailKural/ },
   { path: "/preferences", route: PreferencesRoute, expectedTitle: /Preferences · RailKural/ },
   { path: "/about", route: AboutRoute, expectedTitle: /About · RailKural/ },
+  { path: "/contact", route: ContactRoute, expectedTitle: /Contact Us · RailKural/ },
   { path: "/disclaimer", route: DisclaimerRoute, expectedTitle: /Disclaimer · RailKural/ },
 ] as const;
 
@@ -45,12 +47,23 @@ describe("App routing", () => {
     }
 
     expect(router.matchRoutes("/api/tts").at(-1)?.routeId).toBe("/api/tts");
+    expect(router.matchRoutes("/api/auth/get-session").at(-1)?.routeId).toBe("/api/auth/$");
+    expect(router.matchRoutes("/api/public/config").at(-1)?.routeId).toBe("/api/public/config");
+    expect(router.matchRoutes("/api/admin/overview").at(-1)?.routeId).toBe("/api/admin/overview");
+    expect(router.matchRoutes("/api/admin/trains").at(-1)?.routeId).toBe("/api/admin/trains");
+    expect(router.matchRoutes("/api/admin/settings").at(-1)?.routeId).toBe("/api/admin/settings");
+    expect(router.matchRoutes("/api/admin/ads").at(-1)?.routeId).toBe("/api/admin/ads");
+    expect(router.matchRoutes("/api/admin/announcements").at(-1)?.routeId).toBe(
+      "/api/admin/announcements",
+    );
+    expect(router.matchRoutes("/admin").at(-1)?.routeId).toBe("/admin/");
+    expect(router.matchRoutes("/admin/login").at(-1)?.routeId).toBe("/admin/login");
 
     const unknownMatches = router.matchRoutes("/does-not-exist-404");
     expect(unknownMatches.at(-1)?.routeId).toBe(rootRouteId);
   });
 
-  it("configures unique pageHead title and description metadata on all 10 page routes", () => {
+  it("configures unique pageHead title and description metadata on all 11 page routes", () => {
     const seenTitles = new Set<string>();
     for (const { route, expectedTitle } of PAGE_ROUTES) {
       const headFn = route.options.head as

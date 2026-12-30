@@ -820,6 +820,21 @@ export function languageFromCode(languageCode: string): Language {
   return "en";
 }
 
+const TAMIL_CHENNAI_STATION_RE = /\bChennai(?:யில்)?\s+நிலையத்தில்(?=\s|$|[,.;:!?])/gi;
+const TAMIL_CHENNAI_TTS_RE = /\bChennai\b(?!யில்)/gi;
+
+/**
+ * Replaces standalone `Chennai` with `Chennaiயில்` for Tamil TTS playback only,
+ * removing redundant `நிலையத்தில்` immediately after `Chennai` (e.g.
+ * `Chennai நிலையத்தில் இருந்து` -> `Chennaiயில் இருந்து`).
+ * Idempotent so already-normalized `Chennaiயில்` is never double-suffixed.
+ */
+export function applyTamilChennaiTtsReplacement(text: string): string {
+  return text
+    .replace(TAMIL_CHENNAI_STATION_RE, "Chennaiயில்")
+    .replace(TAMIL_CHENNAI_TTS_RE, "Chennaiயில்");
+}
+
 function normalizeWhitespace(value: string): string {
   return value.replace(/[ \t]{2,}/g, " ").trim();
 }
@@ -919,7 +934,8 @@ export function prepareStationForSpeech(rawStation: string, lang: Language): str
     }
   }
 
-  return normalizeWhitespace(expandUnambiguousRailwaySuffixes(cleaned, lang));
+  const expanded = normalizeWhitespace(expandUnambiguousRailwaySuffixes(cleaned, lang));
+  return lang === "ta" ? applyTamilChennaiTtsReplacement(expanded) : expanded;
 }
 
 function isSentenceBoundaryChar(char: string | undefined): boolean {
@@ -944,7 +960,10 @@ export function prepareSpeechTextForTts(text: string, languageCode: string): str
       /([A-Za-z][A-Za-z.\s]{1,50}?)\s+நிலையத்தில் இருந்து/g,
       (_match, rawName: string) => {
         const spoken = prepareStationForSpeech(rawName, "ta");
-        if (/[\u0B80-\u0BFF]/.test(spoken)) {
+        if (/^Chennaiயில்$/i.test(spoken)) {
+          return "Chennaiயில் இருந்து";
+        }
+        if (/[\u0B80-\u0BFF]/.test(spoken) && !/\bChennaiயில்/i.test(spoken)) {
           return applyTamilFromSuffix(spoken);
         }
         return `${spoken} நிலையத்தில் இருந்து`;
@@ -994,6 +1013,7 @@ export function prepareSpeechTextForTts(text: string, languageCode: string): str
   // happened outside step 1 (e.g. mixed script edge case) and deduplicate doubled suffixes
   if (lang === "ta") {
     output = output.replace(/\bஜங்ஷன் ஜங்ஷன்/g, "ஜங்ஷன்");
+    output = applyTamilChennaiTtsReplacement(output);
   } else if (lang === "hi") {
     output = output.replace(/जंक्शन जंक्शन/g, "जंक्शन");
   } else {

@@ -415,7 +415,7 @@ describe("OutputPanel speech playback (browser fallback & Tamil checks)", () => 
     });
   });
 
-  it("shows Tamil voice diagnostics and plays Tamil with ta-IN locale without breaking male/female preference", async () => {
+  it("hides Tamil voice diagnostics and plays Tamil with ta-IN locale using locked female preference", async () => {
     const taFemale = makeVoice("Microsoft Pallavi Female", "ta-IN");
     const taMale = makeVoice("Microsoft Valluvar Male", "ta-IN");
     const enVoice = makeVoice("Google UK English Female", "en-GB", { default: true });
@@ -429,17 +429,13 @@ describe("OutputPanel speech playback (browser fallback & Tamil checks)", () => 
 
     renderOutput(formWith(["ta"], "male"));
 
-    const diagnostics = screen.getByTestId("tamil-voice-diagnostics");
-    expect(diagnostics).toHaveTextContent("Available Tamil voices (2)");
-    expect(diagnostics).toHaveTextContent("Microsoft Pallavi Female");
-    expect(diagnostics).toHaveTextContent("Microsoft Valluvar Male");
-    expect(diagnostics).toHaveTextContent("ta-IN");
+    expect(screen.queryByTestId("tamil-voice-diagnostics")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Play" }));
 
     await waitFor(() => expect(spoken).toHaveLength(1));
     expect(spoken[0]?.lang).toBe("ta-IN");
-    expect(spoken[0]?.voice?.name).toBe("Microsoft Valluvar Male");
+    expect(spoken[0]?.voice?.name).toBe("Microsoft Pallavi Female");
 
     act(() => {
       spoken[0]?.onstart?.({} as SpeechSynthesisEvent);
@@ -460,9 +456,7 @@ describe("OutputPanel speech playback (browser fallback & Tamil checks)", () => 
     });
 
     renderOutput(formWith(["en", "hi", "ta"], "male"));
-    expect(screen.getByTestId("tamil-voice-diagnostics")).toHaveTextContent(
-      "Available Tamil voices (0)",
-    );
+    expect(screen.queryByTestId("tamil-voice-diagnostics")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Play" }));
 
@@ -527,9 +521,7 @@ describe("OutputPanel speech playback (browser fallback & Tamil checks)", () => 
 
     renderOutput(formWith(["ta"]));
 
-    expect(screen.getByTestId("tamil-voice-diagnostics")).toHaveTextContent(
-      TAMIL_UNAVAILABLE_MESSAGE,
-    );
+    expect(screen.queryByTestId("tamil-voice-diagnostics")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Play" }));
 
@@ -683,10 +675,10 @@ describe("Sarvam + Web Audio PA & ambience synchronization", () => {
     // Wait for 3 ambience loop sources (crowd, train, hiss) + 1st voice source
     await waitFor(() => expect(mockAudio.sources.length).toBeGreaterThanOrEqual(4));
 
-    expect(fetchedRequests).toEqual([
-      expect.objectContaining({ languageCode: "ta-IN", model: "bulbul:v3", speaker: "simran" }),
-    ]);
-    expect(screen.getByTestId("voice-engine-mode")).toHaveTextContent("Sarvam Bulbul v3");
+    expect(fetchedRequests).toEqual([expect.objectContaining({ languageCode: "ta-IN" })]);
+    expect(fetchedRequests[0]?.model).toBeUndefined();
+    expect(fetchedRequests[0]?.speaker).toBeUndefined();
+    expect(screen.queryByTestId("voice-engine-mode")).not.toBeInTheDocument();
     expect(screen.getByText(/Tamil · NOW SPEAKING/)).toBeInTheDocument();
 
     // Verify PA DSP chain nodes created (filters, compressor, convolver, waveshaper, delay)
@@ -759,9 +751,7 @@ describe("Sarvam + Web Audio PA & ambience synchronization", () => {
     fireEvent.click(screen.getByRole("button", { name: "Play" }));
 
     await waitFor(() => expect(spoken).toHaveLength(1));
-    expect(screen.getByTestId("voice-engine-mode")).toHaveTextContent(
-      "Browser SpeechSynthesis fallback",
-    );
+    expect(screen.queryByTestId("voice-engine-mode")).not.toBeInTheDocument();
 
     act(() => {
       spoken[0]?.onstart?.({} as SpeechSynthesisEvent);
@@ -930,167 +920,29 @@ describe("Sarvam + Web Audio PA & ambience synchronization", () => {
       "[RailKural Audio] AudioContext resume failed:",
       "Autoplay blocked",
     );
-    expect(screen.getByTestId("voice-engine-detail")).toHaveTextContent("Autoplay blocked");
+    expect(screen.queryByTestId("voice-engine-detail")).not.toBeInTheDocument();
   });
 
-  it("auditions Bulbul v3 female speakers across Tamil, English, and Hindi with identical standardized text", async () => {
-    const mockAudio = createMockAudioContext();
-    Object.defineProperty(window, "AudioContext", {
-      configurable: true,
-      writable: true,
-      value: mockAudio.Ctor,
-    });
-
-    const sentRequests: Array<{
-      text: string;
-      languageCode: string;
-      voice: string;
-      model?: string;
-      speaker?: string;
-    }> = [];
-
-    globalThis.fetch = vi.fn(async (_url, init) => {
-      const payload = JSON.parse(String(init?.body)) as {
-        text: string;
-        languageCode: string;
-        voice: string;
-        model?: string;
-        speaker?: string;
-      };
-      sentRequests.push(payload);
-      return new Response(new Uint8Array([1, 2, 3, 4]), {
-        status: 200,
-        headers: {
-          "Content-Type": "audio/wav",
-          "X-TTS-Provider": payload.model ?? "bulbul:v3",
-          "X-TTS-Speaker": payload.speaker ?? "simran",
-        },
-      });
-    }) as unknown as typeof fetch;
-
-    renderOutput(formWith(["ta", "en", "hi"], "female"));
-
-    // Verify all requested female audition options exist
-    expect(screen.getByTestId("audition-ta-kavitha")).toBeInTheDocument();
-    expect(screen.getByTestId("audition-ta-simran")).toBeInTheDocument();
-    expect(screen.getByTestId("audition-ta-ishita")).toBeInTheDocument();
-    expect(screen.getByTestId("audition-ta-roopa")).toBeInTheDocument();
-    expect(screen.getByTestId("audition-en-simran")).toBeInTheDocument();
-    expect(screen.getByTestId("audition-en-ishita")).toBeInTheDocument();
-    expect(screen.getByTestId("audition-en-kavitha")).toBeInTheDocument();
-    expect(screen.getByTestId("audition-hi-simran")).toBeInTheDocument();
-    expect(screen.getByTestId("audition-hi-kavitha")).toBeInTheDocument();
-    expect(screen.getByTestId("audition-hi-roopa")).toBeInTheDocument();
-
-    // Select Kavitha (Tamil), Ishita (English), Roopa (Hindi)
-    fireEvent.click(screen.getByTestId("audition-ta-kavitha"));
-    fireEvent.click(screen.getByTestId("audition-en-ishita"));
-    fireEvent.click(screen.getByTestId("audition-hi-roopa"));
-
-    fireEvent.click(screen.getByRole("button", { name: "Play" }));
-
-    await waitFor(() => expect(sentRequests).toHaveLength(1));
-    expect(sentRequests[0]?.languageCode).toBe("ta-IN");
-    expect(sentRequests[0]?.model).toBe("bulbul:v3");
-    expect(sentRequests[0]?.speaker).toBe("kavitha");
-    expect(screen.getByTestId("voice-engine-mode")).toHaveTextContent("Sarvam Bulbul v3");
-    expect(screen.getByTestId("voice-engine-detail")).toHaveTextContent("pace 0.90 · temp 0.40");
-
-    // Finish Tamil -> verify Hindi uses Roopa on Bulbul v3
-    await waitFor(() => expect(mockAudio.sources.length).toBeGreaterThanOrEqual(4));
-    act(() => {
-      mockAudio.sources[3]?.onended?.();
-    });
-    await waitFor(() => expect(sentRequests).toHaveLength(2));
-    expect(sentRequests[1]?.languageCode).toBe("hi-IN");
-    expect(sentRequests[1]?.model).toBe("bulbul:v3");
-    expect(sentRequests[1]?.speaker).toBe("roopa");
-
-    // Finish Hindi -> verify English uses Ishita on Bulbul v3
-    await waitFor(() => expect(mockAudio.sources.length).toBeGreaterThanOrEqual(5));
-    act(() => {
-      mockAudio.sources[4]?.onended?.();
-    });
-    await waitFor(() => expect(sentRequests).toHaveLength(3));
-    expect(sentRequests[2]?.languageCode).toBe("en-IN");
-    expect(sentRequests[2]?.model).toBe("bulbul:v3");
-    expect(sentRequests[2]?.speaker).toBe("ishita");
-
-    // Switch Tamil to Simran and replay -> uses exact same Tamil text
-    await waitFor(() => expect(mockAudio.sources.length).toBeGreaterThanOrEqual(6));
-    act(() => {
-      mockAudio.sources[5]?.onended?.();
-    });
-    await waitFor(() => expect(screen.getByText("Ready to speak")).toBeInTheDocument());
-
-    fireEvent.click(screen.getByTestId("audition-ta-simran"));
-    fireEvent.click(screen.getByRole("button", { name: "Play" }));
-
-    await waitFor(() => expect(sentRequests).toHaveLength(4));
-    expect(sentRequests[3]?.speaker).toBe("simran");
-    expect(sentRequests[3]?.text).toBe(sentRequests[0]?.text);
-  });
-
-  it("preserves male voice mode and surfaces UNSUPPORTED_SPEAKER errors clearly", async () => {
-    const mockAudio = createMockAudioContext();
-    Object.defineProperty(window, "AudioContext", {
-      configurable: true,
-      writable: true,
-      value: mockAudio.Ctor,
-    });
-
-    // 1. Male voice hides female audition selectors and preserves male voice config
-    const { unmount } = renderOutput(formWith(["ta"], "male"));
-    expect(screen.getByTestId("female-voice-audition")).toHaveTextContent(
-      "Male voice is active — existing Sarvam male configuration is preserved",
-    );
-    expect(screen.queryByTestId("audition-ta-kavitha")).not.toBeInTheDocument();
-    unmount();
-
-    // 2. Unsupported speaker error stops cleanly and surfaces the error message
-    globalThis.fetch = vi.fn(async () => {
-      return new Response(
-        JSON.stringify({
-          error: 'Speaker "invalid" is not supported for model "bulbul:v3".',
-          code: "UNSUPPORTED_SPEAKER",
-        }),
-        { status: 400, headers: { "Content-Type": "application/json" } },
-      );
-    }) as unknown as typeof fetch;
-
-    renderOutput(formWith(["ta"], "female"));
-    fireEvent.click(screen.getByTestId("audition-ta-kavitha"));
-    fireEvent.click(screen.getByRole("button", { name: "Play" }));
-
-    await waitFor(() =>
-      expect(screen.getByTestId("speech-error")).toHaveTextContent("not supported"),
-    );
-    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("not supported"));
-    expect(screen.getByText("Ready to speak")).toBeInTheDocument();
-  });
-
-  it("selects Simran (Bulbul v3) automatically as default female voice across Tamil, English, and Hindi", async () => {
+  it("removes public voice audition controls and sends locked requests across Tamil, English, and Hindi without overrides", async () => {
     const requests: Array<{
       languageCode: string;
-      voice: string;
+      text?: string;
+      voice?: string;
       model?: string;
       speaker?: string;
     }> = [];
     globalThis.fetch = vi.fn(async (_url, init) => {
       const payload = JSON.parse(String(init?.body)) as {
         languageCode: string;
-        voice: string;
+        text?: string;
+        voice?: string;
         model?: string;
         speaker?: string;
       };
       requests.push(payload);
       return new Response(new Uint8Array([1, 2, 3, 4]), {
         status: 200,
-        headers: {
-          "Content-Type": "audio/wav",
-          "X-TTS-Provider": payload.model ?? "bulbul:v3",
-          "X-TTS-Speaker": payload.speaker ?? "simran",
-        },
+        headers: { "Content-Type": "audio/wav" },
       });
     }) as unknown as typeof fetch;
 
@@ -1106,87 +958,53 @@ describe("Sarvam + Web Audio PA & ambience synchronization", () => {
         value: mockAudio.Ctor,
       });
 
-      const { unmount } = renderOutput(formWith([lang], "female"));
+      const { unmount } = renderOutput(formWith([lang], "male"));
 
-      expect(screen.getByTestId("female-voice-audition")).toHaveTextContent(
-        "SIMRAN – DEFAULT FEMALE VOICE",
-      );
-      expect(screen.getByTestId(`audition-${lang}-simran`)).toHaveAttribute("aria-pressed", "true");
-      expect(screen.getByTestId("active-speaker-diagnostics")).toHaveTextContent(
-        `${expectedCode}: simran (bulbul:v3)`,
-      );
+      expect(screen.queryByTestId("female-voice-audition")).not.toBeInTheDocument();
+      expect(screen.queryByTestId(`audition-${lang}-simran`)).not.toBeInTheDocument();
+      expect(screen.queryByTestId(`audition-${lang}-kavitha`)).not.toBeInTheDocument();
+      expect(screen.queryByTestId(`audition-${lang}-default`)).not.toBeInTheDocument();
+      expect(screen.queryByTestId("active-speaker-diagnostics")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("voice-engine-mode")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("voice-engine-detail")).not.toBeInTheDocument();
 
       fireEvent.click(screen.getByRole("button", { name: "Play" }));
 
       await waitFor(() =>
-        expect(requests).toContainEqual(
-          expect.objectContaining({
-            languageCode: expectedCode,
-            voice: "female",
-            model: "bulbul:v3",
-            speaker: "simran",
-          }),
-        ),
+        expect(requests).toContainEqual(expect.objectContaining({ languageCode: expectedCode })),
       );
-      expect(screen.getByTestId("voice-engine-detail")).toHaveTextContent(
-        `Sarvam Bulbul v3 · ${expectedCode} · speaker: simran · pace 0.90 · temp 0.40`,
-      );
+      const last = requests.at(-1)!;
+      expect(last.voice).toBeUndefined();
+      expect(last.model).toBeUndefined();
+      expect(last.speaker).toBeUndefined();
       unmount();
     }
-  });
 
-  it("allows switching to Default (v4) alternative and cancels playback cleanly without overlap when switching voices", async () => {
-    const mockAudio = createMockAudioContext();
+    // Surface UNSUPPORTED_SPEAKER server error cleanly if returned
+    const mockErrAudio = createMockAudioContext();
     Object.defineProperty(window, "AudioContext", {
       configurable: true,
       writable: true,
-      value: mockAudio.Ctor,
+      value: mockErrAudio.Ctor,
     });
-
-    const requests: Array<{ languageCode: string; model?: string; speaker?: string }> = [];
-    globalThis.fetch = vi.fn(async (_url, init) => {
-      const payload = JSON.parse(String(init?.body)) as {
-        languageCode: string;
-        model?: string;
-        speaker?: string;
-      };
-      requests.push(payload);
-      return new Response(new Uint8Array([1, 2, 3, 4]), {
-        status: 200,
-        headers: {
-          "Content-Type": "audio/wav",
-          "X-TTS-Provider": payload.model ?? "bulbul:v3",
-          "X-TTS-Speaker":
-            payload.model === "bulbul:v4-flash"
-              ? "simran_en_customer"
-              : (payload.speaker ?? "simran"),
-        },
-      });
+    globalThis.fetch = vi.fn(async () => {
+      return new Response(
+        JSON.stringify({
+          error: 'Speaker "invalid" is not supported for model "bulbul:v3".',
+          code: "UNSUPPORTED_SPEAKER",
+        }),
+        { status: 400, headers: { "Content-Type": "application/json" } },
+      );
     }) as unknown as typeof fetch;
 
-    renderOutput(formWith(["ta", "en"], "female"));
-
-    // Start playing Simran (default)
+    renderOutput(formWith(["ta"], "female"));
     fireEvent.click(screen.getByRole("button", { name: "Play" }));
-    await waitFor(() => expect(mockAudio.sources.length).toBeGreaterThanOrEqual(4));
-    expect(requests[0]).toEqual(
-      expect.objectContaining({ languageCode: "ta-IN", model: "bulbul:v3", speaker: "simran" }),
-    );
 
-    // Switch Tamil to Default (v4) mid-playback -> stops active audio cleanly without overlap
-    fireEvent.click(screen.getByTestId("audition-ta-default"));
-    expect(mockAudio.sources[0]?.stop).toHaveBeenCalled();
+    await waitFor(() =>
+      expect(screen.getByTestId("speech-error")).toHaveTextContent("not supported"),
+    );
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("not supported"));
     expect(screen.getByText("Ready to speak")).toBeInTheDocument();
-    expect(screen.getByTestId("active-speaker-diagnostics")).toHaveTextContent(
-      "ta-IN: default (bulbul:v4-flash) · en-IN: simran (bulbul:v3)",
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Play" }));
-    await waitFor(() => expect(requests).toHaveLength(2));
-    expect(requests[1]?.languageCode).toBe("ta-IN");
-    expect(requests[1]?.model).toBe("bulbul:v4-flash");
-    expect(requests[1]?.speaker).toBeUndefined();
-    expect(screen.getByTestId("voice-engine-mode")).toHaveTextContent("Sarvam Bulbul V4 Flash");
   });
 
   it("displays TAMIL -> HINDI -> ENGLISH sequence and plays Sarvam audio sequentially without overlapping languages", async () => {
@@ -1250,7 +1068,7 @@ describe("Sarvam + Web Audio PA & ambience synchronization", () => {
       mockAudio.sources[5]?.onended?.();
     });
     await waitFor(() => expect(screen.getByText("Ready to speak")).toBeInTheDocument());
-    expect(requests.every((r) => r.model === "bulbul:v3" && r.speaker === "simran")).toBe(true);
+    expect(requests.every((r) => r.model === undefined && r.speaker === undefined)).toBe(true);
     unmount();
 
     // Partial selection preserves relative order: ["en", "hi"] -> HINDI -> ENGLISH
@@ -1441,9 +1259,9 @@ describe("Announcement Intro Sound (TRAN.mp3)", () => {
 
     await waitFor(() => expect(mockAudio.sources.length).toBe(4));
     expect(ttsRequests.map((r) => r.languageCode)).toEqual(["ta-IN"]);
-    expect(ttsRequests[0]).toEqual(
-      expect.objectContaining({ languageCode: "ta-IN", model: "bulbul:v3", speaker: "simran" }),
-    );
+    expect(ttsRequests[0]).toEqual(expect.objectContaining({ languageCode: "ta-IN" }));
+    expect(ttsRequests[0]?.model).toBeUndefined();
+    expect(ttsRequests[0]?.speaker).toBeUndefined();
     expect(mockAudio.sources[3]?.start).toHaveBeenCalledWith(0);
     await waitFor(() => expect(screen.getByText(/Tamil · NOW SPEAKING/)).toBeInTheDocument());
 
