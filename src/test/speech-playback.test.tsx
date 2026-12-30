@@ -764,6 +764,45 @@ describe("Sarvam + Web Audio PA & ambience synchronization", () => {
     expect(mockAudio.sources[0]?.stop).toHaveBeenCalled();
   });
 
+  it("falls back to browser speech when an online /api/tts request fails at the network layer", async () => {
+    const mockAudio = createMockAudioContext();
+    Object.defineProperty(window, "AudioContext", {
+      configurable: true,
+      writable: true,
+      value: mockAudio.Ctor,
+    });
+
+    const enVoice = makeVoice("Microsoft Ravi", "en-IN");
+    const { synthesis, spoken } = createMockSynthesis([enVoice]);
+    Object.defineProperty(window, "speechSynthesis", {
+      configurable: true,
+      writable: true,
+      value: synthesis,
+    });
+
+    const fetchSpy = vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+
+    renderOutput(formWith(["en"], "male"));
+    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(spoken).toHaveLength(1));
+    expect(spoken[0]?.lang).toBe("en-IN");
+
+    act(() => {
+      spoken[0]?.onstart?.({} as SpeechSynthesisEvent);
+    });
+    await waitFor(() => expect(mockAudio.sources.length).toBeGreaterThanOrEqual(3));
+    expect(screen.queryByTestId("voice-engine-mode")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(synthesis.cancel).toHaveBeenCalled();
+    expect(mockAudio.sources[0]?.stop).toHaveBeenCalled();
+  });
+
   it("aborts in-flight Sarvam request and stops audio immediately when languages change", async () => {
     const mockAudio = createMockAudioContext();
     Object.defineProperty(window, "AudioContext", {
