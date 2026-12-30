@@ -43,8 +43,11 @@ describe("TTS Retry-After parsing", () => {
     expect(parseRetryAfterHeader(retryAt, now)).toBe(30);
   });
 
-  it("uses a short safe default for invalid server values", () => {
+  it("uses a short safe default for missing or invalid server values", () => {
+    expect(parseRetryAfterSeconds(null, now)).toBe(5);
+    expect(parseRetryAfterSeconds("", now)).toBe(5);
     expect(parseRetryAfterSeconds("not-a-date", now)).toBe(5);
+    expect(parseRetryAfterHeader(null, now)).toBeUndefined();
     expect(parseRetryAfterHeader("not-a-date", now)).toBeUndefined();
   });
 
