@@ -3208,7 +3208,24 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
         if (prepared.aborted) {
           return;
         }
-        if (prepared.kind === "speaker-error" || prepared.kind === "offline-miss") {
+        if (prepared.kind === "offline-miss") {
+          // Sarvam audio was not cached before the device went offline.
+          // Continue with the browser's installed voice for this and remaining sections.
+          setAudioSession((prev) => ({
+            ...prev,
+            activeProvider: null,
+            speechError: null,
+          }));
+          await startBrowserFallback(
+            entry,
+            sessionId,
+            abortController.signal,
+            sectionIndex,
+            "Offline device voice",
+          );
+          return;
+        }
+        if (prepared.kind === "speaker-error") {
           toast.error(prepared.message);
           engine.stopAll();
           isPlayingIntroRef.current = false;
