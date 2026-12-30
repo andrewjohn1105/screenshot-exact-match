@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   handleTtsPostRequest,
+  __resetSarvamServerStateForTests,
   resolveSarvamSpeaker,
   SARVAM_AUDITION_MODEL,
   SARVAM_TTS_ENDPOINT,
