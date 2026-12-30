@@ -663,6 +663,7 @@ export function parseRetryAfterSeconds(
   nowMs = Date.now(),
 ): number {
   if (!headerValue) return 5;
+  if (!headerValue?.trim()) return 5;
   const trimmed = headerValue.trim();
   const parsedSeconds = Number(trimmed);
   if (Number.isFinite(parsedSeconds) && parsedSeconds > 0) {
