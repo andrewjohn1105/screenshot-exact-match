@@ -166,6 +166,23 @@ function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
 }
 
+export function parseRetryAfterHeader(
+  headerValue: string | null,
+  nowMs = Date.now(),
+): number | undefined {
+  if (!headerValue) return undefined;
+  const trimmed = headerValue.trim();
+  const parsedSeconds = Number(trimmed);
+  if (Number.isFinite(parsedSeconds) && parsedSeconds > 0) {
+    return Math.max(1, Math.min(120, Math.ceil(parsedSeconds)));
+  }
+
+  const retryAtMs = Date.parse(trimmed);
+  if (!Number.isFinite(retryAtMs)) return undefined;
+  const waitSeconds = Math.ceil((retryAtMs - nowMs) / 1000);
+  return Math.max(1, Math.min(120, waitSeconds));
+}
+
 function isLikelyNetworkError(error: unknown): boolean {
   if (isAbortError(error)) return false;
   if (error instanceof TypeError) return true;
@@ -283,12 +300,9 @@ export async function fetchSarvamSpeech({
                   ? "PAYLOAD_TOO_LARGE"
                   : "SARVAM_UPSTREAM_ERROR";
 
-      const rawRetryAfter = response.headers?.get("retry-after");
-      const parsedRetry = rawRetryAfter ? Number(rawRetryAfter.trim()) : NaN;
-      const retryAfterSeconds =
-        Number.isFinite(parsedRetry) && parsedRetry > 0
-          ? Math.max(1, Math.min(120, Math.ceil(parsedRetry)))
-          : undefined;
+      const retryAfterSeconds = parseRetryAfterHeader(
+        response.headers?.get("retry-after") ?? null,
+      );
 
       try {
         const errPayload = (await response.json()) as { error?: unknown; code?: unknown };
