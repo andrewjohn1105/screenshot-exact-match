@@ -261,9 +261,17 @@ export async function fetchSarvamSpeech({
       response = await fetchImpl("/api/tts", init);
     } catch (error) {
       if (isAbortError(error)) throw error;
-      if (isNavigatorOffline() || isLikelyNetworkError(error)) {
+      if (isNavigatorOffline()) {
         reportNetworkFailure();
         throw new SarvamClientError(OFFLINE_CACHE_MISS_MESSAGE, 503, "OFFLINE_CACHE_MISS");
+      }
+      if (isLikelyNetworkError(error)) {
+        reportNetworkFailure();
+        throw new SarvamClientError(
+          "Could not connect to the RailKural voice service. Check your internet connection and try again.",
+          503,
+          "TTS_NETWORK_ERROR",
+        );
       }
       throw error;
     }
