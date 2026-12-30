@@ -213,4 +213,35 @@ describe("Sarvam server TTS endpoint", () => {
       expect(sentPayload["temperature"]).toBe(0.4);
     }
   });
+
+  it("returns a numeric Retry-After header when Sarvam responds with an HTTP-date rate limit", async () => {
+    __resetSarvamServerStateForTests();
+    const retryAt = new Date(Date.now() + 60_000).toUTCString();
+    const fetchMock = vi.fn(async () => {
+      return new Response(JSON.stringify({ error: "Too many requests" }), {
+        status: 429,
+        headers: {
+          "Content-Type": "application/json",
+          "Retry-After": retryAt,
+        },
+      });
+    }) as unknown as typeof fetch;
+
+    const response = await handleTtsPostRequest(
+      makeTtsRequest({
+        text: "பயணிகளின் கனிவான கவனத்திற்கு.",
+        languageCode: "ta-IN",
+      }),
+      { env: { SARVAM_API_KEY: "test-secret" }, fetchImpl: fetchMock },
+    );
+
+    expect(response.status).toBe(429);
+    const retryAfter = Number(response.headers.get("Retry-After"));
+    expect(Number.isFinite(retryAfter)).toBe(true);
+    expect(retryAfter).toBeGreaterThanOrEqual(58);
+    expect(retryAfter).toBeLessThanOrEqual(60);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    __resetSarvamServerStateForTests();
+  });
+
 });
