@@ -1,14 +1,16 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AdminDashboard } from "@/components/railkural/admin/AdminDashboard";
+import { AdminTrainsSection } from "@/components/railkural/admin/AdminTrainsSection";
 import { StationScene } from "@/components/railkural/StationScene";
 import {
   DEFAULT_FEATURE_FLAGS,
   DEFAULT_PUBLIC_SETTINGS,
   EMPTY_ANALYTICS_METRICS,
+  type ManagedTrainRecord,
 } from "@/lib/railkural/admin-types";
 import { PUBLIC_CONFIG_CACHE_KEY, PublicConfigProvider } from "@/lib/railkural/public-config";
 import { DEFAULT_FORM } from "@/lib/railkural/sample-data";
@@ -219,5 +221,206 @@ describe("Admin Dashboard UI & Public Integration", () => {
     expect(sw).toContain('url.pathname.startsWith("/api/")');
     expect(sw).toContain('url.pathname === "/admin" || url.pathname.startsWith("/admin/")');
     expect(sw).toContain('cacheControl.includes("no-store")');
+  });
+});
+
+describe("AdminTrainsSection Edit flow", () => {
+  const originalFetch = globalThis.fetch;
+
+  const SAMPLE_MANAGED_TRAINS: ManagedTrainRecord[] = [
+    {
+      id: "11111111-1111-4111-8111-111111111111",
+      number: "12637",
+      name: "Pandian Express",
+      origin: "Chennai",
+      destination: "Madurai",
+      via: ["Villupuram", "Vriddhachalam", "Tiruchirappalli", "Dindigul"],
+      departs: "--:--",
+      arrives: "--:--",
+      platform: null,
+      coaches: [],
+      status: "published",
+      createdAt: "2026-12-01T00:00:00.000Z",
+      updatedAt: "2026-12-01T00:00:00.000Z",
+    },
+    {
+      id: "22222222-2222-4222-8222-222222222222",
+      number: "12673",
+      name: "Cheran Express",
+      origin: "Chennai",
+      destination: "Coimbatore",
+      via: ["Arakkonam", "Katpadi", "Salem", "Erode"],
+      departs: "22:00",
+      arrives: "06:00",
+      platform: 4,
+      coaches: ["S1", "S2", "B1"],
+      status: "published",
+      createdAt: "2026-12-01T00:00:00.000Z",
+      updatedAt: "2026-12-01T00:00:00.000Z",
+    },
+  ];
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    vi.restoreAllMocks();
+  });
+
+  it("opens the Edit dialog populated with the selected train and closes cleanly on Cancel without calling API", () => {
+    const fetchMock = vi.fn();
+    globalThis.fetch = fetchMock;
+    const onRefresh = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <AdminTrainsSection
+        trains={SAMPLE_MANAGED_TRAINS}
+        databaseConfigured={true}
+        isOffline={false}
+        onRefresh={onRefresh}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit train 12673" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Edit Managed Train" });
+    expect(dialog).toBeInTheDocument();
+    expect(within(dialog).getByLabelText(/Train number/i)).toHaveValue("12673");
+    expect(within(dialog).getByLabelText(/Train name/i)).toHaveValue("Cheran Express");
+    expect(within(dialog).getByLabelText(/Origin station/i)).toHaveValue("Chennai");
+    expect(within(dialog).getByLabelText(/Destination station/i)).toHaveValue("Coimbatore");
+    expect(within(dialog).getByLabelText(/Departure/i)).toHaveValue("22:00");
+    expect(within(dialog).getByLabelText(/Arrival/i)).toHaveValue("06:00");
+    expect(within(dialog).getByLabelText(/Platform/i)).toHaveValue(4);
+    expect(within(dialog).getByLabelText(/Coaches/i)).toHaveValue("S1, S2, B1");
+    expect(within(dialog).getByLabelText(/Status/i)).toHaveValue("published");
+    expect(within(dialog).getByText("Arakkonam")).toBeInTheDocument();
+    expect(within(dialog).getByText("Erode")).toBeInTheDocument();
+
+    // Mutate name in form, then cancel — must discard without saving.
+    fireEvent.change(within(dialog).getByLabelText(/Train name/i), {
+      target: { value: "Unsaved Name" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("dialog", { name: "Edit Managed Train" })).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(onRefresh).not.toHaveBeenCalled();
+    expect(screen.getByText("Cheran Express")).toBeInTheDocument();
+  });
+
+  it("validates edits inline and updates only the selected train via PATCH /api/admin/trains/:id", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          train: {
+            ...SAMPLE_MANAGED_TRAINS[0],
+            name: "Pandian Superfast Express",
+            departs: "21:40",
+            arrives: "06:10",
+            platform: 5,
+            coaches: ["S1", "B1"],
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    globalThis.fetch = fetchMock;
+    const onRefresh = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <AdminTrainsSection
+        trains={SAMPLE_MANAGED_TRAINS}
+        databaseConfigured={true}
+        isOffline={false}
+        onRefresh={onRefresh}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit train 12637" }));
+    const dialog = screen.getByRole("dialog", { name: "Edit Managed Train" });
+
+    // Confirm unset "--:--" and null platform load as blank inputs.
+    expect(within(dialog).getByLabelText(/Departure/i)).toHaveValue("");
+    expect(within(dialog).getByLabelText(/Arrival/i)).toHaveValue("");
+    expect(within(dialog).getByLabelText(/Platform/i)).toHaveValue(null);
+
+    // Invalid departure time blocks save and shows inline error.
+    fireEvent.change(within(dialog).getByLabelText(/Departure/i), {
+      target: { value: "99:99" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save Train Changes" }));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(/HH:MM/i);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Provide valid edits and submit.
+    fireEvent.change(within(dialog).getByLabelText(/Train name/i), {
+      target: { value: "Pandian Superfast Express" },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Departure/i), {
+      target: { value: "21:40" },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Arrival/i), {
+      target: { value: "06:10" },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Platform/i), {
+      target: { value: "5" },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Coaches/i), {
+      target: { value: "S1, B1" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save Train Changes" }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`/api/admin/trains/${SAMPLE_MANAGED_TRAINS[0]!.id}`);
+    expect(init.method).toBe("PATCH");
+    expect(JSON.parse(String(init.body))).toEqual({
+      number: "12637",
+      name: "Pandian Superfast Express",
+      origin: "Chennai",
+      destination: "Madurai",
+      via: ["Villupuram", "Vriddhachalam", "Tiruchirappalli", "Dindigul"],
+      departs: "21:40",
+      arrives: "06:10",
+      platform: 5,
+      coaches: ["S1", "B1"],
+      status: "published",
+    });
+
+    await waitFor(() => {
+      expect(onRefresh).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.queryByRole("dialog", { name: "Edit Managed Train" })).not.toBeInTheDocument();
+  });
+
+  it("switches cleanly when editing one train after cancelling another and handles missing array fields safely", () => {
+    const malformed = {
+      ...SAMPLE_MANAGED_TRAINS[0]!,
+      via: undefined as unknown as string[],
+      coaches: undefined as unknown as string[],
+    };
+    render(
+      <AdminTrainsSection
+        trains={[malformed, SAMPLE_MANAGED_TRAINS[1]!]}
+        databaseConfigured={true}
+        isOffline={false}
+        onRefresh={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit train 12637" }));
+    const firstDialog = screen.getByRole("dialog", { name: "Edit Managed Train" });
+    expect(within(firstDialog).getByLabelText(/Train number/i)).toHaveValue("12637");
+    expect(
+      within(firstDialog).getByText("No intermediate stations added yet."),
+    ).toBeInTheDocument();
+    fireEvent.click(within(firstDialog).getByRole("button", { name: "Cancel" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit train 12673" }));
+    const secondDialog = screen.getByRole("dialog", { name: "Edit Managed Train" });
+    expect(within(secondDialog).getByLabelText(/Train number/i)).toHaveValue("12673");
+    expect(within(secondDialog).getByLabelText(/Train name/i)).toHaveValue("Cheran Express");
   });
 });
