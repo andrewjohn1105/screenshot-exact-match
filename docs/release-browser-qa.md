@@ -1,6 +1,6 @@
 # RailKural Release Browser QA Checklist
 
-**Status:** Production deployment completed; real-world release acceptance remains partially executed and is not signed off. PR #35 was approved and squash-merged into `phase-7-work` as commit `2dfce58f9127da5fa7f20583cf3e03d772f4120f` on 2026-12-31. Post-merge CI run [52974040944](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52974040944) completed successfully, including production build/route generation, the test suite, and ESLint. Render deployment `dep-dcr5jrivcj2c73ddephg` for that exact commit is confirmed `live`. A recent Render error-level log query returned no entries. These checks do not establish authenticated admin workflows or every real-device behaviour. User-confirmed audible multilingual playback, visible GPU train animation, Chrome PWA installation, and installed-app offline playback are recorded in the PR #38 follow-up evidence below; the installed PWA update/reopen flow is now user-confirmed; exhaustive update and rollback scenarios remain unverified.
+**Status:** PR #38 has been approved, merged, and deployed; real-world release acceptance remains partially executed and is not signed off. PR #35 was approved and squash-merged into `phase-7-work` as commit `2dfce58f9127da5fa7f20583cf3e03d772f4120f` on 2026-12-31. Post-merge CI run [52974040944](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52974040944) completed successfully, including production build/route generation, the test suite, and ESLint. Render deployment `dep-dcr5jrivcj2c73ddephg` for that exact commit is confirmed `live`. A recent Render error-level log query returned no entries. These checks do not establish authenticated admin workflows or every real-device behaviour. User-confirmed audible multilingual playback, visible GPU train animation, Chrome PWA installation, and installed-app offline playback are recorded in the PR #38 follow-up evidence below; the installed PWA update/reopen flow is now user-confirmed; exhaustive update and rollback scenarios remain unverified.
 
 ## Completed automated browser evidence
 
@@ -105,7 +105,7 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [x] Final deployed SHA `2dfce58f9127da5fa7f20583cf3e03d772f4120f` and successful post-merge CI run `52974040944` are recorded here.
 - [x] PR #35 merge approval and the resulting Render production deployment are complete: merged commit `2dfce58f9127da5fa7f20583cf3e03d772f4120f`; Render deploy `dep-dcr5jrivcj2c73ddephg` is `live`.
 
-**Production status:** Render service `railkural` (`https://railkural.onrender.com`) is configured to auto-deploy from `phase-7-work`; the approved PR #35 commit is confirmed live. Do not make further production changes, deploy additional commits, change secrets/configuration, or modify production data without the user's explicit approval. Remaining manual acceptance checks are not a reason to claim the app is fully production-verified.
+**Production status:** Render service `railkural` (`https://railkural.onrender.com`) is configured to auto-deploy from `phase-7-work`. PR #38 was approved and squash-merged as `dabb46a7a75b323a2bec5d32575a41d3dd0c6a5c`; Render deployment `dep-dcra476c6qcc73ef5e60` is confirmed `live`. The service is not suspended and the latest error-level application-log query returned no entries. Further production changes, deployments, secret/configuration changes, or production-data mutations require the user's explicit approval. Remaining manual acceptance checks are not a reason to claim the app is fully production-verified.
 
 
 ## Production deployment verification record
@@ -118,7 +118,7 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [ ] A recent request-log query for `/` returned no entries, so this check did not independently verify a successful HTTP request to the public host. The web inspection service also could not access the host. Treat Render's `live` deployment state as confirmed, but public end-to-end reachability as not independently verified here.
 - [ ] Real-device and user-session acceptance checks remain open as listed above.
 
-## Follow-up acceptance evidence — PR #38 (not merged)
+## Follow-up acceptance evidence — PR #38 (merged and deployed)
 
 - [x] Extended Chromium smoke check verifies the service worker serves the cached `/audio/TRAN.mp3` intro chime while offline, including a valid HTTP 206 byte-range response for the requested 32 bytes.
 - [x] Browser smoke run [52983157636](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52983157636) passed. Its log confirms cached Preferences offline, cached intro-chime byte-range playback offline, reconnection, and the simulated WebGL-unavailable 2.5D fallback. Evidence artifact: [18338000188](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52983157636/artifacts/18338000188).
@@ -140,7 +140,7 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [x] Manual user confirmation: station LED boards update when switching between Tamil, Hindi, and English. Fine-grained text legibility and exact timing against spoken audio remain unverified.
 - [x] Manual user confirmation: after refreshing RailKural in Chrome and reopening the installed app, it loaded normally with the latest content. This confirms the tested PWA update/reopen flow; it does not exhaustively verify every future service-worker update or rollback scenario.
 - [ ] Authenticated admin workflows remain unverified; no production credentials or admin data were accessed.
-- [ ] PR #38 remains a draft targeting `phase-7-work`; its changes are test/documentation-only and have not been merged or deployed.
+- [x] PR #38 was approved and squash-merged into `phase-7-work` as `dabb46a7a75b323a2bec5d32575a41d3dd0c6a5c`; Render deployment `dep-dcra476c6qcc73ef5e60` for that commit reached `live`. The PR contained test/documentation-only changes and did not alter application runtime code.
 
 - [x] Manual user confirmation: station LED boards update when switching announcement languages (Tamil, Hindi, and English); fine-grained text legibility and audio-timing synchronization remain separate checks.
 
