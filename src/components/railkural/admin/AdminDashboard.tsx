@@ -136,16 +136,41 @@ export function AdminDashboard({
         return;
       }
 
-      const [tr, st, ad, an] = await Promise.all([
+      const results = await Promise.allSettled([
         fetchAdminTrains(),
         fetchAdminSettings(),
         fetchAdminAds(),
         fetchAdminAnnouncements(),
       ]);
-      setTrains(tr);
-      setSettings(st);
-      setAdvertisements(ad);
-      setAnnouncements(an);
+
+      const rejected = results.filter(
+        (result): result is PromiseRejectedResult => result.status === "rejected",
+      );
+      if (
+        rejected.some(
+          (result) => result.reason instanceof AdminClientError && result.reason.status === 401,
+        )
+      ) {
+        void navigate({ to: "/admin/login" });
+        return;
+      }
+
+      const [trainsResult, settingsResult, adsResult, announcementsResult] = results;
+      if (trainsResult.status === "fulfilled") setTrains(trainsResult.value);
+      if (settingsResult.status === "fulfilled") setSettings(settingsResult.value);
+      if (adsResult.status === "fulfilled") setAdvertisements(adsResult.value);
+      if (announcementsResult.status === "fulfilled") {
+        setAnnouncements(announcementsResult.value);
+      }
+
+      if (rejected.length > 0) {
+        const messages = rejected.map(({ reason }) =>
+          reason instanceof AdminClientError
+            ? reason.message
+            : "One or more administrator sections could not be loaded.",
+        );
+        setErrorMessage([...new Set(messages)].join(" "));
+      }
     } catch (error) {
       if (error instanceof AdminClientError && error.status === 401) {
         void navigate({ to: "/admin/login" });
