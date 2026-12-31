@@ -383,7 +383,7 @@ describe("Stage 5 – Tamil Nadu Train Catalogue", () => {
     expect(merged.publishedNumberSet.has("22999")).toBe(true);
 
     // Unique custom entries remain available, but cannot override built-in or published records.
-    expect(merged.allTrains).toContain(custom09999);
+    expect(merged.allTrains).toContainEqual(custom09999);
     expect(merged.allTrains).not.toContain(customOverlap12637);
     expect(merged.trainByNumber.get("09999")?.name).toBe("My Local Special");
     expect(merged.trainByNumber.get("22999")?.name).toBe("Coastal Express");
