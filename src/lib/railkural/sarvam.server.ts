@@ -658,10 +658,7 @@ async function extractSafeUpstreamErrorInfo(
   }
 }
 
-export function parseRetryAfterSeconds(
-  headerValue: string | null,
-  nowMs = Date.now(),
-): number {
+export function parseRetryAfterSeconds(headerValue: string | null, nowMs = Date.now()): number {
   if (!headerValue) return 5;
   if (!headerValue?.trim()) return 5;
   const trimmed = headerValue.trim();
