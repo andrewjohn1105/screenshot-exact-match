@@ -581,7 +581,7 @@ export async function updateTrain(
   await ensureAdminSchema();
   const exec = getSqlExecutor();
   try {
-    // Read only to retain the established publish/unpublish audit action label.
+    // Read only to retain the established publish/unpublish audit action label; field updates below are presence-aware.
     const existingRows = await exec(
       "SELECT status FROM trains WHERE id = $1",
       [id],
