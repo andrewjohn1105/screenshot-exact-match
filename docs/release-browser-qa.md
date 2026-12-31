@@ -1,12 +1,12 @@
 # RailKural Release Browser QA Checklist
 
-**Status:** Partially executed; not signed off. Latest PR-head commit `60be10d2386b67f2c862f698256480287faa3b35` passed CI run `52968891838` (32 test files, 296 tests; production build passed; ESLint 0 errors and 10 warnings) and Chromium run `52968891932`. The browser workflow includes PWA offline-to-online recovery, a simulated unauthenticated admin boundary, and a simulated WebGL-unavailable fallback. These checks do not establish real GPU rendering or real-world device behaviour. Real audible output, GPU animation/context-loss recovery, PWA installation/update, authenticated admin workflows, and remaining manual checks are still outstanding.
+**Status:** Production deployment completed; real-world release acceptance remains partially executed and is not signed off. PR #35 was approved and squash-merged into `phase-7-work` as commit `2dfce58f9127da5fa7f20583cf3e03d772f4120f` on 2026-12-31. Post-merge CI run [52974040944](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52974040944) completed successfully, including production build/route generation, the test suite, and ESLint. Render deployment `dep-dcr5jrivcj2c73ddephg` for that exact commit is confirmed `live`. A recent Render error-level log query returned no entries. These checks do not establish real audible output, real GPU rendering, real-device PWA installation/update, or authenticated admin workflows; those remain outstanding.
 
 ## Completed automated browser evidence
 
-Latest browser smoke evidence is for PR-head commit `60be10d2386b67f2c862f698256480287faa3b35`. CI run `52968891838` passed (32 test files, 296 tests; production build passed; ESLint reported 0 errors and 10 warnings). Chromium run `52968891932` passed the public-route, preference, camera, Train Finder, PWA offline-and-reconnect, simulated unauthenticated admin-boundary, and simulated WebGL-fallback checks.
+Latest detailed automated browser evidence is from PR #35 head commit `8483f8d015417989b187a44d60936fc08a6b3f08`. CI run [52973209126](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52973209126) passed (32 test files, 296 tests; production build passed; ESLint 0 errors and 10 warnings). Chromium run [52973209103](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52973209103) passed public-route, preference, camera, Train Finder, PWA offline-and-reconnect, simulated unauthenticated admin-boundary, and simulated WebGL-fallback checks. The same tested tree was squash-merged as `2dfce58f9127da5fa7f20583cf3e03d772f4120f`; post-merge CI also passed. A further Chromium smoke run on the documentation-only PR #37 head also passed: [run 52974951381](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52974951381), with [screenshots and diagnostics artifact 18334077483](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52974951381/artifacts/18334077483).
 
-- [x] Latest browser smoke script commit tested: `60be10d2386b67f2c862f698256480287faa3b35`.
+- [x] Latest browser smoke run for PR #35 tested the final candidate tree at `8483f8d015417989b187a44d60936fc08a6b3f08`.
 - [x] Browser: Chromium installed by Playwright 1.58.2.
 - [x] Runner: GitHub Actions Ubuntu 24.04 (Linux).
 - [x] Production-mode bundle built and local production server started successfully in CI.
@@ -18,7 +18,7 @@ Latest browser smoke evidence is for PR-head commit `60be10d2386b67f2c862f698256
 - [x] Preferences interaction: the Announcement Intro Sound switch changed state and retained the selected value after a reload (verified against browser storage after React hydration).
 - [x] Station simulation controls: all five manual camera buttons selected their corresponding UI state.
 - [x] Train Finder interaction: searching for sample train 12631 isolated the matching record; clearing the search restored the catalogue.
-- [x] Five screenshots and the interactive smoke log uploaded as artifact: [Latest Chromium smoke run and evidence](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52968891932/artifacts/18332046033) (available for 7 days from 2026-12-31).
+- [x] Five screenshots and the interactive smoke log uploaded as artifact: [Latest Chromium smoke run and evidence](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52973209103/artifacts/18333033891) (available for a limited retention period from 2026-12-31).
 - [x] Manual visual inspection of all five screenshot captures (homepage desktop/mobile, Contact mobile, Train Finder mobile, and Preferences mobile); no obvious clipping or overlapping layout issue was observed in these captures.
 - [ ] Manual inspection of remaining interactive controls.
 - [x] PWA browser check: service worker registered and activated; cached Preferences loaded with networking disabled; the homepage loaded successfully after connectivity was restored.
@@ -27,7 +27,7 @@ Latest browser smoke evidence is for PR-head commit `60be10d2386b67f2c862f698256
 
 ## Test environment and evidence
 
-- [x] Record the exact browser smoke script SHA tested (above); latest CI run: [52968891838](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52968891838), latest browser smoke run: [52968680044](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52968891932).
+- [x] Record the exact browser smoke script SHA tested (above); PR #35 candidate CI: [52973209126](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52973209126); browser smoke: [52973209103](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52973209103); post-merge production-branch CI: [52974040944](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52974040944).
 - [x] Record browser version family, operating system, and viewport (above; exact Chromium build is in the workflow logs).
 - [x] Record test environment: isolated GitHub Actions runner; production-mode server built from candidate, not the live production site.
 - [x] Attach five screenshots plus the interactive smoke log as the workflow artifact linked above.
@@ -99,9 +99,20 @@ Latest browser smoke evidence is for PR-head commit `60be10d2386b67f2c862f698256
 
 ## Release sign-off
 
-- [ ] All applicable checks above have been executed on the release candidate.
+- [ ] All applicable real-device and authenticated checks above have been executed; automated candidate and post-merge checks are complete.
 - [ ] Any failures have linked issues and an explicit disposition; no critical/high-severity issue remains open.
-- [ ] The final candidate SHA and successful CI run are recorded in the release PR.
-- [ ] The user has explicitly approved merging to `phase-7-work` and the resulting Render production deployment.
+- [x] Final deployed SHA `2dfce58f9127da5fa7f20583cf3e03d772f4120f` and successful post-merge CI run `52974040944` are recorded here.
+- [x] PR #35 merge approval and the resulting Render production deployment are complete: merged commit `2dfce58f9127da5fa7f20583cf3e03d772f4120f`; Render deploy `dep-dcr5jrivcj2c73ddephg` is `live`.
 
-**Important:** The Render service currently auto-deploys from `phase-7-work`. Do not merge this release candidate or change production configuration until the user explicitly approves the resulting production deployment.
+**Production status:** Render service `railkural` (`https://railkural.onrender.com`) is configured to auto-deploy from `phase-7-work`; the approved PR #35 commit is confirmed live. Do not make further production changes, deploy additional commits, change secrets/configuration, or modify production data without the user's explicit approval. Remaining manual acceptance checks are not a reason to claim the app is fully production-verified.
+
+
+## Production deployment verification record
+
+- [x] Render workspace was explicitly confirmed by the user before read-only inspection.
+- [x] Render service: `railkural` (`srv-dcql5g2vcj2c73a0n0u0`), Free web service in Singapore.
+- [x] Source: `andrewjohn1105/screenshot-exact-match`, branch `phase-7-work`, automatic deploy on commit enabled.
+- [x] Deployed commit: `2dfce58f9127da5fa7f20583cf3e03d772f4120f`; Render deploy `dep-dcr5jrivcj2c73ddephg` reached terminal status `live`.
+- [x] Read-only recent error-level log query returned no entries.
+- [ ] A recent request-log query for `/` returned no entries, so this check did not independently verify a successful HTTP request to the public host. The web inspection service also could not access the host. Treat Render's `live` deployment state as confirmed, but public end-to-end reachability as not independently verified here.
+- [ ] Real-device and user-session acceptance checks remain open as listed above.
