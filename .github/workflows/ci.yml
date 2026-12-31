@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   verify:
-    name: Test, lint and build
+    name: Build, test and lint
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -32,11 +32,13 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      # TanStack's Vite plugin refreshes routeTree.gen.ts during the build.
+      # Build first so route tests see newly added file-based routes such as /contact.
+      - name: Build production bundle and generate routes
+        run: bun run build
+
       - name: Run test suite
         run: bun run test
 
       - name: Run ESLint
         run: bun run lint
-
-      - name: Build production bundle
-        run: bun run build
