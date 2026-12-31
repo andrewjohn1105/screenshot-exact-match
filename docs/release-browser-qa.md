@@ -1,12 +1,12 @@
 # RailKural Release Browser QA Checklist
 
-**Status:** Partially executed. The current branch's Chromium smoke run passed, including a simulated WebGL-unavailable fallback assertion. The overall CI run's build and all 296 tests passed; lint initially failed on two formatting-only issues in the new smoke script, which have been corrected and are being rechecked. Real audio output, real GPU/WebGL animation, PWA installation/update, admin workflows, and remaining manual checks are still outstanding. This checklist is not fully signed off.
+**Status:** Partially executed. On PR head `0ac3cd48dc79a092d35dca7dfb45091ec68d6cca`, CI run `52966292932` and Chromium run `52966292946` both passed. Chromium includes a simulated WebGL-unavailable fallback assertion. Real audio output, real GPU/WebGL animation, PWA installation/update, admin workflows, and remaining manual checks are still outstanding. This checklist is not fully signed off.
 
 ## Completed automated browser evidence
 
-Latest completed evidence is for release candidate commit `63f40b20455963ab86a50a70c83e638b69bbf956`. CI run `52964494161` passed (32 test files, 296 tests; ESLint 0 errors and 10 warnings). Chromium run `52964494240` passed all 11 route checks, the preference, five camera-selection, Train Finder search/clear interactions, and a service-worker/offline-navigation check. The current PR branch adds a simulated WebGL-unavailable fallback assertion; record its run here after CI completes.
+Latest completed PR evidence is for head commit `0ac3cd48dc79a092d35dca7dfb45091ec68d6cca`. CI run `52966292932` passed; Chromium run `52966292946` passed the public-route, preference, five camera-selection, Train Finder search/clear, service-worker/offline-navigation, and simulated WebGL-unavailable fallback checks. Earlier release-candidate evidence remains available in CI run `52964494161` (32 test files, 296 tests; ESLint 0 errors and 10 warnings) and Chromium run `52964494240`.
 
-- [x] Latest candidate commit tested: `938bca26bdbda03facfc548bb4d2e4f5059d255f`.
+- [x] Latest PR head tested: `0ac3cd48dc79a092d35dca7dfb45091ec68d6cca`.
 - [x] Browser: Chromium installed by Playwright 1.58.2.
 - [x] Runner: GitHub Actions Ubuntu 24.04 (Linux).
 - [x] Production-mode bundle built and local production server started successfully in CI.
@@ -26,7 +26,7 @@ Latest completed evidence is for release candidate commit `63f40b20455963ab86a50
 
 ## Test environment and evidence
 
-- [x] Record the exact candidate commit SHA tested (above); latest CI run: [52964264522](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52964264522), latest browser smoke run: [52964264521](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52962039696).
+- [x] Record the exact PR head SHA tested (above); latest CI run: [52966292932](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52966292932), latest browser smoke run: [52966292946](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52966292946).
 - [x] Record browser version family, operating system, and viewport (above; exact Chromium build is in the workflow logs).
 - [x] Record test environment: isolated GitHub Actions runner; production-mode server built from candidate, not the live production site.
 - [x] Attach five screenshots plus the interactive smoke log as the workflow artifact linked above.
