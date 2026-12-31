@@ -261,9 +261,13 @@ describe("Stage 5 – Tamil Nadu Train Catalogue", () => {
     });
 
     fireEvent.change(screen.getByLabelText("Train number"), { target: { value: "22999" } });
-    fireEvent.change(screen.getByLabelText("Train name"), { target: { value: "Duplicate Coastal" } });
+    fireEvent.change(screen.getByLabelText("Train name"), {
+      target: { value: "Duplicate Coastal" },
+    });
     fireEvent.change(screen.getByLabelText("Origin station"), { target: { value: "Chennai" } });
-    fireEvent.change(screen.getByLabelText("Destination station"), { target: { value: "Nagercoil" } });
+    fireEvent.change(screen.getByLabelText("Destination station"), {
+      target: { value: "Nagercoil" },
+    });
     fireEvent.click(screen.getByRole("button", { name: /Save train/i }));
     expect(screen.getByTestId("add-train-error")).toHaveTextContent(/administrator-published/i);
 
