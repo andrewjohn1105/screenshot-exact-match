@@ -39,7 +39,7 @@ import {
   findSampleTrain,
   mergeTrainCatalogue,
 } from "@/lib/railkural/sample-data";
-import { STORAGE_KEYS } from "@/lib/railkural/storage";
+import { STORAGE_KEYS, sanitizeCustomTrains } from "@/lib/railkural/storage";
 import { RailKuralProvider } from "@/lib/railkural/store";
 import { QuickPicks } from "@/routes/quick-picks";
 
@@ -205,6 +205,54 @@ describe("Stage 5 – Tamil Nadu Train Catalogue", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /Save train/i }));
     expect(screen.getByTestId("add-train-error")).toHaveTextContent(/reserved/i);
+  });
+
+  it("rejects invalid custom train times and platform values instead of silently changing them", () => {
+    render(
+      <RailKuralProvider>
+        <TrainDatabase />
+      </RailKuralProvider>,
+    );
+
+    fireEvent.change(screen.getByLabelText("Train number"), { target: { value: "09998" } });
+    fireEvent.change(screen.getByLabelText("Train name"), { target: { value: "Local Test" } });
+    fireEvent.change(screen.getByLabelText("Origin station"), { target: { value: "Chennai" } });
+    fireEvent.change(screen.getByLabelText("Destination station"), { target: { value: "Salem" } });
+    fireEvent.change(screen.getByLabelText("Departure time"), { target: { value: "25:90" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save train/i }));
+    expect(screen.getByTestId("add-train-error")).toHaveTextContent(/HH:MM times/i);
+    expect(window.localStorage.getItem(STORAGE_KEYS.customTrains)).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Departure time"), { target: { value: "09:30" } });
+    fireEvent.change(screen.getByLabelText("Platform number"), { target: { value: "13" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save train/i }));
+    expect(screen.getByTestId("add-train-error")).toHaveTextContent(/platform from 1 to 12/i);
+    expect(window.localStorage.getItem(STORAGE_KEYS.customTrains)).toBeNull();
+  });
+
+  it("rejects malformed timetable fields when hydrating older browser-saved custom trains", () => {
+    const base = {
+      name: "Saved Local",
+      origin: "Chennai",
+      destination: "Salem",
+      via: [],
+      arrives: "--:--",
+      coaches: [],
+    };
+
+    const sanitized = sanitizeCustomTrains([
+      { ...base, number: "09991", departs: "09:30", platform: 12 },
+      { ...base, number: "09992", departs: "25:90", platform: 2 },
+      { ...base, number: "09993", departs: "10:00", platform: 13 },
+      { ...base, number: "09994", departs: "10:00", platform: 2.5 },
+      { ...base, number: "09995", departs: "10:00", platform: null },
+      { ...base, number: "09996" },
+    ]);
+
+    expect(sanitized?.map((train) => train.number)).toEqual(["09991", "09995", "09996"]);
+    expect(sanitized?.[0]).toMatchObject({ departs: "09:30", platform: 12 });
+    expect(sanitized?.[1]).toMatchObject({ departs: "10:00", platform: null });
+    expect(sanitized?.[2]).toMatchObject({ departs: "--:--", platform: 1 });
   });
 
   it("rejects custom train numbers already used by published administrator trains", async () => {
