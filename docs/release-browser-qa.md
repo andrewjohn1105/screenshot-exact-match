@@ -129,6 +129,6 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [x] Manual user confirmation: the train is visibly moving in real 3D rendering on the user's GPU-enabled browser/device. This confirms visible GPU-powered animation; it does not by itself verify all five camera views, LED-board synchronization/legibility, or WebGL context-loss recovery.
 - [x] Manual user confirmation: PWA installation succeeded and the installed app opens in its own window.
 - [x] Manual user confirmation: offline playback test in the installed RailKural app worked, and normal operation recovered after reconnecting. This records the user's confirmation of the offline test sequence; exact cache coverage and update behaviour are not independently instrumented.
-- [ ] PWA update behaviour and actual installed-app offline announcement playback still require a supported physical device/browser check.
+- [ ] PWA update behaviour still requires a supported physical device/browser check.
 - [ ] Authenticated admin workflows remain unverified; no production credentials or admin data were accessed.
 - [ ] PR #38 remains a draft targeting `phase-7-work`; its changes are test/documentation-only and have not been merged or deployed.
