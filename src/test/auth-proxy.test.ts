@@ -1567,4 +1567,31 @@ describe("Neon Auth proxy email verification OTP flow", () => {
     expect(Number(verifyLimited.headers.get("retry-after"))).toBeGreaterThan(0);
     assertNoStoreHeaders(verifyLimited);
   });
+
+  it("returns a controlled timeout when an auth request body stalls", async () => {
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const request = new Request(`${TEST_ORIGIN}/api/auth/sign-in/email`, {
+      method: "POST",
+      headers: {
+        Origin: TEST_ORIGIN,
+        "Content-Type": "application/json",
+      },
+      body,
+      // Node's Request implementation requires duplex for streaming request bodies.
+      duplex: "half",
+    } as RequestInit & { duplex: "half" });
+
+    const result = await handleAuthProxyRequest(request, {
+      fetchImpl: vi.fn<typeof fetch>(),
+      requestBodyTimeoutMs: 10,
+    });
+    expect(result.status).toBe(408);
+    expect(await result.json()).toMatchObject({ code: "AUTH_REQUEST_TIMEOUT" });
+    expect(cancelled).toBe(true);
+  });
 });

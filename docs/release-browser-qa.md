@@ -1,0 +1,103 @@
+# RailKural Release Browser QA Checklist
+
+**Status:** Partially executed. Automated CI and the expanded Chromium route/render/interaction smoke checks passed on the candidate SHA below. The broader audio, WebGL, PWA/offline, admin, and manual visual release checks remain outstanding; this checklist is not fully signed off.
+
+## Completed automated browser evidence
+
+Latest recorded evidence is for commit `938bca26bdbda03facfc548bb4d2e4f5059d255f`. CI run `52964264522` passed (32 test files, 296 tests; ESLint 0 errors and 10 warnings). Chromium run `52964264521` passed all 11 route checks, the preference, five camera-selection, Train Finder search/clear interactions, and a service-worker/offline-navigation check.
+
+- [x] Latest candidate commit tested: `938bca26bdbda03facfc548bb4d2e4f5059d255f`.
+- [x] Browser: Chromium installed by Playwright 1.58.2.
+- [x] Runner: GitHub Actions Ubuntu 24.04 (Linux).
+- [x] Production-mode bundle built and local production server started successfully in CI.
+- [x] All 11 public routes returned HTTP 200: `/`, `/about`, `/contact`, `/disclaimer`, `/history`, `/preferences`, `/queue`, `/quick-picks`, `/requests`, `/templates`, and `/train-finder`.
+- [x] Five Chromium screenshots captured: homepage desktop 1440×1000; homepage mobile 390×844; Contact, Train Finder, and Preferences mobile at 390×844.
+- [x] Browser smoke verified all 11 routes render non-empty page content and return HTTP 200.
+- [x] Browser smoke checked for uncaught page errors across all 11 routes; none were detected.
+- [x] Desktop-width document overflow diagnostics ran across all 11 routes; no overflow warnings were emitted. This is not a substitute for manual visual review or full mobile layout inspection.
+- [x] Preferences interaction: the Announcement Intro Sound switch changed state and retained the selected value after a reload (verified against browser storage after React hydration).
+- [x] Station simulation controls: all five manual camera buttons selected their corresponding UI state.
+- [x] Train Finder interaction: searching for sample train 12631 isolated the matching record; clearing the search restored the catalogue.
+- [x] Five screenshots and the interactive smoke log uploaded as artifact: [Latest Chromium smoke run and evidence](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52964264521/artifacts/18329747600) (available for 7 days from 2026-12-31).
+- [x] Manual visual inspection of all five screenshot captures (homepage desktop/mobile, Contact mobile, Train Finder mobile, and Preferences mobile); no obvious clipping or overlapping layout issue was observed in these captures.
+- [ ] Manual inspection of remaining interactive controls.
+- [x] PWA browser check: service worker registered and activated in Chromium; the Preferences route was confirmed in the shell cache and loaded successfully with browser networking disabled.
+- [ ] Real audio output, WebGL rendering/camera motion and fallback, PWA installation/update, and admin workflows remain unverified by this browser workflow.
+
+## Test environment and evidence
+
+- [x] Record the exact candidate commit SHA tested (above); latest CI run: [52964264522](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52964264522), latest browser smoke run: [52964264521](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52962039696).
+- [x] Record browser version family, operating system, and viewport (above; exact Chromium build is in the workflow logs).
+- [x] Record test environment: isolated GitHub Actions runner; production-mode server built from candidate, not the live production site.
+- [x] Attach five screenshots plus the interactive smoke log as the workflow artifact linked above.
+- [ ] Do not use real passenger information or treat demonstration train data as live railway information.
+- [ ] Do not expose API keys, session cookies, passwords, or other secrets in evidence.
+
+## Public application
+
+- [x] Automated Chromium HTTP checks for all 11 public routes.
+- [x] Automated Chromium navigation/render and screenshot capture of homepage at desktop and mobile sizes, Contact Us at mobile size, Train Finder at mobile size, and Preferences at mobile size.
+- [x] Automated non-empty body checks and uncaught page-error checks on all 11 public routes.
+- [x] Automated Preferences switch interaction and persistence check after a full page reload.
+- [x] Automated selection-state checks for all five manual station camera controls.
+- [x] Automated Train Finder number-search and clear-search interactions using the built-in demonstration catalogue.
+- [x] Visually inspect the five desktop/mobile screenshot captures; no obvious layout-breaking clipping or overlap was observed.
+- [ ] Manually inspect public routes and browser back/forward navigation.
+- [ ] Confirm the independent-project and demonstration-data disclaimers are visible where intended.
+- [ ] Inspect desktop and narrow/mobile layouts for clipped controls, overlapping content, and unusable scrolling.
+- [ ] Review browser console for uncaught runtime errors and broken assets.
+
+## Announcement composition and playback
+
+- [ ] Create one announcement for each supported type: On Platform, Arriving, Departing, Running Late, Cancelled, and Coach Position.
+- [ ] Verify Tamil, Hindi, and English text is generated/displayed in the intended order.
+- [ ] With a valid server-side Sarvam configuration, play each language and confirm audio is audible, completes, and does not overlap.
+- [ ] Verify the intro chime can be enabled/disabled and volume changes take effect.
+- [ ] Simulate a TTS network/upstream failure; confirm the browser speech fallback or a clear recoverable error is presented.
+- [ ] Verify retry/backoff behaviour does not create duplicate playback or repeated queue entries.
+- [ ] Confirm the persistent audio controls continue to work while navigating between routes.
+- [ ] Export WAV and TXT where supported; verify the files open and the TXT uses UTF-8.
+
+## Train simulation and accessibility fallback
+
+- [ ] Confirm the train animation starts and continues without freezing.
+- [ ] Exercise all five camera views and automatic camera cycling.
+- [ ] Confirm LED boards stay synchronized with the selected announcement and render Tamil, Hindi, and English legibly.
+- [ ] Test with WebGL unavailable or deliberately lost; confirm the 2.5D fallback appears and the rest of the page remains usable.
+- [ ] Check browser console for WebGL, font-loading, and unhandled runtime errors.
+
+## Queue, persistence, and scheduling
+
+- [ ] Add, reorder, play, and remove queue entries; verify state remains consistent after refresh.
+- [ ] Save a template/favourite and verify it persists after refresh; verify recent-item limits behave as intended.
+- [ ] Schedule an announcement using the local timezone; verify displayed and executed times around a timezone boundary.
+- [ ] Exercise repeat intervals and multi-stage workflow controls without creating duplicate jobs.
+- [ ] Test custom train creation, editing, duplicate/collision validation, and persistence; verify invalid timetable values are rejected.
+
+## PWA and offline behaviour
+
+- [ ] Verify the install prompt/install flow in a supported browser and that the installed app launches.
+- [ ] Confirm the service worker installs and activates; verify an update is detected and applied without leaving stale UI indefinitely.
+- [x] After a successful online load, switch to offline mode and confirm the cached `/preferences` route renders from the service-worker shell cache.
+- [ ] Confirm cached announcements and other offline assets behave as designed.
+- [ ] Confirm uncached network-dependent features show a clear offline state rather than appearing to succeed.
+- [ ] Restore connectivity and verify normal network features recover.
+
+## Admin and public notices
+
+- [ ] Sign in using the designated authorized admin account in the approved test environment.
+- [ ] Verify unauthorized users cannot access protected admin data or mutations.
+- [ ] Create, edit, schedule, publish, and expire a notice using valid test data.
+- [ ] Verify invalid dates, reversed date ranges, and malformed input are rejected with understandable messages.
+- [ ] Exercise ad/settings mutations and confirm stale or concurrent updates do not silently overwrite newer values.
+- [ ] Confirm audit/error states are visible when a mutation or persistence operation fails.
+- [ ] Sign out and verify protected routes no longer expose the admin session.
+
+## Release sign-off
+
+- [ ] All applicable checks above have been executed on the release candidate.
+- [ ] Any failures have linked issues and an explicit disposition; no critical/high-severity issue remains open.
+- [ ] The final candidate SHA and successful CI run are recorded in the release PR.
+- [ ] The user has explicitly approved merging to `phase-7-work` and the resulting Render production deployment.
+
+**Important:** The Render service currently auto-deploys from `phase-7-work`. Do not merge this release candidate or change production configuration until the user explicitly approves the resulting production deployment.

@@ -370,15 +370,23 @@ export function mergeTrainCatalogue(params: {
   const catalogueTrains: SampleTrain[] = catalogueOrder.map((num) => catalogueMap.get(num)!);
   const trainByNumber = new Map<string, SampleTrain>(catalogueMap);
 
+  const acceptedCustomTrains: SampleTrain[] = [];
+  const customNumberSet = new Set<string>();
+
   for (const train of customTrains) {
     const cleanNumber = train.number.trim();
-    if (!cleanNumber) continue;
-    trainByNumber.set(cleanNumber, { ...train, number: cleanNumber });
+    if (!cleanNumber || catalogueMap.has(cleanNumber) || customNumberSet.has(cleanNumber)) {
+      continue;
+    }
+    const normalized: SampleTrain = { ...train, number: cleanNumber };
+    acceptedCustomTrains.push(normalized);
+    customNumberSet.add(cleanNumber);
+    trainByNumber.set(cleanNumber, normalized);
   }
 
   return {
     catalogueTrains,
-    allTrains: [...catalogueTrains, ...customTrains],
+    allTrains: [...catalogueTrains, ...acceptedCustomTrains],
     trainByNumber,
     publishedNumberSet,
   };

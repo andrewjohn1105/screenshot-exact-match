@@ -10,6 +10,7 @@ import {
   handleListAdminTrains,
   handleUpdateAdminSettings,
   handleUpdateAdminTrain,
+  readAdminJsonBody,
   type AdminDbOperations,
   type AdminHandlerDeps,
 } from "@/lib/railkural/admin-api.server";
@@ -18,13 +19,16 @@ import {
   DEFAULT_PUBLIC_SETTINGS,
   EMPTY_ANALYTICS_METRICS,
   adInputSchema,
+  adPatchSchema,
+  announcementInputSchema,
+  announcementPatchSchema,
   isAnnouncementActiveAt,
   isValidAdminTrainNumber,
   type ManagedTrainRecord,
   type WebsiteSettingsRecord,
 } from "@/lib/railkural/admin-types";
 import { requireAdminSession } from "@/lib/railkural/auth.server";
-import { DatabaseError, getPublicConfig } from "@/lib/railkural/db.server";
+import { DatabaseError, getPublicConfig, isValidScheduleRange } from "@/lib/railkural/db.server";
 
 const ADMIN_EMAIL = "railkural2027@gmail.com";
 const TEST_BASE = "https://railkural.example.test";
@@ -35,6 +39,7 @@ function makeInMemoryDb(): AdminDbOperations & { trains: ManagedTrainRecord[] } 
     ...DEFAULT_PUBLIC_SETTINGS,
     features: { ...DEFAULT_FEATURE_FLAGS },
     updatedBy: null,
+    version: 1,
   };
 
   return {
@@ -106,7 +111,20 @@ function makeInMemoryDb(): AdminDbOperations & { trains: ManagedTrainRecord[] } 
     },
     getWebsiteSettings: async () => settings,
     updateWebsiteSettings: async (input, actorEmail) => {
-      settings = { ...input, updatedBy: actorEmail, updatedAt: new Date().toISOString() };
+      if (input.expectedVersion !== settings.version) {
+        throw new DatabaseError(
+          "Website settings changed since you loaded them. Refresh before saving again.",
+          "CONFLICT",
+          409,
+        );
+      }
+      const { expectedVersion: _expectedVersion, ...nextSettings } = input;
+      settings = {
+        ...nextSettings,
+        updatedBy: actorEmail,
+        updatedAt: new Date().toISOString(),
+        version: settings.version + 1,
+      };
       return settings;
     },
     listAdvertisements: async () => [],
@@ -266,6 +284,33 @@ describe("requireAdminSession single-admin authorization", () => {
   });
 });
 
+describe("Admin request body limits", () => {
+  it("returns 408 and cancels a request body that stalls after headers", async () => {
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const request = new Request(`${TEST_BASE}/api/admin/trains`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+      // Node's Request implementation requires duplex for streaming request bodies.
+      duplex: "half",
+    } as RequestInit & { duplex: "half" });
+
+    const result = await readAdminJsonBody(request, 1024, 5);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.response.status).toBe(408);
+      expect(await result.response.json()).toMatchObject({ code: "REQUEST_TIMEOUT" });
+    }
+    expect(cancelled).toBe(true);
+  });
+});
+
 describe("Admin API handlers & public/private separation", () => {
   it("enforces no-store headers and no CORS on admin endpoints", async () => {
     const db = makeInMemoryDb();
@@ -416,6 +461,61 @@ describe("Admin API handlers & public/private separation", () => {
     expect(JSON.parse(pubText).adsEnabled).toBe(false);
   });
 
+  it("rejects advertisement and notice schedules whose end precedes their start", async () => {
+    const startsAt = "2027-01-02T12:00:00.000Z";
+    const endsAt = "2027-01-01T12:00:00.000Z";
+
+    expect(
+      adInputSchema.safeParse({
+        title: "Scheduled banner",
+        format: "banner",
+        startsAt,
+        endsAt,
+      }).success,
+    ).toBe(false);
+    expect(adPatchSchema.safeParse({ startsAt, endsAt }).success).toBe(false);
+    expect(
+      announcementInputSchema.safeParse({
+        title: "Scheduled notice",
+        content: "This notice has an invalid date range.",
+        startsAt,
+        endsAt,
+      }).success,
+    ).toBe(false);
+    expect(announcementPatchSchema.safeParse({ startsAt, endsAt }).success).toBe(false);
+
+    expect(isValidScheduleRange(startsAt, endsAt)).toBe(false);
+    expect(isValidScheduleRange(startsAt, null)).toBe(true);
+    expect(isValidScheduleRange(startsAt, startsAt)).toBe(false);
+    expect(isValidScheduleRange(endsAt, startsAt)).toBe(true);
+
+    const deps = makeDeps(makeInMemoryDb());
+    const invalidAdResponse = await handleCreateAdminAd(
+      new Request(`${TEST_BASE}/api/admin/ads`, {
+        method: "POST",
+        headers: { Origin: TEST_BASE, "Content-Type": "application/json" },
+        body: JSON.stringify({ title: "Invalid schedule", format: "banner", startsAt, endsAt }),
+      }),
+      deps,
+    );
+    expect(invalidAdResponse.status).toBe(400);
+
+    const invalidNoticeResponse = await handleCreateAdminAnnouncement(
+      new Request(`${TEST_BASE}/api/admin/announcements`, {
+        method: "POST",
+        headers: { Origin: TEST_BASE, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "Invalid schedule",
+          content: "This notice has an invalid date range.",
+          startsAt,
+          endsAt,
+        }),
+      }),
+      deps,
+    );
+    expect(invalidNoticeResponse.status).toBe(400);
+  });
+
   it("updates settings and validates announcement scheduling", async () => {
     const db = makeInMemoryDb();
     const deps = makeDeps(db);
@@ -432,11 +532,32 @@ describe("Admin API handlers & public/private separation", () => {
           defaultDisplayMode: "2d",
           publicWebsiteStatus: "maintenance",
           features: { ...DEFAULT_FEATURE_FLAGS, station3dEnabled: false },
+          expectedVersion: 1,
         }),
       }),
       deps,
     );
     expect(res.status).toBe(200);
+
+    const staleRes = await handleUpdateAdminSettings(
+      new Request(`${TEST_BASE}/api/admin/settings`, {
+        method: "PUT",
+        headers: { Origin: TEST_BASE, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          websiteName: "Stale RailKural",
+          websiteTagline: "The Voice of Every Station",
+          maintenanceMode: false,
+          publicWebsiteNotice: "",
+          defaultDisplayMode: "3d",
+          publicWebsiteStatus: "operational",
+          features: { ...DEFAULT_FEATURE_FLAGS },
+          expectedVersion: 1,
+        }),
+      }),
+      deps,
+    );
+    expect(staleRes.status).toBe(409);
+    expect((await staleRes.json()).code).toBe("CONFLICT");
 
     const noticeRes = await handleCreateAdminAnnouncement(
       new Request(`${TEST_BASE}/api/admin/announcements`, {
@@ -463,6 +584,9 @@ describe("Admin API handlers & public/private separation", () => {
     ).toBe(true);
     expect(
       isAnnouncementActiveAt({ startsAt: "2026-06-03T00:00:00.000Z", endsAt: null }, now),
+    ).toBe(false);
+    expect(
+      isAnnouncementActiveAt({ startsAt: null, endsAt: "2026-06-01T12:00:00.000Z" }, now),
     ).toBe(false);
   });
 

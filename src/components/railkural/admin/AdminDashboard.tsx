@@ -13,7 +13,7 @@ import {
   TrainFront,
   WifiOff,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Logo } from "@/components/railkural/Logo";
@@ -75,6 +75,7 @@ const EMPTY_SETTINGS: WebsiteSettingsRecord = {
   ...DEFAULT_PUBLIC_SETTINGS,
   features: { ...DEFAULT_FEATURE_FLAGS },
   updatedBy: null,
+  version: 0,
 };
 
 interface AdminDashboardProps {
@@ -101,6 +102,7 @@ export function AdminDashboard({
   const [isOffline, setIsOffline] = useState(() =>
     typeof navigator !== "undefined" ? navigator.onLine === false : false,
   );
+  const refreshSequence = useRef(0);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -115,6 +117,9 @@ export function AdminDashboard({
   }, []);
 
   const refreshAll = useCallback(async () => {
+    const requestSequence = ++refreshSequence.current;
+    const isLatestRequest = () => requestSequence === refreshSequence.current;
+
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
       setIsOffline(true);
       setLoading(false);
@@ -125,6 +130,7 @@ export function AdminDashboard({
     setErrorMessage(null);
     try {
       const ov = await fetchAdminOverview();
+      if (!isLatestRequest()) return;
       setOverview(ov);
 
       if (!ov.databaseConfigured) {
@@ -135,17 +141,44 @@ export function AdminDashboard({
         return;
       }
 
-      const [tr, st, ad, an] = await Promise.all([
+      const results = await Promise.allSettled([
         fetchAdminTrains(),
         fetchAdminSettings(),
         fetchAdminAds(),
         fetchAdminAnnouncements(),
       ]);
-      setTrains(tr);
-      setSettings(st);
-      setAdvertisements(ad);
-      setAnnouncements(an);
+      if (!isLatestRequest()) return;
+
+      const rejected = results.filter(
+        (result): result is PromiseRejectedResult => result.status === "rejected",
+      );
+      if (
+        rejected.some(
+          (result) => result.reason instanceof AdminClientError && result.reason.status === 401,
+        )
+      ) {
+        void navigate({ to: "/admin/login" });
+        return;
+      }
+
+      const [trainsResult, settingsResult, adsResult, announcementsResult] = results;
+      if (trainsResult.status === "fulfilled") setTrains(trainsResult.value);
+      if (settingsResult.status === "fulfilled") setSettings(settingsResult.value);
+      if (adsResult.status === "fulfilled") setAdvertisements(adsResult.value);
+      if (announcementsResult.status === "fulfilled") {
+        setAnnouncements(announcementsResult.value);
+      }
+
+      if (rejected.length > 0) {
+        const messages = rejected.map(({ reason }) =>
+          reason instanceof AdminClientError
+            ? reason.message
+            : "One or more administrator sections could not be loaded.",
+        );
+        setErrorMessage([...new Set(messages)].join(" "));
+      }
     } catch (error) {
+      if (!isLatestRequest()) return;
       if (error instanceof AdminClientError && error.status === 401) {
         void navigate({ to: "/admin/login" });
         return;
@@ -156,12 +189,15 @@ export function AdminDashboard({
           : "Unable to load administrator data right now.",
       );
     } finally {
-      setLoading(false);
+      if (isLatestRequest()) setLoading(false);
     }
   }, [navigate]);
 
   useEffect(() => {
     void refreshAll();
+    return () => {
+      refreshSequence.current += 1;
+    };
   }, [refreshAll]);
 
   const handleLogout = async () => {

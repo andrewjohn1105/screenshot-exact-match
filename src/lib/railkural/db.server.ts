@@ -36,6 +36,8 @@ export type DatabaseErrorCode =
   | "DUPLICATE_TRAIN_NUMBER"
   | "NOT_FOUND"
   | "INVALID_ID"
+  | "INVALID_SCHEDULE_RANGE"
+  | "CONFLICT"
   | "DATABASE_ERROR";
 
 export class DatabaseError extends Error {
@@ -77,6 +79,29 @@ export function isDatabaseConfigured(): boolean {
 
 export function isValidUuid(id: string): boolean {
   return UUID_RE.test(id.trim());
+}
+
+export function isValidScheduleRange(
+  startsAt: string | null | undefined,
+  endsAt: string | null | undefined,
+): boolean {
+  if (!startsAt || !endsAt) return true;
+  const startMs = Date.parse(startsAt);
+  const endMs = Date.parse(endsAt);
+  return Number.isFinite(startMs) && Number.isFinite(endMs) && startMs < endMs;
+}
+
+function assertValidScheduleRange(
+  startsAt: string | null | undefined,
+  endsAt: string | null | undefined,
+): void {
+  if (!isValidScheduleRange(startsAt, endsAt)) {
+    throw new DatabaseError(
+      "End date/time must be after the start date/time.",
+      "INVALID_SCHEDULE_RANGE",
+      400,
+    );
+  }
 }
 
 function getSqlExecutor(): SqlExecutor {
@@ -129,8 +154,10 @@ const SCHEMA_STATEMENTS: readonly string[] = [
     public_website_status VARCHAR(24) NOT NULL DEFAULT 'operational' CHECK (public_website_status IN ('operational', 'degraded', 'maintenance')),
     feature_flags JSONB NOT NULL DEFAULT '{}'::jsonb,
     updated_by VARCHAR(254),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    version INTEGER NOT NULL DEFAULT 1
   )`,
+  `ALTER TABLE website_settings ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1`,
   `CREATE TABLE IF NOT EXISTS advertisements (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     title VARCHAR(120) NOT NULL,
@@ -334,6 +361,7 @@ function mapSettingsRow(row: SqlRow): WebsiteSettingsRecord {
     features: normalizeFeatureFlags(row["feature_flags"]),
     updatedBy: asNullableString(row["updated_by"]),
     updatedAt: asNullableIsoString(row["updated_at"]),
+    version: Number(row["version"] ?? 1),
   };
 }
 
@@ -419,6 +447,33 @@ function mapActivityRow(row: SqlRow): AdminActivityLogRecord {
     summary: asString(row["summary"]),
     createdAt: asIsoString(row["created_at"]),
   };
+}
+
+// Keeps each resource mutation and its audit insert in one atomic PostgreSQL statement.
+async function execWithActivityLog(
+  exec: SqlExecutor,
+  mutationSql: string,
+  params: unknown[],
+  actorEmail: string,
+  action: string,
+  resourceType: string,
+  resourceIdSql: string,
+  summarySql: string,
+): Promise<SqlRow[]> {
+  const actorParam = params.length + 1;
+  const actionParam = params.length + 2;
+  const typeParam = params.length + 3;
+  return exec(
+    `WITH changed AS (${mutationSql.trim().replace(/;$/, "")}),
+     logged AS (
+       INSERT INTO admin_activity_logs (actor_email, action, resource_type, resource_id, summary)
+       SELECT $${actorParam}, $${actionParam}, $${typeParam}, ${resourceIdSql}, ${summarySql}
+       FROM changed
+       RETURNING id
+     )
+     SELECT changed.* FROM changed CROSS JOIN logged`,
+    [...params, actorEmail.slice(0, 254), action.slice(0, 80), resourceType.slice(0, 48)],
+  );
 }
 
 export async function logAdminActivity(
@@ -511,7 +566,8 @@ export async function createTrain(
   await ensureAdminSchema();
   const exec = getSqlExecutor();
   try {
-    const rows = await exec(
+    const rows = await execWithActivityLog(
+      exec,
       `INSERT INTO trains (train_number, name, origin, destination, via, departs, arrives, platform, coaches, status)
        VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9::jsonb, $10)
        RETURNING id, train_number, name, origin, destination, via, departs, arrives, platform, coaches, status, created_at, updated_at`,
@@ -527,19 +583,17 @@ export async function createTrain(
         JSON.stringify(input.coaches),
         input.status,
       ],
+      actorEmail,
+      "train.created",
+      "train",
+      "changed.id::text",
+      "'Added train ' || changed.train_number || ' – ' || changed.name || ' (' || changed.status || ').'",
     );
     const created = rows[0];
     if (!created) {
       throw new DatabaseError("Failed to create train.", "DATABASE_ERROR", 500);
     }
     const record = mapTrainRow(created);
-    await logAdminActivity(
-      actorEmail,
-      "train.created",
-      "train",
-      record.id,
-      `Added train ${record.number} – ${record.name} (${record.status}).`,
-    );
     return record;
   } catch (err) {
     wrapDatabaseError(err);
@@ -551,73 +605,73 @@ export async function updateTrain(
   patch: ManagedTrainPatch,
   actorEmail: string,
 ): Promise<ManagedTrainRecord> {
-  if (!isValidUuid(id)) {
-    throw new DatabaseError("Invalid train identifier.", "INVALID_ID", 400);
-  }
+  if (!isValidUuid(id)) throw new DatabaseError("Invalid train identifier.", "INVALID_ID", 400);
   await ensureAdminSchema();
   const exec = getSqlExecutor();
   try {
-    const existingRows = await exec(
-      `SELECT id, train_number, name, origin, destination, via, departs, arrives, platform, coaches, status, created_at, updated_at
-       FROM trains WHERE id = $1`,
-      [id],
-    );
-    const existingRow = existingRows[0];
-    if (!existingRow) {
-      throw new DatabaseError("Train not found.", "NOT_FOUND", 404);
-    }
-    const current = mapTrainRow(existingRow);
-    const next = {
-      number: patch.number ?? current.number,
-      name: patch.name ?? current.name,
-      origin: patch.origin ?? current.origin,
-      destination: patch.destination ?? current.destination,
-      via: patch.via ?? current.via,
-      departs: patch.departs ?? current.departs,
-      arrives: patch.arrives ?? current.arrives,
-      platform: patch.platform !== undefined ? patch.platform : current.platform,
-      coaches: patch.coaches ?? current.coaches,
-      status: patch.status ?? current.status,
-    };
+    // Lock and capture the previous status in the same statement as the update.
+    // This keeps the audit action accurate when two admins change status concurrently.
+    // prettier-ignore
     const updatedRows = await exec(
-      `UPDATE trains
-       SET train_number = $1, name = $2, origin = $3, destination = $4, via = $5::jsonb,
-           departs = $6, arrives = $7, platform = $8, coaches = $9::jsonb, status = $10, updated_at = NOW()
-       WHERE id = $11
-       RETURNING id, train_number, name, origin, destination, via, departs, arrives, platform, coaches, status, created_at, updated_at`,
+      `WITH prior AS MATERIALIZED (
+         SELECT status FROM trains WHERE id = $21 FOR UPDATE
+       ),
+       changed AS (
+         UPDATE trains AS train
+         SET train_number = CASE WHEN $1 THEN $2 ELSE train.train_number END,
+             name = CASE WHEN $3 THEN $4 ELSE train.name END,
+             origin = CASE WHEN $5 THEN $6 ELSE train.origin END,
+             destination = CASE WHEN $7 THEN $8 ELSE train.destination END,
+             via = CASE WHEN $9 THEN $10::jsonb ELSE train.via END,
+             departs = CASE WHEN $11 THEN $12 ELSE train.departs END,
+             arrives = CASE WHEN $13 THEN $14 ELSE train.arrives END,
+             platform = CASE WHEN $15 THEN $16 ELSE train.platform END,
+             coaches = CASE WHEN $17 THEN $18::jsonb ELSE train.coaches END,
+             status = CASE WHEN $19 THEN $20 ELSE train.status END,
+             updated_at = NOW()
+         FROM prior
+         WHERE train.id = $21
+         RETURNING train.id, train.train_number, train.name, train.origin, train.destination,
+                   train.via, train.departs, train.arrives, train.platform, train.coaches,
+                   train.status, train.created_at, train.updated_at, prior.status AS previous_status
+       ),
+       logged AS (
+         INSERT INTO admin_activity_logs (actor_email, action, resource_type, resource_id, summary)
+         SELECT
+           $22,
+           CASE
+             WHEN $19 AND changed.previous_status IS DISTINCT FROM changed.status
+               THEN CASE WHEN changed.status = 'published' THEN 'train.published' ELSE 'train.unpublished' END
+             ELSE 'train.updated'
+           END,
+           'train',
+           changed.id::text,
+           'Updated train ' || changed.train_number || ' – ' || changed.name || ' (' || changed.status || ').'
+         FROM changed
+         RETURNING id
+       )
+       SELECT changed.id, changed.train_number, changed.name, changed.origin, changed.destination,
+              changed.via, changed.departs, changed.arrives, changed.platform, changed.coaches,
+              changed.status, changed.created_at, changed.updated_at
+       FROM changed CROSS JOIN logged`,
       [
-        next.number,
-        next.name,
-        next.origin,
-        next.destination,
-        JSON.stringify(next.via),
-        next.departs,
-        next.arrives,
-        next.platform,
-        JSON.stringify(next.coaches),
-        next.status,
+        patch.number !== undefined, (patch.number === undefined ? null : patch.number),
+        patch.name !== undefined, (patch.name === undefined ? null : patch.name),
+        patch.origin !== undefined, (patch.origin === undefined ? null : patch.origin),
+        patch.destination !== undefined, (patch.destination === undefined ? null : patch.destination),
+        patch.via !== undefined, patch.via === undefined ? null : JSON.stringify(patch.via),
+        patch.departs !== undefined, (patch.departs === undefined ? null : patch.departs),
+        patch.arrives !== undefined, (patch.arrives === undefined ? null : patch.arrives),
+        patch.platform !== undefined, (patch.platform === undefined ? null : patch.platform),
+        patch.coaches !== undefined, patch.coaches === undefined ? null : JSON.stringify(patch.coaches),
+        patch.status !== undefined, (patch.status === undefined ? null : patch.status),
         id,
+        actorEmail.slice(0, 254),
       ],
     );
     const updated = updatedRows[0];
-    if (!updated) {
-      throw new DatabaseError("Train not found.", "NOT_FOUND", 404);
-    }
-    const record = mapTrainRow(updated);
-    const action =
-      patch.status && patch.status !== current.status
-        ? patch.status === "published"
-          ? "train.published"
-          : "train.unpublished"
-        : "train.updated";
-    await logAdminActivity(
-      actorEmail,
-      action,
-      "train",
-      record.id,
-      `Updated train ${record.number} – ${record.name} (${record.status}).`,
-    );
-    return record;
+    if (!updated) throw new DatabaseError("Train not found.", "NOT_FOUND", 404);
+    return mapTrainRow(updated);
   } catch (err) {
     wrapDatabaseError(err);
   }
@@ -633,20 +687,20 @@ export async function deleteTrain(
   await ensureAdminSchema();
   const exec = getSqlExecutor();
   try {
-    const rows = await exec(`DELETE FROM trains WHERE id = $1 RETURNING id, train_number, name`, [
-      id,
-    ]);
+    const rows = await execWithActivityLog(
+      exec,
+      `DELETE FROM trains WHERE id = $1 RETURNING id, train_number, name`,
+      [id],
+      actorEmail,
+      "train.deleted",
+      "train",
+      "changed.id::text",
+      "'Deleted train ' || changed.train_number || ' – ' || changed.name || '.'",
+    );
     const deleted = rows[0];
     if (!deleted) {
       throw new DatabaseError("Train not found.", "NOT_FOUND", 404);
     }
-    await logAdminActivity(
-      actorEmail,
-      "train.deleted",
-      "train",
-      id,
-      `Deleted train ${asString(deleted["train_number"])} – ${asString(deleted["name"])}.`,
-    );
     return { deleted: true, id };
   } catch (err) {
     wrapDatabaseError(err);
@@ -659,7 +713,7 @@ export async function getWebsiteSettings(): Promise<WebsiteSettingsRecord> {
   try {
     const rows = await exec(
       `SELECT website_name, website_tagline, maintenance_mode, public_website_notice,
-              default_display_mode, public_website_status, feature_flags, updated_by, updated_at
+              default_display_mode, public_website_status, feature_flags, updated_by, updated_at, version
        FROM website_settings WHERE id = $1`,
       [SETTINGS_SINGLETON_ID],
     );
@@ -669,6 +723,7 @@ export async function getWebsiteSettings(): Promise<WebsiteSettingsRecord> {
         ...DEFAULT_PUBLIC_SETTINGS,
         features: { ...DEFAULT_FEATURE_FLAGS },
         updatedBy: null,
+        version: 0,
       };
     }
     return mapSettingsRow(row);
@@ -684,23 +739,22 @@ export async function updateWebsiteSettings(
   await ensureAdminSchema();
   const exec = getSqlExecutor();
   try {
-    const rows = await exec(
-      `INSERT INTO website_settings (
-         id, website_name, website_tagline, maintenance_mode, public_website_notice,
-         default_display_mode, public_website_status, feature_flags, updated_by, updated_at
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, NOW())
-       ON CONFLICT (id) DO UPDATE SET
-         website_name = EXCLUDED.website_name,
-         website_tagline = EXCLUDED.website_tagline,
-         maintenance_mode = EXCLUDED.maintenance_mode,
-         public_website_notice = EXCLUDED.public_website_notice,
-         default_display_mode = EXCLUDED.default_display_mode,
-         public_website_status = EXCLUDED.public_website_status,
-         feature_flags = EXCLUDED.feature_flags,
-         updated_by = EXCLUDED.updated_by,
-         updated_at = NOW()
+    const rows = await execWithActivityLog(
+      exec,
+      `UPDATE website_settings
+       SET website_name = $2,
+           website_tagline = $3,
+           maintenance_mode = $4,
+           public_website_notice = $5,
+           default_display_mode = $6,
+           public_website_status = $7,
+           feature_flags = $8::jsonb,
+           updated_by = $9,
+           updated_at = NOW(),
+           version = version + 1
+       WHERE id = $1 AND version = $10
        RETURNING website_name, website_tagline, maintenance_mode, public_website_notice,
-                 default_display_mode, public_website_status, feature_flags, updated_by, updated_at`,
+                 default_display_mode, public_website_status, feature_flags, updated_by, updated_at, version`,
       [
         SETTINGS_SINGLETON_ID,
         input.websiteName,
@@ -711,20 +765,22 @@ export async function updateWebsiteSettings(
         input.publicWebsiteStatus,
         JSON.stringify(input.features),
         actorEmail,
+        input.expectedVersion,
       ],
-    );
-    const row = rows[0];
-    if (!row) {
-      throw new DatabaseError("Failed to save website settings.", "DATABASE_ERROR", 500);
-    }
-    const counts = countFeatureFlags(input.features);
-    await logAdminActivity(
       actorEmail,
       "settings.updated",
       "website_settings",
-      SETTINGS_SINGLETON_ID,
-      `Saved website settings (${counts.active} features enabled, status: ${input.publicWebsiteStatus}, maintenance: ${input.maintenanceMode ? "on" : "off"}).`,
+      "'global'",
+      "'Saved website settings (updated configuration).' ",
     );
+    const row = rows[0];
+    if (!row) {
+      throw new DatabaseError(
+        "Website settings changed since you loaded them. Refresh before saving again.",
+        "CONFLICT",
+        409,
+      );
+    }
     return mapSettingsRow(row);
   } catch (err) {
     wrapDatabaseError(err);
@@ -752,10 +808,12 @@ export async function createAdvertisement(
   input: AdvertisementInput,
   actorEmail: string,
 ): Promise<AdvertisementRecord> {
+  assertValidScheduleRange(input.startsAt, input.endsAt);
   await ensureAdminSchema();
   const exec = getSqlExecutor();
   try {
-    const rows = await exec(
+    const rows = await execWithActivityLog(
+      exec,
       `INSERT INTO advertisements (
          title, format, status, content_text, image_url, click_url, placement,
          scroll_speed, dismissible, display_frequency, display_duration_sec,
@@ -781,19 +839,17 @@ export async function createAdvertisement(
         input.endsAt,
         input.enabled,
       ],
+      actorEmail,
+      "advertisement.created",
+      "advertisement",
+      "changed.id::text",
+      "'Created ' || changed.format || ' campaign ' || changed.title || ' (' || changed.status || ', public display disabled).'",
     );
     const created = rows[0];
     if (!created) {
       throw new DatabaseError("Failed to create advertisement.", "DATABASE_ERROR", 500);
     }
     const record = mapAdRow(created);
-    await logAdminActivity(
-      actorEmail,
-      "advertisement.created",
-      "advertisement",
-      record.id,
-      `Created ${record.format} campaign "${record.title}" (${record.status}, public display disabled).`,
-    );
     return record;
   } catch (err) {
     wrapDatabaseError(err);
@@ -811,77 +867,73 @@ export async function updateAdvertisement(
   await ensureAdminSchema();
   const exec = getSqlExecutor();
   try {
-    const existingRows = await exec(
-      `SELECT id, title, format, status, content_text, image_url, click_url, placement,
-              scroll_speed, dismissible, display_frequency, display_duration_sec,
-              priority, starts_at, ends_at, enabled, created_at, updated_at
-       FROM advertisements WHERE id = $1`,
-      [id],
-    );
-    const existingRow = existingRows[0];
-    if (!existingRow) {
-      throw new DatabaseError("Advertisement not found.", "NOT_FOUND", 404);
-    }
-    const current = mapAdRow(existingRow);
-    const next = {
-      title: patch.title ?? current.title,
-      format: patch.format ?? current.format,
-      status: patch.status ?? current.status,
-      contentText: patch.contentText ?? current.contentText,
-      imageUrl: patch.imageUrl !== undefined ? patch.imageUrl : current.imageUrl,
-      clickUrl: patch.clickUrl !== undefined ? patch.clickUrl : current.clickUrl,
-      placement: patch.placement ?? current.placement,
-      scrollSpeed: patch.scrollSpeed ?? current.scrollSpeed,
-      dismissible: patch.dismissible ?? current.dismissible,
-      displayFrequency: patch.displayFrequency ?? current.displayFrequency,
-      displayDurationSec: patch.displayDurationSec ?? current.displayDurationSec,
-      priority: patch.priority ?? current.priority,
-      startsAt: patch.startsAt !== undefined ? patch.startsAt : current.startsAt,
-      endsAt: patch.endsAt !== undefined ? patch.endsAt : current.endsAt,
-      enabled: patch.enabled ?? current.enabled,
-    };
-    const updatedRows = await exec(
+    // prettier-ignore
+    const updatedRows = await execWithActivityLog(
+      exec,
       `UPDATE advertisements
-       SET title = $1, format = $2, status = $3, content_text = $4, image_url = $5,
-           click_url = $6, placement = $7, scroll_speed = $8, dismissible = $9,
-           display_frequency = $10, display_duration_sec = $11, priority = $12,
-           starts_at = $13, ends_at = $14, enabled = $15, updated_at = NOW()
-       WHERE id = $16
+       SET title = CASE WHEN $1 THEN $2 ELSE title END,
+           format = CASE WHEN $3 THEN $4 ELSE format END,
+           status = CASE WHEN $5 THEN $6 ELSE status END,
+           content_text = CASE WHEN $7 THEN $8 ELSE content_text END,
+           image_url = CASE WHEN $9 THEN $10 ELSE image_url END,
+           click_url = CASE WHEN $11 THEN $12 ELSE click_url END,
+           placement = CASE WHEN $13 THEN $14 ELSE placement END,
+           scroll_speed = CASE WHEN $15 THEN $16 ELSE scroll_speed END,
+           dismissible = CASE WHEN $17 THEN $18 ELSE dismissible END,
+           display_frequency = CASE WHEN $19 THEN $20 ELSE display_frequency END,
+           display_duration_sec = CASE WHEN $21 THEN $22 ELSE display_duration_sec END,
+           priority = CASE WHEN $23 THEN $24 ELSE priority END,
+           starts_at = CASE WHEN $25 THEN $26 ELSE starts_at END,
+           ends_at = CASE WHEN $27 THEN $28 ELSE ends_at END,
+           enabled = CASE WHEN $29 THEN $30 ELSE enabled END,
+           updated_at = NOW()
+       WHERE id = $31
+         AND (
+           CASE WHEN $25 THEN $26::timestamptz ELSE starts_at END IS NULL
+           OR CASE WHEN $27 THEN $28::timestamptz ELSE ends_at END IS NULL
+           OR CASE WHEN $25 THEN $26::timestamptz ELSE starts_at END
+              < CASE WHEN $27 THEN $28::timestamptz ELSE ends_at END
+         )
        RETURNING id, title, format, status, content_text, image_url, click_url, placement,
                  scroll_speed, dismissible, display_frequency, display_duration_sec,
                  priority, starts_at, ends_at, enabled, created_at, updated_at`,
       [
-        next.title,
-        next.format,
-        next.status,
-        next.contentText,
-        next.imageUrl,
-        next.clickUrl,
-        next.placement,
-        next.scrollSpeed,
-        next.dismissible,
-        next.displayFrequency,
-        next.displayDurationSec,
-        next.priority,
-        next.startsAt,
-        next.endsAt,
-        next.enabled,
+        patch.title !== undefined, (patch.title === undefined ? null : patch.title),
+        patch.format !== undefined, (patch.format === undefined ? null : patch.format),
+        patch.status !== undefined, (patch.status === undefined ? null : patch.status),
+        patch.contentText !== undefined, (patch.contentText === undefined ? null : patch.contentText),
+        patch.imageUrl !== undefined, (patch.imageUrl === undefined ? null : patch.imageUrl),
+        patch.clickUrl !== undefined, (patch.clickUrl === undefined ? null : patch.clickUrl),
+        patch.placement !== undefined, (patch.placement === undefined ? null : patch.placement),
+        patch.scrollSpeed !== undefined, (patch.scrollSpeed === undefined ? null : patch.scrollSpeed),
+        patch.dismissible !== undefined, (patch.dismissible === undefined ? null : patch.dismissible),
+        patch.displayFrequency !== undefined, (patch.displayFrequency === undefined ? null : patch.displayFrequency),
+        patch.displayDurationSec !== undefined, (patch.displayDurationSec === undefined ? null : patch.displayDurationSec),
+        patch.priority !== undefined, (patch.priority === undefined ? null : patch.priority),
+        patch.startsAt !== undefined, (patch.startsAt === undefined ? null : patch.startsAt),
+        patch.endsAt !== undefined, (patch.endsAt === undefined ? null : patch.endsAt),
+        patch.enabled !== undefined, (patch.enabled === undefined ? null : patch.enabled),
         id,
       ],
-    );
-    const updated = updatedRows[0];
-    if (!updated) {
-      throw new DatabaseError("Advertisement not found.", "NOT_FOUND", 404);
-    }
-    const record = mapAdRow(updated);
-    await logAdminActivity(
       actorEmail,
       "advertisement.updated",
       "advertisement",
-      record.id,
-      `Updated ${record.format} campaign "${record.title}" (${record.status}).`,
+      "changed.id::text",
+      "'Updated ' || changed.format || ' campaign ' || changed.title || ' (' || changed.status || ').'",
     );
-    return record;
+    const updated = updatedRows[0];
+    if (!updated) {
+      const existing = await exec("SELECT id FROM advertisements WHERE id = $1", [id]);
+      if (existing.length > 0) {
+        throw new DatabaseError(
+          "End date/time must be after the start date/time.",
+          "INVALID_SCHEDULE_RANGE",
+          400,
+        );
+      }
+      throw new DatabaseError("Advertisement not found.", "NOT_FOUND", 404);
+    }
+    return mapAdRow(updated);
   } catch (err) {
     wrapDatabaseError(err);
   }
@@ -897,18 +949,20 @@ export async function deleteAdvertisement(
   await ensureAdminSchema();
   const exec = getSqlExecutor();
   try {
-    const rows = await exec(`DELETE FROM advertisements WHERE id = $1 RETURNING id, title`, [id]);
+    const rows = await execWithActivityLog(
+      exec,
+      `DELETE FROM advertisements WHERE id = $1 RETURNING id, title`,
+      [id],
+      actorEmail,
+      "advertisement.deleted",
+      "advertisement",
+      "changed.id::text",
+      "'Deleted ad campaign ' || changed.title || '.'",
+    );
     const deleted = rows[0];
     if (!deleted) {
       throw new DatabaseError("Advertisement not found.", "NOT_FOUND", 404);
     }
-    await logAdminActivity(
-      actorEmail,
-      "advertisement.deleted",
-      "advertisement",
-      id,
-      `Deleted ad campaign "${asString(deleted["title"])}".`,
-    );
     return { deleted: true, id };
   } catch (err) {
     wrapDatabaseError(err);
@@ -963,10 +1017,12 @@ export async function createAnnouncement(
   input: WebsiteAnnouncementInput,
   actorEmail: string,
 ): Promise<WebsiteAnnouncementRecord> {
+  assertValidScheduleRange(input.startsAt, input.endsAt);
   await ensureAdminSchema();
   const exec = getSqlExecutor();
   try {
-    const rows = await exec(
+    const rows = await execWithActivityLog(
+      exec,
       `INSERT INTO website_announcements (title, content, notice_type, starts_at, ends_at, published, dismissible)
        VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING id, title, content, notice_type, starts_at, ends_at, published, dismissible, created_at, updated_at`,
@@ -979,19 +1035,17 @@ export async function createAnnouncement(
         input.published,
         input.dismissible,
       ],
+      actorEmail,
+      "announcement.created",
+      "website_announcement",
+      "changed.id::text",
+      "'Created website notice ' || changed.title || ' (' || CASE WHEN changed.published THEN 'published' ELSE 'draft' END || ').'",
     );
     const created = rows[0];
     if (!created) {
       throw new DatabaseError("Failed to create announcement.", "DATABASE_ERROR", 500);
     }
     const record = mapAnnouncementRow(created);
-    await logAdminActivity(
-      actorEmail,
-      "announcement.created",
-      "website_announcement",
-      record.id,
-      `Created website notice "${record.title}" (${record.published ? "published" : "draft"}).`,
-    );
     return record;
   } catch (err) {
     wrapDatabaseError(err);
@@ -1009,55 +1063,56 @@ export async function updateAnnouncement(
   await ensureAdminSchema();
   const exec = getSqlExecutor();
   try {
-    const existingRows = await exec(
-      `SELECT id, title, content, notice_type, starts_at, ends_at, published, dismissible, created_at, updated_at
-       FROM website_announcements WHERE id = $1`,
-      [id],
-    );
-    const existingRow = existingRows[0];
-    if (!existingRow) {
-      throw new DatabaseError("Announcement not found.", "NOT_FOUND", 404);
-    }
-    const current = mapAnnouncementRow(existingRow);
-    const next = {
-      title: patch.title ?? current.title,
-      content: patch.content ?? current.content,
-      noticeType: patch.noticeType ?? current.noticeType,
-      startsAt: patch.startsAt !== undefined ? patch.startsAt : current.startsAt,
-      endsAt: patch.endsAt !== undefined ? patch.endsAt : current.endsAt,
-      published: patch.published ?? current.published,
-      dismissible: patch.dismissible ?? current.dismissible,
-    };
-    const updatedRows = await exec(
+    // prettier-ignore
+    const updatedRows = await execWithActivityLog(
+      exec,
       `UPDATE website_announcements
-       SET title = $1, content = $2, notice_type = $3, starts_at = $4, ends_at = $5,
-           published = $6, dismissible = $7, updated_at = NOW()
-       WHERE id = $8
-       RETURNING id, title, content, notice_type, starts_at, ends_at, published, dismissible, created_at, updated_at`,
+       SET title = CASE WHEN $1 THEN $2 ELSE title END,
+           content = CASE WHEN $3 THEN $4 ELSE content END,
+           notice_type = CASE WHEN $5 THEN $6 ELSE notice_type END,
+           starts_at = CASE WHEN $7 THEN $8 ELSE starts_at END,
+           ends_at = CASE WHEN $9 THEN $10 ELSE ends_at END,
+           published = CASE WHEN $11 THEN $12 ELSE published END,
+           dismissible = CASE WHEN $13 THEN $14 ELSE dismissible END,
+           updated_at = NOW()
+       WHERE id = $15
+         AND (
+           CASE WHEN $7 THEN $8::timestamptz ELSE starts_at END IS NULL
+           OR CASE WHEN $9 THEN $10::timestamptz ELSE ends_at END IS NULL
+           OR CASE WHEN $7 THEN $8::timestamptz ELSE starts_at END
+              < CASE WHEN $9 THEN $10::timestamptz ELSE ends_at END
+         )
+       RETURNING id, title, content, notice_type, starts_at, ends_at, published,
+                 dismissible, created_at, updated_at`,
       [
-        next.title,
-        next.content,
-        next.noticeType,
-        next.startsAt,
-        next.endsAt,
-        next.published,
-        next.dismissible,
+        patch.title !== undefined, (patch.title === undefined ? null : patch.title),
+        patch.content !== undefined, (patch.content === undefined ? null : patch.content),
+        patch.noticeType !== undefined, (patch.noticeType === undefined ? null : patch.noticeType),
+        patch.startsAt !== undefined, (patch.startsAt === undefined ? null : patch.startsAt),
+        patch.endsAt !== undefined, (patch.endsAt === undefined ? null : patch.endsAt),
+        patch.published !== undefined, (patch.published === undefined ? null : patch.published),
+        patch.dismissible !== undefined, (patch.dismissible === undefined ? null : patch.dismissible),
         id,
       ],
-    );
-    const updated = updatedRows[0];
-    if (!updated) {
-      throw new DatabaseError("Announcement not found.", "NOT_FOUND", 404);
-    }
-    const record = mapAnnouncementRow(updated);
-    await logAdminActivity(
       actorEmail,
       "announcement.updated",
       "website_announcement",
-      record.id,
-      `Updated website notice "${record.title}" (${record.published ? "published" : "draft"}).`,
+      "changed.id::text",
+      "'Updated website notice ' || changed.title || ' (' || CASE WHEN changed.published THEN 'published' ELSE 'draft' END || ').'",
     );
-    return record;
+    const updated = updatedRows[0];
+    if (!updated) {
+      const existing = await exec("SELECT id FROM website_announcements WHERE id = $1", [id]);
+      if (existing.length > 0) {
+        throw new DatabaseError(
+          "End date/time must be after the start date/time.",
+          "INVALID_SCHEDULE_RANGE",
+          400,
+        );
+      }
+      throw new DatabaseError("Announcement not found.", "NOT_FOUND", 404);
+    }
+    return mapAnnouncementRow(updated);
   } catch (err) {
     wrapDatabaseError(err);
   }
@@ -1073,20 +1128,20 @@ export async function deleteAnnouncement(
   await ensureAdminSchema();
   const exec = getSqlExecutor();
   try {
-    const rows = await exec(`DELETE FROM website_announcements WHERE id = $1 RETURNING id, title`, [
-      id,
-    ]);
+    const rows = await execWithActivityLog(
+      exec,
+      `DELETE FROM website_announcements WHERE id = $1 RETURNING id, title`,
+      [id],
+      actorEmail,
+      "announcement.deleted",
+      "website_announcement",
+      "changed.id::text",
+      "'Deleted website notice ' || changed.title || '.'",
+    );
     const deleted = rows[0];
     if (!deleted) {
       throw new DatabaseError("Announcement not found.", "NOT_FOUND", 404);
     }
-    await logAdminActivity(
-      actorEmail,
-      "announcement.deleted",
-      "website_announcement",
-      id,
-      `Deleted website notice "${asString(deleted["title"])}".`,
-    );
     return { deleted: true, id };
   } catch (err) {
     wrapDatabaseError(err);
@@ -1190,5 +1245,7 @@ export const dbErrorCodeSchema = z.enum([
   "DUPLICATE_TRAIN_NUMBER",
   "NOT_FOUND",
   "INVALID_ID",
+  "INVALID_SCHEDULE_RANGE",
+  "CONFLICT",
   "DATABASE_ERROR",
 ]);

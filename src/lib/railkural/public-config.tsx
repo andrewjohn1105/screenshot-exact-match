@@ -114,6 +114,12 @@ export function PublicConfigProvider({ children }: { children: ReactNode }) {
     return cached && cached.settings.features.pwaOfflineEnabled ? cached.fetchedAt : null;
   });
   const [dismissedNoticeIds, setDismissedNoticeIds] = useState<Set<string>>(() => new Set());
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(intervalId);
+  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -160,7 +166,6 @@ export function PublicConfigProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<PublicConfigContextValue>(() => {
-    const nowMs = Date.now();
     const activeAnnouncements = config.announcements.filter((notice) =>
       isAnnouncementActiveAt(notice, nowMs),
     );
@@ -181,7 +186,7 @@ export function PublicConfigProvider({ children }: { children: ReactNode }) {
         });
       },
     };
-  }, [config, loading, isUsingCachedData, lastSyncedAt, dismissedNoticeIds]);
+  }, [config, loading, isUsingCachedData, lastSyncedAt, dismissedNoticeIds, nowMs]);
 
   return <PublicConfigContext.Provider value={value}>{children}</PublicConfigContext.Provider>;
 }

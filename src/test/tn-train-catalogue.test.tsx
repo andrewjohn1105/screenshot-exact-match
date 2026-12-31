@@ -39,7 +39,7 @@ import {
   findSampleTrain,
   mergeTrainCatalogue,
 } from "@/lib/railkural/sample-data";
-import { STORAGE_KEYS } from "@/lib/railkural/storage";
+import { STORAGE_KEYS, sanitizeCustomTrains } from "@/lib/railkural/storage";
 import { RailKuralProvider } from "@/lib/railkural/store";
 import { QuickPicks } from "@/routes/quick-picks";
 
@@ -207,6 +207,128 @@ describe("Stage 5 – Tamil Nadu Train Catalogue", () => {
     expect(screen.getByTestId("add-train-error")).toHaveTextContent(/reserved/i);
   });
 
+  it("rejects invalid custom train times and platform values instead of silently changing them", () => {
+    render(
+      <RailKuralProvider>
+        <TrainDatabase />
+      </RailKuralProvider>,
+    );
+
+    fireEvent.change(screen.getByLabelText("Train number"), { target: { value: "09998" } });
+    fireEvent.change(screen.getByLabelText("Train name"), { target: { value: "Local Test" } });
+    fireEvent.change(screen.getByLabelText("Origin station"), { target: { value: "Chennai" } });
+    fireEvent.change(screen.getByLabelText("Destination station"), { target: { value: "Salem" } });
+    fireEvent.change(screen.getByLabelText("Departure time"), { target: { value: "25:90" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save train/i }));
+    expect(screen.getByTestId("add-train-error")).toHaveTextContent(/HH:MM times/i);
+    expect(window.localStorage.getItem(STORAGE_KEYS.customTrains)).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Departure time"), { target: { value: "09:30" } });
+    fireEvent.change(screen.getByLabelText("Platform number"), { target: { value: "13" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save train/i }));
+    expect(screen.getByTestId("add-train-error")).toHaveTextContent(/platform from 1 to 12/i);
+    expect(window.localStorage.getItem(STORAGE_KEYS.customTrains)).toBeNull();
+  });
+
+  it("rejects malformed timetable fields when hydrating older browser-saved custom trains", () => {
+    const base = {
+      name: "Saved Local",
+      origin: "Chennai",
+      destination: "Salem",
+      via: [],
+      arrives: "--:--",
+      coaches: [],
+    };
+
+    const sanitized = sanitizeCustomTrains([
+      { ...base, number: "09991", departs: "09:30", platform: 12 },
+      { ...base, number: "09992", departs: "25:90", platform: 2 },
+      { ...base, number: "09993", departs: "10:00", platform: 13 },
+      { ...base, number: "09994", departs: "10:00", platform: 2.5 },
+      { ...base, number: "09995", departs: "10:00", platform: null },
+      { ...base, number: "09996" },
+    ]);
+
+    expect(sanitized?.map((train) => train.number)).toEqual(["09991", "09995", "09996"]);
+    expect(sanitized?.[0]).toMatchObject({ departs: "09:30", platform: 12 });
+    expect(sanitized?.[1]).toMatchObject({ departs: "10:00", platform: null });
+    expect(sanitized?.[2]).toMatchObject({ departs: "--:--", platform: 1 });
+  });
+
+  it("rejects custom train numbers already used by published administrator trains", async () => {
+    const publishedTrain = {
+      number: "22999",
+      name: "Coastal Express",
+      origin: "Chennai",
+      destination: "Nagercoil",
+      via: ["Madurai"],
+      departs: "--:--",
+      arrives: "--:--",
+      platform: null,
+      coaches: [],
+    };
+    const existingCustom = {
+      number: "16901",
+      name: "My Local Special",
+      origin: "Chennai",
+      destination: "Salem",
+      via: [],
+      departs: "--:--",
+      arrives: "--:--",
+      platform: null,
+      coaches: [],
+    };
+    window.localStorage.setItem(STORAGE_KEYS.customTrains, JSON.stringify([existingCustom]));
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          configured: true,
+          adsEnabled: false,
+          settings: {
+            ...DEFAULT_PUBLIC_SETTINGS,
+            features: { ...DEFAULT_FEATURE_FLAGS },
+          },
+          trains: [publishedTrain],
+          announcements: [],
+          fetchedAt: new Date().toISOString(),
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    render(
+      <PublicConfigProvider>
+        <RailKuralProvider>
+          <TrainDatabase />
+        </RailKuralProvider>
+      </PublicConfigProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/19 built-in · 1 published/i)).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText("Train number"), { target: { value: "22999" } });
+    fireEvent.change(screen.getByLabelText("Train name"), {
+      target: { value: "Duplicate Coastal" },
+    });
+    fireEvent.change(screen.getByLabelText("Origin station"), { target: { value: "Chennai" } });
+    fireEvent.change(screen.getByLabelText("Destination station"), {
+      target: { value: "Nagercoil" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Save train/i }));
+    expect(screen.getByTestId("add-train-error")).toHaveTextContent(/administrator-published/i);
+
+    fireEvent.click(screen.getByTestId("edit-train-16901"));
+    const editForm = screen.getByTestId("edit-form-16901");
+    fireEvent.change(within(editForm).getByLabelText("Edit train number"), {
+      target: { value: "22999" },
+    });
+    fireEvent.click(within(editForm).getByRole("button", { name: /Save changes/i }));
+    expect(screen.getByTestId("edit-train-error")).toHaveTextContent(/administrator-published/i);
+    expect(within(editForm).getByLabelText("Edit train name")).toHaveValue("My Local Special");
+  });
+
   it("renders Quick Picks and ControlPanel for all 19 built-in catalogue trains without PF null", () => {
     const { container } = render(
       <RailKuralProvider>
@@ -284,11 +406,22 @@ describe("Stage 5 – Tamil Nadu Train Catalogue", () => {
       platform: null,
       coaches: [],
     };
+    const customOverlapBuiltIn = {
+      number: "12635",
+      name: "My Duplicate Vaigai",
+      origin: "Chennai",
+      destination: "Madurai",
+      via: [],
+      departs: "--:--",
+      arrives: "--:--",
+      platform: null,
+      coaches: [],
+    };
 
     const merged = mergeTrainCatalogue({
       builtInTrains: SAMPLE_TRAINS,
       publishedTrains: [publishedOverride12637, publishedNew22999],
-      customTrains: [custom09999, customOverlap12637],
+      customTrains: [custom09999, customOverlap12637, customOverlapBuiltIn],
     });
 
     // Built-in SAMPLE_TRAINS remains immutable with 19 trains
@@ -312,12 +445,14 @@ describe("Stage 5 – Tamil Nadu Train Catalogue", () => {
     expect(merged.publishedNumberSet.has("12637")).toBe(true);
     expect(merged.publishedNumberSet.has("22999")).toBe(true);
 
-    // Custom entries remain distinct in allTrains and win in trainByNumber lookup
-    expect(merged.allTrains).toContain(custom09999);
-    expect(merged.allTrains).toContain(customOverlap12637);
+    // Unique custom entries remain available, but cannot override built-in or published records.
+    expect(merged.allTrains).toContainEqual(custom09999);
+    expect(merged.allTrains).not.toContain(customOverlap12637);
+    expect(merged.allTrains).not.toContain(customOverlapBuiltIn);
     expect(merged.trainByNumber.get("09999")?.name).toBe("My Local Special");
     expect(merged.trainByNumber.get("22999")?.name).toBe("Coastal Express");
-    expect(merged.trainByNumber.get("12637")?.name).toBe("My Custom Pandian");
+    expect(merged.trainByNumber.get("12637")?.name).toBe("Pandian Superfast Updated");
+    expect(merged.trainByNumber.get("12635")?.name).toBe("Vaigai Express");
   });
 
   it("resolves overlapping published admin trains identically in Train Finder and Quick Train Access", async () => {

@@ -1,0 +1,102 @@
+name: RailKural browser smoke
+
+on:
+  push:
+    branches:
+      - "integration/**"
+  pull_request:
+    branches:
+      - phase-7-work
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: railkural-browser-smoke-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  chromium-smoke:
+    name: Chromium public-page smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build production bundle
+        run: bun run build
+
+      - name: Install Chromium
+        run: npx --yes playwright@1.58.2 install --with-deps chromium
+
+      - name: Start production server
+        run: |
+          bun run start > /tmp/railkural-server.log 2>&1 &
+          echo $! > /tmp/railkural-server.pid
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:3000/ > /dev/null; then
+              echo "RailKural production server is responding."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "RailKural server did not become ready."
+          cat /tmp/railkural-server.log
+          exit 1
+
+      - name: Verify public routes return successful HTTP responses
+        run: |
+          set -eu
+          for route in / /about /contact /disclaimer /history /preferences /queue /quick-picks /requests /templates /train-finder; do
+            status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:3000${route}")"
+            echo "${route}: HTTP ${status}"
+            case "${status}" in
+              2*) ;;
+              *) echo "Public route ${route} returned HTTP ${status}"; exit 1 ;;
+            esac
+          done
+
+      - name: Render key public pages in Chromium
+        run: |
+          npx --yes playwright@1.58.2 screenshot --browser chromium --viewport-size="1440,1000" --full-page http://127.0.0.1:3000/ /tmp/railkural-home-desktop.png
+          npx --yes playwright@1.58.2 screenshot --browser chromium --viewport-size="390,844" --full-page http://127.0.0.1:3000/ /tmp/railkural-home-mobile.png
+          npx --yes playwright@1.58.2 screenshot --browser chromium --viewport-size="390,844" --full-page http://127.0.0.1:3000/contact /tmp/railkural-contact-mobile.png
+          npx --yes playwright@1.58.2 screenshot --browser chromium --viewport-size="390,844" --full-page http://127.0.0.1:3000/train-finder /tmp/railkural-train-finder-mobile.png
+          npx --yes playwright@1.58.2 screenshot --browser chromium --viewport-size="390,844" --full-page http://127.0.0.1:3000/preferences /tmp/railkural-preferences-mobile.png
+
+      - name: Verify route rendering and preferences interaction in Chromium
+        run: |
+          set -o pipefail
+          npx --yes --package=playwright@1.58.2 -c 'node scripts/release-browser-smoke.mjs' 2>&1 | tee /tmp/railkural-interactive-smoke.log
+
+      - name: Upload browser smoke screenshots and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: railkural-chromium-smoke
+          path: |
+            /tmp/railkural-home-desktop.png
+            /tmp/railkural-home-mobile.png
+            /tmp/railkural-contact-mobile.png
+            /tmp/railkural-train-finder-mobile.png
+            /tmp/railkural-preferences-mobile.png
+            /tmp/railkural-interactive-smoke.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Stop production server
+        if: always()
+        run: |
+          if [ -f /tmp/railkural-server.pid ]; then
+            kill "$(cat /tmp/railkural-server.pid)" || true
+          fi

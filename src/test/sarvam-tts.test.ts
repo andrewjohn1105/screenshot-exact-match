@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  __resetSarvamServerStateForTests,
   handleTtsPostRequest,
   resolveSarvamSpeaker,
   SARVAM_AUDITION_MODEL,
@@ -211,5 +212,117 @@ describe("Sarvam server TTS endpoint", () => {
       expect(sentPayload["pace"]).toBe(0.9);
       expect(sentPayload["temperature"]).toBe(0.4);
     }
+  });
+  it("rejects malformed or non-canonical upstream base64 instead of returning silently corrupted audio", async () => {
+    for (const malformedAudio of ["%%%not-base64%%%", "QUJD$", "QUJD=", "A", ""]) {
+      const fetchMock = vi.fn(
+        async () =>
+          new Response(JSON.stringify({ audios: [malformedAudio] }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+      ) as unknown as typeof fetch;
+
+      const response = await handleTtsPostRequest(
+        makeTtsRequest({ text: "Test announcement", languageCode: "en-IN" }),
+        { env: { SARVAM_API_KEY: "test-secret" }, fetchImpl: fetchMock },
+      );
+
+      expect(response.status).toBe(502);
+      expect(await response.json()).toMatchObject({
+        code: "SARVAM_UPSTREAM_ERROR",
+        error:
+          malformedAudio.length === 0
+            ? "Sarvam TTS returned an invalid or empty audio payload."
+            : "Sarvam TTS returned invalid base64 audio.",
+      });
+    }
+  });
+
+  it("rejects an oversized upstream JSON response before decoding its audio", async () => {
+    const oversized = " ".repeat(16 * 1024 * 1024 + 1);
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(oversized, {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+    ) as unknown as typeof fetch;
+
+    const response = await handleTtsPostRequest(
+      makeTtsRequest({ text: "Test announcement", languageCode: "en-IN" }),
+      { env: { SARVAM_API_KEY: "test-secret" }, fetchImpl: fetchMock },
+    );
+
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({
+      code: "SARVAM_UPSTREAM_ERROR",
+      error: "Voice synthesis service response was too large.",
+    });
+  });
+
+  it("returns a timeout when the upstream response body stalls after headers", async () => {
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              init?.signal?.addEventListener(
+                "abort",
+                () => {
+                  controller.error(new DOMException("Aborted", "AbortError"));
+                },
+                { once: true },
+              );
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+    ) as unknown as typeof fetch;
+
+    const response = await handleTtsPostRequest(
+      makeTtsRequest({ text: "Test announcement", languageCode: "en-IN" }),
+      {
+        env: { SARVAM_API_KEY: "test-secret" },
+        fetchImpl: fetchMock,
+        timeoutMs: 10,
+      },
+    );
+
+    expect(response.status).toBe(504);
+    expect(await response.json()).toMatchObject({
+      code: "SARVAM_TIMEOUT",
+      error: "Voice synthesis service response timed out. Please retry in a moment.",
+    });
+  });
+
+  it("returns a numeric Retry-After header when Sarvam responds with an HTTP-date rate limit", async () => {
+    __resetSarvamServerStateForTests();
+    const retryAt = new Date(Date.now() + 60_000).toUTCString();
+    const fetchMock = vi.fn(async () => {
+      return new Response(JSON.stringify({ error: "Too many requests" }), {
+        status: 429,
+        headers: {
+          "Content-Type": "application/json",
+          "Retry-After": retryAt,
+        },
+      });
+    }) as unknown as typeof fetch;
+
+    const response = await handleTtsPostRequest(
+      makeTtsRequest({
+        text: "பயணிகளின் கனிவான கவனத்திற்கு.",
+        languageCode: "ta-IN",
+      }),
+      { env: { SARVAM_API_KEY: "test-secret" }, fetchImpl: fetchMock },
+    );
+
+    expect(response.status).toBe(429);
+    const retryAfter = Number(response.headers.get("Retry-After"));
+    expect(Number.isFinite(retryAfter)).toBe(true);
+    expect(retryAfter).toBeGreaterThanOrEqual(58);
+    expect(retryAfter).toBeLessThanOrEqual(60);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    __resetSarvamServerStateForTests();
   });
 });

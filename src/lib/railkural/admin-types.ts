@@ -9,6 +9,17 @@ export function isValidAdminTrainNumber(value: string): boolean {
   return TRAIN_NUMBER_RE.test(value.trim());
 }
 
+export function toDateTimeLocalInputValue(value: string | null | undefined): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "";
+  const pad = (part: number) => String(part).padStart(2, "0");
+  return [
+    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`,
+    `T${pad(date.getHours())}:${pad(date.getMinutes())}`,
+  ].join("");
+}
+
 export function isSafeHttpUrl(raw: string): boolean {
   const trimmed = raw.trim();
   if (!trimmed) return false;
@@ -29,6 +40,21 @@ export const optionalSafeUrlSchema = z
   })
   .transform((val) => (val === "" ? null : val));
 
+function isValidCalendarDatePrefix(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:$|[Tt ])/.exec(value);
+  if (!match) return false;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1) return false;
+
+  const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+
+  return daysInMonth !== undefined && day <= daysInMonth;
+}
+
 export const optionalIsoDateSchema = z
   .string()
   .trim()
@@ -36,8 +62,7 @@ export const optionalIsoDateSchema = z
   .refine(
     (val) => {
       if (val === "") return true;
-      const ms = Date.parse(val);
-      return Number.isFinite(ms);
+      return isValidCalendarDatePrefix(val) && Number.isFinite(Date.parse(val));
     },
     { message: "Invalid date/time value." },
   )
@@ -101,6 +126,7 @@ export const DEFAULT_PUBLIC_SETTINGS: PublicWebsiteSettings = {
 
 export interface WebsiteSettingsRecord extends PublicWebsiteSettings {
   updatedBy: string | null;
+  version: number;
 }
 
 export const websiteSettingsUpdateSchema = z
@@ -112,6 +138,7 @@ export const websiteSettingsUpdateSchema = z
     defaultDisplayMode: displayModeSchema,
     publicWebsiteStatus: websiteStatusSchema,
     features: featureFlagsSchema,
+    expectedVersion: z.number().int().positive(),
   })
   .strict();
 export type WebsiteSettingsUpdateInput = z.infer<typeof websiteSettingsUpdateSchema>;
@@ -168,7 +195,21 @@ export type AdStatus = z.infer<typeof adStatusSchema>;
 export const adPlacementSchema = z.enum(["top", "bottom", "bottom-right", "bottom-left", "inline"]);
 export type AdPlacement = z.infer<typeof adPlacementSchema>;
 
-export const adInputSchema = z
+function addScheduleRangeIssue(
+  startsAt: string | null | undefined,
+  endsAt: string | null | undefined,
+  ctx: z.RefinementCtx,
+): void {
+  if (startsAt && endsAt && Date.parse(startsAt) >= Date.parse(endsAt)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["endsAt"],
+      message: "End date/time must be after the start date/time.",
+    });
+  }
+}
+
+const adFieldsSchema = z
   .object({
     title: z.string().trim().min(2).max(120),
     format: adFormatSchema,
@@ -188,9 +229,18 @@ export const adInputSchema = z
     enabled: z.boolean().default(false),
   })
   .strict();
+
+export const adInputSchema = adFieldsSchema.superRefine((value, ctx) => {
+  addScheduleRangeIssue(value.startsAt, value.endsAt, ctx);
+});
 export type AdvertisementInput = z.infer<typeof adInputSchema>;
 
-export const adPatchSchema = adInputSchema.partial().strict();
+export const adPatchSchema = adFieldsSchema
+  .partial()
+  .strict()
+  .superRefine((value, ctx) => {
+    addScheduleRangeIssue(value.startsAt, value.endsAt, ctx);
+  });
 export type AdvertisementPatch = z.infer<typeof adPatchSchema>;
 
 export interface AdvertisementRecord {
@@ -223,7 +273,7 @@ export const noticeTypeSchema = z.enum([
 ]);
 export type NoticeType = z.infer<typeof noticeTypeSchema>;
 
-export const announcementInputSchema = z
+const announcementFieldsSchema = z
   .object({
     title: z.string().trim().min(2).max(140),
     content: z.string().trim().min(2).max(1000),
@@ -234,9 +284,18 @@ export const announcementInputSchema = z
     dismissible: z.boolean().default(true),
   })
   .strict();
+
+export const announcementInputSchema = announcementFieldsSchema.superRefine((value, ctx) => {
+  addScheduleRangeIssue(value.startsAt, value.endsAt, ctx);
+});
 export type WebsiteAnnouncementInput = z.infer<typeof announcementInputSchema>;
 
-export const announcementPatchSchema = announcementInputSchema.partial().strict();
+export const announcementPatchSchema = announcementFieldsSchema
+  .partial()
+  .strict()
+  .superRefine((value, ctx) => {
+    addScheduleRangeIssue(value.startsAt, value.endsAt, ctx);
+  });
 export type WebsiteAnnouncementPatch = z.infer<typeof announcementPatchSchema>;
 
 export interface WebsiteAnnouncementPublic {
@@ -314,7 +373,7 @@ export function isAnnouncementActiveAt(
   }
   if (notice.endsAt) {
     const endMs = Date.parse(notice.endsAt);
-    if (Number.isFinite(endMs) && nowMs > endMs) return false;
+    if (Number.isFinite(endMs) && nowMs >= endMs) return false;
   }
   return true;
 }

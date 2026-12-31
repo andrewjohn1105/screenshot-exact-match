@@ -70,7 +70,7 @@ function draftToRecord(draft: TrainDraft): SampleTrain {
       .filter(Boolean),
     departs: draft.departs.trim() || "--:--",
     arrives: draft.arrives.trim() || "--:--",
-    platform: draft.platform.trim() ? Math.max(1, Math.min(12, Number(draft.platform) || 1)) : null,
+    platform: draft.platform.trim() ? Number(draft.platform) : null,
     coaches: draft.coaches
       .split(",")
       .map((item) => item.trim())
@@ -125,6 +125,20 @@ export function TrainDatabase() {
     [publishedAdminTrains, custom],
   );
 
+  const customTrainNumberSet = useMemo(
+    () =>
+      new Set(
+        allTrains
+          .filter(
+            (train) =>
+              !SAMPLE_TRAINS.some((item) => item.number === train.number) &&
+              !publishedNumberSet.has(train.number),
+          )
+          .map((train) => train.number),
+      ),
+    [allTrains, publishedNumberSet],
+  );
+
   const favouriteSet = useMemo(() => new Set(favouriteTrains), [favouriteTrains]);
 
   const knownFavourites = useMemo(
@@ -153,16 +167,22 @@ export function TrainDatabase() {
         : filter === "recent"
           ? knownRecents
           : filter === "custom"
-            ? custom
+            ? allTrains.filter((train) => customTrainNumberSet.has(train.number))
             : allTrains;
 
     const cleanQuery = deferredQuery.trim().toLowerCase();
     return source.filter((train) => matchesQuery(train, cleanQuery));
-  }, [filter, knownFavourites, knownRecents, custom, allTrains, deferredQuery]);
+  }, [filter, knownFavourites, knownRecents, allTrains, customTrainNumberSet, deferredQuery]);
 
   const saveNew = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const record = draftToRecord(addDraft);
+    if (publishedNumberSet.has(record.number)) {
+      const msg = "That number is already used by an administrator-published train.";
+      setAddError(msg);
+      toast.error(msg);
+      return;
+    }
     const result = addCustomTrain(record);
     if (!result.ok) {
       const msg = result.error ?? "Could not save custom train.";
@@ -195,6 +215,12 @@ export function TrainDatabase() {
     if (!editingNumber) return;
 
     const record = draftToRecord(editDraft);
+    if (publishedNumberSet.has(record.number)) {
+      const msg = "That number is already used by an administrator-published train.";
+      setEditError(msg);
+      toast.error(msg);
+      return;
+    }
     const result = updateCustomTrain(editingNumber, record);
     if (!result.ok) {
       const msg = result.error ?? "Could not update custom train.";
@@ -497,7 +523,7 @@ export function TrainDatabase() {
       ) : (
         <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
           {trains.map((train) => {
-            const isCustom = custom.includes(train);
+            const isCustom = customTrainNumberSet.has(train.number);
             const isAdminPublished = !isCustom && publishedNumberSet.has(train.number);
             const isFav = favouriteSet.has(train.number);
             const isEditing = isCustom && editingNumber === train.number;

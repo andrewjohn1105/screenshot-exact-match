@@ -514,6 +514,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
   const favouriteTrainsRef = useRef<string[]>([]);
   const recentTrainsRef = useRef<string[]>([]);
   const queueRef = useRef<QueuedAnnouncement[]>([]);
+  const queuePersistenceWarningShownRef = useRef(false);
   const playbackStateRef = useRef<PlaybackSyncState>(INITIAL_PLAYBACK_STATE);
   const pendingPlayRequestRef = useRef<PlayRequest | null>(null);
   const playTokenRef = useRef(0);
@@ -570,7 +571,14 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       const next = updater(base).slice(0, MAX_QUEUE_ITEMS);
       queueRef.current = next;
       setQueue(next);
-      savePersistedQueue(next);
+      const persisted = savePersistedQueue(next);
+      if (!persisted && !queuePersistenceWarningShownRef.current) {
+        queuePersistenceWarningShownRef.current = true;
+        toast.error(
+          "Queue changes are available for this visit, but browser storage could not save them. They may be lost after a refresh.",
+          { duration: 8000 },
+        );
+      }
       return next;
     },
     [],
@@ -1275,15 +1283,25 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
     const cleanName = train.name.trim();
     const cleanOrigin = train.origin.trim();
     const cleanDestination = train.destination.trim();
-    if (!isValidTrainNumber(cleanNumber) || !cleanName || !cleanOrigin || !cleanDestination) {
+    const departs = train.departs.trim();
+    const arrives = train.arrives.trim();
+    const validTime = (value: string) =>
+      value === "" || value === "--:--" || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+    const validPlatform =
+      train.platform === null ||
+      (Number.isInteger(train.platform) && train.platform >= 1 && train.platform <= 12);
+    if (
+      !isValidTrainNumber(cleanNumber) ||
+      !cleanName ||
+      !cleanOrigin ||
+      !cleanDestination ||
+      !validTime(departs) ||
+      !validTime(arrives) ||
+      !validPlatform
+    ) {
       return null;
     }
-    const platform =
-      train.platform === null
-        ? null
-        : Number.isFinite(train.platform)
-          ? Math.max(1, Math.min(12, Math.round(train.platform)))
-          : null;
+    const platform = train.platform;
     return {
       number: cleanNumber,
       name: cleanName,
@@ -1306,7 +1324,8 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
     if (!normalized) {
       return {
         ok: false,
-        error: "Enter a train number with 4 to 6 digits, train name, origin and destination.",
+        error:
+          "Enter a train number with 4 to 6 digits, train name, origin and destination; use HH:MM times and a platform from 1 to 12.",
       };
     }
     if (SAMPLE_TRAINS.some((item) => item.number === normalized.number)) {
@@ -1327,17 +1346,16 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       };
     }
 
-    dirtySlicesRef.current.add("customTrains");
     const next = mergeCustomTrains([normalized], base);
-    customTrainsRef.current = next;
-    setCustomTrains(next);
-    const persistedOk = savePersistedCustomTrains(next);
-    if (!persistedOk) {
+    if (!savePersistedCustomTrains(next)) {
       return {
         ok: false,
         error: "Browser storage is unavailable. Your records may not persist after this visit.",
       };
     }
+    dirtySlicesRef.current.add("customTrains");
+    customTrainsRef.current = next;
+    setCustomTrains(next);
     return { ok: true };
   }, []);
 
@@ -1362,7 +1380,8 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       if (!normalized) {
         return {
           ok: false,
-          error: "Enter a train number with 4 to 6 digits, train name, origin and destination.",
+          error:
+            "Enter a train number with 4 to 6 digits, train name, origin and destination; use HH:MM times and a platform from 1 to 12.",
         };
       }
       if (SAMPLE_TRAINS.some((item) => item.number === normalized.number)) {
@@ -1390,14 +1409,19 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
         };
       }
 
-      dirtySlicesRef.current.add("customTrains");
       const nextCustom = mergeCustomTrains(
         [normalized],
         baseCustom.filter((item) => item.number !== cleanOriginal),
       );
+      if (!savePersistedCustomTrains(nextCustom)) {
+        return {
+          ok: false,
+          error: "Browser storage is unavailable. Your changes were not saved.",
+        };
+      }
+      dirtySlicesRef.current.add("customTrains");
       customTrainsRef.current = nextCustom;
       setCustomTrains(nextCustom);
-      const persistedOk = savePersistedCustomTrains(nextCustom);
 
       if (normalized.number !== cleanOriginal) {
         const baseFavs = hydratedRef.current
@@ -1430,13 +1454,6 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       setForm((current) =>
         current.trainNumber === cleanOriginal ? applySampleTrain(current, normalized) : current,
       );
-
-      if (!persistedOk) {
-        return {
-          ok: false,
-          error: "Browser storage is unavailable. Your changes may not persist after this visit.",
-        };
-      }
       return { ok: true };
     },
     [],
@@ -1456,11 +1473,13 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       return false;
     }
 
-    dirtySlicesRef.current.add("customTrains");
     const nextCustom = baseCustom.filter((item) => item.number !== clean);
+    if (!savePersistedCustomTrains(nextCustom)) {
+      return false;
+    }
+    dirtySlicesRef.current.add("customTrains");
     customTrainsRef.current = nextCustom;
     setCustomTrains(nextCustom);
-    const persistedOk = savePersistedCustomTrains(nextCustom);
 
     const baseFavs = hydratedRef.current
       ? favouriteTrainsRef.current
@@ -1484,7 +1503,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       savePersistedRecentTrains(nextRecents);
     }
 
-    return persistedOk;
+    return true;
   }, []);
 
   const toggleFavouriteTrain = useCallback((trainNumber: string) => {
@@ -2265,6 +2284,19 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: "Queue item not found." };
       }
 
+      const forceRestart = options.forceRestart ?? false;
+      const playbackBusy =
+        pendingPlayRequestRef.current !== null ||
+        playbackStateRef.current.status === "starting" ||
+        playbackStateRef.current.status === "playing" ||
+        playbackStateRef.current.status === "paused";
+      if (
+        !forceRestart &&
+        (startingQueueRef.current || playbackBusy || activeQueueItemIdRef.current !== null)
+      ) {
+        return { ok: false, error: "An announcement is already playing or paused." };
+      }
+
       setAutoplayUnlocked(true);
       setSchedulerBlockedReason(null);
 
@@ -2281,7 +2313,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       return startQueueItem(prepared, {
         autoAdvance: options.autoAdvance ?? false,
         fromUserGesture: true,
-        forceRestart: options.forceRestart ?? false,
+        forceRestart,
       });
     },
     [commitQueue, setAutoplayUnlocked, startQueueItem],

@@ -1,0 +1,205 @@
+import { execFileSync } from "node:child_process";
+import { realpathSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const playwrightBin = execFileSync("which", ["playwright"], { encoding: "utf8" }).trim();
+const playwrightPackage = dirname(realpathSync(playwrightBin));
+const { chromium } = await import(pathToFileURL(join(playwrightPackage, "index.mjs")).href);
+
+const baseUrl = process.env.RAILKURAL_BASE_URL ?? "http://127.0.0.1:3000";
+const routes = [
+  "/",
+  "/about",
+  "/contact",
+  "/disclaimer",
+  "/history",
+  "/preferences",
+  "/queue",
+  "/quick-picks",
+  "/requests",
+  "/templates",
+  "/train-finder",
+];
+const failures = [];
+const diagnostics = [];
+const browser = await chromium.launch({ headless: true });
+const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+
+page.on("pageerror", (error) => failures.push(`Uncaught browser error: ${error.message}`));
+
+try {
+  for (const route of routes) {
+    const response = await page.goto(new URL(route, baseUrl).href, {
+      waitUntil: "domcontentloaded",
+    });
+    if (!response || response.status() < 200 || response.status() >= 300) {
+      failures.push(`${route}: expected HTTP 2xx, received ${response?.status() ?? "no response"}`);
+      continue;
+    }
+    await page.locator("body").waitFor({ state: "visible" });
+    const bodyText = (await page.locator("body").innerText()).trim();
+    if (!bodyText) failures.push(`${route}: rendered an empty page`);
+    const dimensions = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      document: document.documentElement.scrollWidth,
+    }));
+    if (dimensions.document > dimensions.viewport + 1) {
+      diagnostics.push(
+        `${route}: horizontal overflow (${dimensions.document}px > ${dimensions.viewport}px)`,
+      );
+    }
+    console.log(`PASS route ${route} HTTP ${response.status()} body=${bodyText.length} chars`);
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(new URL("/preferences", baseUrl).href, {
+    waitUntil: "domcontentloaded",
+  });
+  const introSwitch = page.locator("#pref-intro-sound");
+  await introSwitch.waitFor({ state: "visible" });
+  const initial = await introSwitch.getAttribute("aria-checked");
+  if (initial !== "true" && initial !== "false") {
+    failures.push("Preferences: intro sound switch did not expose an accessible checked state");
+  } else {
+    await introSwitch.click();
+    const toggled = await introSwitch.getAttribute("aria-checked");
+    if (toggled === initial) {
+      failures.push("Preferences: intro sound switch did not change state after click");
+    }
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForFunction(
+      (expected) => {
+        const raw = localStorage.getItem("railkural.preferences.v1");
+        const control = document.querySelector("#pref-intro-sound");
+        if (!raw || !control) return false;
+        const saved = JSON.parse(raw);
+        return (
+          saved.introEnabled === (expected === "true") &&
+          control.getAttribute("aria-checked") === expected
+        );
+      },
+      toggled,
+      { timeout: 5000 },
+    );
+    const persisted = await page.locator("#pref-intro-sound").getAttribute("aria-checked");
+    if (persisted !== toggled) {
+      failures.push("Preferences: intro sound switch state did not persist after reload");
+    }
+    await page.locator("#pref-intro-sound").click();
+    console.log("PASS preferences: intro sound toggle changes and persists after reload");
+  }
+
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(new URL("/", baseUrl).href, { waitUntil: "domcontentloaded" });
+  const cameraGroup = page.getByRole("group", { name: "Camera angles" });
+  for (const cameraName of ["Front 3/4", "Side Track", "Bird's-Eye", "Rear Depart", "Passenger"]) {
+    const cameraButton = cameraGroup.getByRole("button", { name: cameraName });
+    await cameraButton.click();
+    if ((await cameraButton.getAttribute("aria-pressed")) !== "true") {
+      failures.push(`Station simulation: camera selection did not activate ${cameraName}`);
+    }
+  }
+  console.log("PASS station simulation: all five manual camera controls select correctly");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(new URL("/train-finder", baseUrl).href, { waitUntil: "domcontentloaded" });
+  const trainSearch = page.getByRole("textbox", { name: "Search trains" });
+  await trainSearch.fill("12631");
+  await page.waitForFunction(() => {
+    const input = document.querySelector('input[aria-label="Search trains"]');
+    return input?.getAttribute("aria-busy") === "false";
+  });
+  const matchingTrainCount = await page.getByText("12631", { exact: true }).count();
+  const nonMatchingTrainCount = await page.getByText("12632", { exact: true }).count();
+  if (matchingTrainCount < 1 || nonMatchingTrainCount > 0) {
+    failures.push("Train Finder: search did not isolate the matching train number");
+  } else {
+    await page.getByRole("button", { name: "Clear train search" }).click();
+    await page.waitForFunction(() => {
+      const input = document.querySelector('input[aria-label="Search trains"]');
+      return input?.getAttribute("aria-busy") === "false";
+    });
+    if ((await page.getByText("12632", { exact: true }).count()) < 1) {
+      failures.push("Train Finder: clearing search did not restore the train catalogue");
+    }
+  }
+  console.log("PASS Train Finder: number search filters the catalogue and Clear restores it");
+
+  await page.goto(new URL("/", baseUrl).href, { waitUntil: "domcontentloaded" });
+  const serviceWorkerState = await page
+    .evaluate(async () => {
+      if (!("serviceWorker" in navigator)) return { supported: false, active: false };
+      const registration = await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error("Service worker ready timeout")), 15000),
+        ),
+      ]);
+      return {
+        supported: true,
+        active: Boolean(registration.active),
+      };
+    })
+    .catch((error) => ({ supported: true, active: false, error: error.message }));
+  if (!serviceWorkerState.supported || !serviceWorkerState.active) {
+    failures.push(
+      `PWA: service worker did not become active (${serviceWorkerState.error ?? "unsupported"})`,
+    );
+  } else {
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker?.controller), null, {
+      timeout: 10000,
+    });
+    const cachedPreferences = await page.evaluate(async () => {
+      const keys = await caches.keys();
+      const shellCacheName = keys.find((key) => key.startsWith("railkural-shell-"));
+      if (!shellCacheName) return false;
+      const shellCache = await caches.open(shellCacheName);
+      const response = await shellCache.match("/preferences");
+      return Boolean(response && response.ok);
+    });
+    if (!cachedPreferences) {
+      failures.push("PWA: Preferences route was not present in the active offline shell cache");
+    } else {
+      await page.context().setOffline(true);
+      const offlineResponse = await page
+        .goto(new URL("/preferences", baseUrl).href, {
+          waitUntil: "domcontentloaded",
+        })
+        .catch(() => null);
+      const offlineBody = (
+        await page
+          .locator("body")
+          .innerText()
+          .catch(() => "")
+      ).trim();
+      if (
+        !offlineResponse ||
+        offlineResponse.status() !== 200 ||
+        !offlineBody.includes("Preferences")
+      ) {
+        failures.push("PWA: cached Preferences route did not render while the browser was offline");
+      } else {
+        console.log("PASS PWA: service worker activated, cached Preferences route loaded offline");
+      }
+      await page.context().setOffline(false);
+      await page.goto(new URL("/", baseUrl).href, { waitUntil: "domcontentloaded" });
+    }
+  }
+
+  if (diagnostics.length) {
+    console.log("LAYOUT DIAGNOSTICS (review; not automatically treated as failures):");
+    for (const item of diagnostics) console.log(`WARN ${item}`);
+  }
+} finally {
+  await browser.close();
+}
+
+if (failures.length) {
+  console.error("BROWSER CHECK FAILURES:");
+  for (const failure of failures) console.error(`FAIL ${failure}`);
+  process.exitCode = 1;
+} else {
+  console.log("All interactive Chromium smoke checks passed.");
+}

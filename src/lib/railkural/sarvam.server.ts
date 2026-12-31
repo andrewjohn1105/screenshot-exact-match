@@ -54,6 +54,7 @@ export const RATE_LIMIT_ARCHITECTURE_NOTE =
 
 const BUCKET_TTL_MS = 10 * 60_000;
 const MAX_UPSTREAM_AUDIO_BASE64_CHARS = 15 * 1024 * 1024;
+const MAX_UPSTREAM_RESPONSE_BYTES = 16 * 1024 * 1024;
 
 // Strips non-printable C0/C1 control chars while preserving Tamil, Devanagari (Hindi), English, whitespace & punctuation.
 // eslint-disable-next-line no-control-regex
@@ -593,9 +594,60 @@ function resolveModelAndSpeaker(
   };
 }
 
-function decodeBase64Audio(base64: string): Uint8Array {
-  const cleaned = base64.includes(",") ? (base64.split(",").pop() ?? "") : base64;
-  return Uint8Array.from(Buffer.from(cleaned.trim(), "base64"));
+function decodeBase64Audio(base64: string): Uint8Array | null {
+  const cleaned = (base64.includes(",") ? (base64.split(",").pop() ?? "") : base64).trim();
+  // Buffer.from(..., "base64") silently ignores invalid characters and partial padding.
+  // Require canonical RFC 4648 base64 so truncated/corrupt provider responses fail closed.
+  if (
+    !cleaned ||
+    cleaned.length % 4 !== 0 ||
+    !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(cleaned)
+  ) {
+    return null;
+  }
+  const decoded = Uint8Array.from(Buffer.from(cleaned, "base64"));
+  if (decoded.byteLength === 0 || Buffer.from(decoded).toString("base64") !== cleaned) {
+    return null;
+  }
+  return decoded;
+}
+
+async function readBoundedUpstreamJson(response: Response): Promise<unknown> {
+  const contentLength = response.headers.get("content-length");
+  if (contentLength) {
+    const parsedLength = Number(contentLength);
+    if (Number.isFinite(parsedLength) && parsedLength > MAX_UPSTREAM_RESPONSE_BYTES) {
+      throw new Error("UPSTREAM_RESPONSE_TOO_LARGE");
+    }
+  }
+  if (!response.body) throw new Error("UPSTREAM_RESPONSE_EMPTY");
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_UPSTREAM_RESPONSE_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        throw new Error("UPSTREAM_RESPONSE_TOO_LARGE");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const merged = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(merged)) as unknown;
 }
 
 async function extractSafeUpstreamErrorInfo(
@@ -658,11 +710,21 @@ async function extractSafeUpstreamErrorInfo(
   }
 }
 
-function parseRetryAfterSeconds(headerValue: string | null): number {
+export function parseRetryAfterSeconds(headerValue: string | null, nowMs = Date.now()): number {
   if (!headerValue) return 5;
-  const parsed = Number(headerValue.trim());
-  if (!Number.isFinite(parsed) || parsed <= 0) return 5;
-  return Math.max(1, Math.min(120, Math.ceil(parsed)));
+  if (!headerValue.trim()) return 5;
+  const trimmed = headerValue.trim();
+  const parsedSeconds = Number(trimmed);
+  if (Number.isFinite(parsedSeconds) && parsedSeconds > 0) {
+    return Math.max(1, Math.min(120, Math.ceil(parsedSeconds)));
+  }
+
+  // HTTP also permits an absolute date in Retry-After.
+  const retryAtMs = Date.parse(trimmed);
+  if (!Number.isFinite(retryAtMs)) return 5;
+  const waitSeconds = Math.ceil((retryAtMs - nowMs) / 1000);
+  if (waitSeconds <= 0) return 1;
+  return Math.max(1, Math.min(120, waitSeconds));
 }
 
 function fingerprintSecret(secret: string): string {
@@ -912,14 +974,36 @@ export async function synthesizeSarvamSpeech(
     }
 
     let payload: { request_id?: unknown; audios?: unknown };
+    let bodyTimedOut = false;
+    const bodyTimeout = setTimeout(() => {
+      bodyTimedOut = true;
+      upstreamController.abort(createAbortError("Upstream TTS response body timeout"));
+    }, timeoutMs);
     try {
-      payload = (await response.json()) as { request_id?: unknown; audios?: unknown };
-    } catch {
+      const parsedPayload = await readBoundedUpstreamJson(response);
+      if (!parsedPayload || typeof parsedPayload !== "object" || Array.isArray(parsedPayload)) {
+        throw new Error("UPSTREAM_RESPONSE_INVALID_JSON");
+      }
+      payload = parsedPayload as { request_id?: unknown; audios?: unknown };
+    } catch (error) {
       serverDiagnostics.upstreamFailures += 1;
+      if (bodyTimedOut) {
+        serverDiagnostics.upstreamTimeouts += 1;
+        throw new SarvamUpstreamError(
+          "Voice synthesis service response timed out. Please retry in a moment.",
+          504,
+          "SARVAM_TIMEOUT",
+        );
+      }
+      if (error instanceof Error && error.message === "UPSTREAM_RESPONSE_TOO_LARGE") {
+        throw new SarvamUpstreamError("Voice synthesis service response was too large.", 502);
+      }
       throw new SarvamUpstreamError(
         "Voice synthesis service returned an unreadable response.",
         502,
       );
+    } finally {
+      clearTimeout(bodyTimeout);
     }
 
     if (
@@ -933,7 +1017,7 @@ export async function synthesizeSarvamSpeech(
     }
 
     const audio = decodeBase64Audio(payload.audios[0]);
-    if (audio.byteLength === 0) {
+    if (!audio) {
       serverDiagnostics.upstreamFailures += 1;
       throw new SarvamUpstreamError("Sarvam TTS returned invalid base64 audio.", 502);
     }
