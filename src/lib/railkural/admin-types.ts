@@ -195,7 +195,21 @@ export type AdStatus = z.infer<typeof adStatusSchema>;
 export const adPlacementSchema = z.enum(["top", "bottom", "bottom-right", "bottom-left", "inline"]);
 export type AdPlacement = z.infer<typeof adPlacementSchema>;
 
-export const adInputSchema = z
+function addScheduleRangeIssue(
+  startsAt: string | null | undefined,
+  endsAt: string | null | undefined,
+  ctx: z.RefinementCtx,
+): void {
+  if (startsAt && endsAt && Date.parse(startsAt) >= Date.parse(endsAt)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["endsAt"],
+      message: "End date/time must be after the start date/time.",
+    });
+  }
+}
+
+const adFieldsSchema = z
   .object({
     title: z.string().trim().min(2).max(120),
     format: adFormatSchema,
@@ -215,9 +229,18 @@ export const adInputSchema = z
     enabled: z.boolean().default(false),
   })
   .strict();
+
+export const adInputSchema = adFieldsSchema.superRefine((value, ctx) => {
+  addScheduleRangeIssue(value.startsAt, value.endsAt, ctx);
+});
 export type AdvertisementInput = z.infer<typeof adInputSchema>;
 
-export const adPatchSchema = adInputSchema.partial().strict();
+export const adPatchSchema = adFieldsSchema
+  .partial()
+  .strict()
+  .superRefine((value, ctx) => {
+    addScheduleRangeIssue(value.startsAt, value.endsAt, ctx);
+  });
 export type AdvertisementPatch = z.infer<typeof adPatchSchema>;
 
 export interface AdvertisementRecord {
@@ -250,7 +273,7 @@ export const noticeTypeSchema = z.enum([
 ]);
 export type NoticeType = z.infer<typeof noticeTypeSchema>;
 
-export const announcementInputSchema = z
+const announcementFieldsSchema = z
   .object({
     title: z.string().trim().min(2).max(140),
     content: z.string().trim().min(2).max(1000),
@@ -261,9 +284,18 @@ export const announcementInputSchema = z
     dismissible: z.boolean().default(true),
   })
   .strict();
+
+export const announcementInputSchema = announcementFieldsSchema.superRefine((value, ctx) => {
+  addScheduleRangeIssue(value.startsAt, value.endsAt, ctx);
+});
 export type WebsiteAnnouncementInput = z.infer<typeof announcementInputSchema>;
 
-export const announcementPatchSchema = announcementInputSchema.partial().strict();
+export const announcementPatchSchema = announcementFieldsSchema
+  .partial()
+  .strict()
+  .superRefine((value, ctx) => {
+    addScheduleRangeIssue(value.startsAt, value.endsAt, ctx);
+  });
 export type WebsiteAnnouncementPatch = z.infer<typeof announcementPatchSchema>;
 
 export interface WebsiteAnnouncementPublic {
