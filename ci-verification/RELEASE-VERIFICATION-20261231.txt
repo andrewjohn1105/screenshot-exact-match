@@ -1,0 +1,1 @@
+Temporary marker. Verifies final integrated candidate including TTS reliability, admin schedule hardening, README security guidance and the repository CI workflow.
