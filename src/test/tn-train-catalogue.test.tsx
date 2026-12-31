@@ -39,7 +39,7 @@ import {
   findSampleTrain,
   mergeTrainCatalogue,
 } from "@/lib/railkural/sample-data";
-import { STORAGE_KEYS } from "@/lib/railkural/storage";
+import { STORAGE_KEYS, sanitizeCustomTrains } from "@/lib/railkural/storage";
 import { RailKuralProvider } from "@/lib/railkural/store";
 import { QuickPicks } from "@/routes/quick-picks";
 
@@ -228,6 +228,31 @@ describe("Stage 5 – Tamil Nadu Train Catalogue", () => {
     fireEvent.click(screen.getByRole("button", { name: /Save train/i }));
     expect(screen.getByTestId("add-train-error")).toHaveTextContent(/platform from 1 to 12/i);
     expect(window.localStorage.getItem(STORAGE_KEYS.customTrains)).toBeNull();
+  });
+
+  it("rejects malformed timetable fields when hydrating older browser-saved custom trains", () => {
+    const base = {
+      name: "Saved Local",
+      origin: "Chennai",
+      destination: "Salem",
+      via: [],
+      arrives: "--:--",
+      coaches: [],
+    };
+
+    const sanitized = sanitizeCustomTrains([
+      { ...base, number: "09991", departs: "09:30", platform: 12 },
+      { ...base, number: "09992", departs: "25:90", platform: 2 },
+      { ...base, number: "09993", departs: "10:00", platform: 13 },
+      { ...base, number: "09994", departs: "10:00", platform: 2.5 },
+      { ...base, number: "09995", departs: "10:00", platform: null },
+      { ...base, number: "09996" },
+    ]);
+
+    expect(sanitized?.map((train) => train.number)).toEqual(["09991", "09995", "09996"]);
+    expect(sanitized?.[0]).toMatchObject({ departs: "09:30", platform: 12 });
+    expect(sanitized?.[1]).toMatchObject({ departs: "10:00", platform: null });
+    expect(sanitized?.[2]).toMatchObject({ departs: "--:--", platform: 1 });
   });
 
   it("renders Quick Picks and ControlPanel for all 19 built-in catalogue trains without PF null", () => {
