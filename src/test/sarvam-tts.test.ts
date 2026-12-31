@@ -212,30 +212,36 @@ describe("Sarvam server TTS endpoint", () => {
       expect(sentPayload["temperature"]).toBe(0.4);
     }
   });
-  it("rejects malformed or non-canonical upstream base64 instead of returning silently corrupted audio", async () => {
-    for (const malformedAudio of ["%%%not-base64%%%", "QUJD$", "QUJD=", "A", ""]) {
-      const fetchMock = vi.fn(async () =>
-        new Response(JSON.stringify({ audios: [malformedAudio] }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-      ) as unknown as typeof fetch;
+  it(
+    "rejects malformed or non-canonical upstream base64 instead of returning silently corrupted audio",
+    async () => {
+      for (const malformedAudio of ["%%%not-base64%%%", "QUJD$", "QUJD=", "A", ""]) {
+        const fetchMock = vi.fn(async () =>
+          new Response(
+            JSON.stringify({ audios: [malformedAudio] }),
+            {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            },
+          ),
+        ) as unknown as typeof fetch;
 
-      const response = await handleTtsPostRequest(
-        makeTtsRequest({ text: "Test announcement", languageCode: "en-IN" }),
-        { env: { SARVAM_API_KEY: "test-secret" }, fetchImpl: fetchMock },
-      );
+        const response = await handleTtsPostRequest(
+          makeTtsRequest({ text: "Test announcement", languageCode: "en-IN" }),
+          { env: { SARVAM_API_KEY: "test-secret" }, fetchImpl: fetchMock },
+        );
 
-      expect(response.status).toBe(502);
-      expect(await response.json()).toMatchObject({
-        code: "SARVAM_UPSTREAM_ERROR",
-        error:
-          malformedAudio.length === 0
-            ? "Sarvam TTS returned an invalid or empty audio payload."
-            : "Sarvam TTS returned invalid base64 audio.",
-      });
-    }
-  });
+        expect(response.status).toBe(502);
+        expect(await response.json()).toMatchObject({
+          code: "SARVAM_UPSTREAM_ERROR",
+          error:
+            malformedAudio.length === 0
+              ? "Sarvam TTS returned an invalid or empty audio payload."
+              : "Sarvam TTS returned invalid base64 audio.",
+        });
+      }
+    },
+  );
 
   it("rejects an oversized upstream JSON response before decoding its audio", async () => {
     const oversized = " ".repeat(16 * 1024 * 1024 + 1);
@@ -263,9 +269,13 @@ describe("Sarvam server TTS endpoint", () => {
       new Response(
         new ReadableStream<Uint8Array>({
           start(controller) {
-            init?.signal?.addEventListener("abort", () => {
-              controller.error(new DOMException("Aborted", "AbortError"));
-            }, { once: true });
+            init?.signal?.addEventListener(
+              "abort",
+              () => {
+                controller.error(new DOMException("Aborted", "AbortError"));
+              },
+              { once: true },
+            );
           },
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
@@ -287,5 +297,4 @@ describe("Sarvam server TTS endpoint", () => {
       error: "Voice synthesis service response timed out. Please retry in a moment.",
     });
   });
-
 });
