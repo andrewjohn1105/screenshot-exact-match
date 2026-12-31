@@ -664,11 +664,14 @@ async function readBoundedText(
     await Promise.race([
       readBody(),
       new Promise<never>((_, reject) => {
-        timeoutHandle = setTimeout(() => {
-          timedOut = true;
-          void reader.cancel().catch(() => undefined);
-          reject(new Error("AUTH_BODY_TIMEOUT"));
-        }, Math.max(1, timeoutMs));
+        timeoutHandle = setTimeout(
+          () => {
+            timedOut = true;
+            void reader.cancel().catch(() => undefined);
+            reject(new Error("AUTH_BODY_TIMEOUT"));
+          },
+          Math.max(1, timeoutMs),
+        );
       }),
     ]);
   } catch (error) {
@@ -954,7 +957,11 @@ export async function handleAuthProxyRequest(
       );
     }
 
-    const bodyResult = await readBoundedText(request, MAX_AUTH_REQUEST_BYTES, options?.requestBodyTimeoutMs);
+    const bodyResult = await readBoundedText(
+      request,
+      MAX_AUTH_REQUEST_BYTES,
+      options?.requestBodyTimeoutMs,
+    );
     if (!bodyResult.ok) {
       return authJsonResponse(
         { error: bodyResult.error, code: bodyResult.code },
@@ -1088,7 +1095,11 @@ export async function handleAuthProxyRequest(
       );
     }
 
-    const bodyResult = await readBoundedText(request, MAX_AUTH_REQUEST_BYTES, options?.requestBodyTimeoutMs);
+    const bodyResult = await readBoundedText(
+      request,
+      MAX_AUTH_REQUEST_BYTES,
+      options?.requestBodyTimeoutMs,
+    );
     if (!bodyResult.ok) {
       return authJsonResponse(
         { error: bodyResult.error, code: bodyResult.code },
@@ -1212,7 +1223,11 @@ export async function handleAuthProxyRequest(
       );
     }
 
-    const bodyResult = await readBoundedText(request, MAX_AUTH_REQUEST_BYTES, options?.requestBodyTimeoutMs);
+    const bodyResult = await readBoundedText(
+      request,
+      MAX_AUTH_REQUEST_BYTES,
+      options?.requestBodyTimeoutMs,
+    );
     if (!bodyResult.ok) {
       return authJsonResponse(
         { error: bodyResult.error, code: bodyResult.code },
@@ -1395,7 +1410,11 @@ export async function handleAuthProxyRequest(
       );
     }
 
-    const bodyResult = await readBoundedText(request, MAX_AUTH_REQUEST_BYTES, options?.requestBodyTimeoutMs);
+    const bodyResult = await readBoundedText(
+      request,
+      MAX_AUTH_REQUEST_BYTES,
+      options?.requestBodyTimeoutMs,
+    );
     if (!bodyResult.ok) {
       return authJsonResponse(
         { error: bodyResult.error, code: bodyResult.code },
@@ -1544,7 +1563,11 @@ export async function handleAuthProxyRequest(
       );
     }
 
-    const bodyResult = await readBoundedText(request, MAX_AUTH_REQUEST_BYTES, options?.requestBodyTimeoutMs);
+    const bodyResult = await readBoundedText(
+      request,
+      MAX_AUTH_REQUEST_BYTES,
+      options?.requestBodyTimeoutMs,
+    );
     if (!bodyResult.ok) {
       return authJsonResponse(
         { error: bodyResult.error, code: bodyResult.code },
@@ -1723,7 +1746,11 @@ export async function handleAuthProxyRequest(
 
   // matched.path === "/sign-out"
   const rawContentType = request.headers.get("content-type");
-  const bodyResult = await readBoundedText(request, MAX_AUTH_REQUEST_BYTES, options?.requestBodyTimeoutMs);
+  const bodyResult = await readBoundedText(
+    request,
+    MAX_AUTH_REQUEST_BYTES,
+    options?.requestBodyTimeoutMs,
+  );
   if (!bodyResult.ok) {
     return authJsonResponse({ error: bodyResult.error, code: bodyResult.code }, bodyResult.status);
   }
