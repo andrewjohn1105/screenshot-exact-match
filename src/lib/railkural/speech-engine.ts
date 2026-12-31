@@ -308,9 +308,7 @@ export async function fetchSarvamSpeech({
                   ? "PAYLOAD_TOO_LARGE"
                   : "SARVAM_UPSTREAM_ERROR";
 
-      const retryAfterSeconds = parseRetryAfterHeader(
-        response.headers?.get("retry-after") ?? null,
-      );
+      const retryAfterSeconds = parseRetryAfterHeader(response.headers?.get("retry-after") ?? null);
 
       try {
         const errPayload = (await response.json()) as { error?: unknown; code?: unknown };
