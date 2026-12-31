@@ -9,6 +9,14 @@ export function isValidAdminTrainNumber(value: string): boolean {
   return TRAIN_NUMBER_RE.test(value.trim());
 }
 
+export function toDateTimeLocalInputValue(value: string | null | undefined): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "";
+  const pad = (part: number) => String(part).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export function isSafeHttpUrl(raw: string): boolean {
   const trimmed = raw.trim();
   if (!trimmed) return false;
