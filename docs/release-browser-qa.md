@@ -90,6 +90,7 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 
 - [ ] Sign in using the designated authorized admin account in the approved test environment.
 - [x] CI-only unauthenticated-boundary check: a mocked signed-out session redirects `/admin` to `/admin/login`, where the sign-in form and private no-store/noindex/no-referrer headers are verified. This does not test real admin authentication or protected mutations.
+- [x] Added isolated browser-smoke cases for mocked sessions with an unverified email, a non-admin role, and a banned account; each must be denied with the expected message. These are synthetic session tests only and do not access real credentials, account data, or admin mutations.
 - [ ] Verify unauthorized users cannot access protected admin data or mutations.
 - [ ] Create, edit, schedule, publish, and expire a notice using valid test data.
 - [ ] Verify invalid dates, reversed date ranges, and malformed input are rejected with understandable messages.
@@ -147,3 +148,5 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 
 - [x] Latest PR #38 CI run [53001175876](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53001175876) passed production build, automated tests, and ESLint.
 - [x] Latest PR #38 Chromium browser smoke run [53001176008](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53001176008) passed all workflow steps, including production-mode build, public-route responses, page rendering, Preferences interaction, and evidence upload.
+
+- [x] Added synthetic admin authorization-denial coverage on commit `603644dfa5b4c593a2a6773a8e042e157d741fe8`: unverified, non-admin, and banned sessions are each expected to be blocked. CI/browser verification for this new revision is pending.
