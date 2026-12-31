@@ -108,6 +108,7 @@ try {
   // The renderer intentionally suspends its animation loop while the document is hidden.
   // Bring this dedicated tab to the foreground so the timing assertion exercises a visible page.
   await autoCameraPage.bringToFront();
+  await autoCameraPage.waitForFunction(() => document.visibilityState === "visible");
   await autoCameraPage
     .getByRole("region", { name: "Station simulation viewport and camera controls" })
     .waitFor({ state: "visible", timeout: 10000 });
