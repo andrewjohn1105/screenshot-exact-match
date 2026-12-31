@@ -1178,12 +1178,6 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       templatesRef.current = next;
       setTemplates(next);
       const persistedOk = savePersistedTemplates(next);
-      if (!persistedOk) {
-        return {
-          ok: false,
-          error: "Browser storage is unavailable. Your changes may not persist after this visit.",
-        };
-      }
       return { ok: true };
     },
     [],
@@ -1327,17 +1321,16 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       };
     }
 
-    dirtySlicesRef.current.add("customTrains");
     const next = mergeCustomTrains([normalized], base);
-    customTrainsRef.current = next;
-    setCustomTrains(next);
-    const persistedOk = savePersistedCustomTrains(next);
-    if (!persistedOk) {
+    if (!savePersistedCustomTrains(next)) {
       return {
         ok: false,
         error: "Browser storage is unavailable. Your records may not persist after this visit.",
       };
     }
+    dirtySlicesRef.current.add("customTrains");
+    customTrainsRef.current = next;
+    setCustomTrains(next);
     return { ok: true };
   }, []);
 
@@ -1390,14 +1383,19 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
         };
       }
 
-      dirtySlicesRef.current.add("customTrains");
       const nextCustom = mergeCustomTrains(
         [normalized],
         baseCustom.filter((item) => item.number !== cleanOriginal),
       );
+      if (!savePersistedCustomTrains(nextCustom)) {
+        return {
+          ok: false,
+          error: "Browser storage is unavailable. Your changes were not saved.",
+        };
+      }
+      dirtySlicesRef.current.add("customTrains");
       customTrainsRef.current = nextCustom;
       setCustomTrains(nextCustom);
-      const persistedOk = savePersistedCustomTrains(nextCustom);
 
       if (normalized.number !== cleanOriginal) {
         const baseFavs = hydratedRef.current
@@ -1456,11 +1454,13 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       return false;
     }
 
-    dirtySlicesRef.current.add("customTrains");
     const nextCustom = baseCustom.filter((item) => item.number !== clean);
+    if (!savePersistedCustomTrains(nextCustom)) {
+      return false;
+    }
+    dirtySlicesRef.current.add("customTrains");
     customTrainsRef.current = nextCustom;
     setCustomTrains(nextCustom);
-    const persistedOk = savePersistedCustomTrains(nextCustom);
 
     const baseFavs = hydratedRef.current
       ? favouriteTrainsRef.current
@@ -1484,7 +1484,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       savePersistedRecentTrains(nextRecents);
     }
 
-    return persistedOk;
+    return true;
   }, []);
 
   const toggleFavouriteTrain = useCallback((trainNumber: string) => {
