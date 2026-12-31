@@ -125,6 +125,20 @@ export function TrainDatabase() {
     [publishedAdminTrains, custom],
   );
 
+  const customTrainNumberSet = useMemo(
+    () =>
+      new Set(
+        allTrains
+          .filter(
+            (train) =>
+              !SAMPLE_TRAINS.some((item) => item.number === train.number) &&
+              !publishedNumberSet.has(train.number),
+          )
+          .map((train) => train.number),
+      ),
+    [allTrains, publishedNumberSet],
+  );
+
   const favouriteSet = useMemo(() => new Set(favouriteTrains), [favouriteTrains]);
 
   const knownFavourites = useMemo(
@@ -153,12 +167,12 @@ export function TrainDatabase() {
         : filter === "recent"
           ? knownRecents
           : filter === "custom"
-            ? custom
+            ? allTrains.filter((train) => customTrainNumberSet.has(train.number))
             : allTrains;
 
     const cleanQuery = deferredQuery.trim().toLowerCase();
     return source.filter((train) => matchesQuery(train, cleanQuery));
-  }, [filter, knownFavourites, knownRecents, custom, allTrains, deferredQuery]);
+  }, [filter, knownFavourites, knownRecents, allTrains, customTrainNumberSet, deferredQuery]);
 
   const saveNew = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -509,7 +523,7 @@ export function TrainDatabase() {
       ) : (
         <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
           {trains.map((train) => {
-            const isCustom = custom.includes(train);
+            const isCustom = customTrainNumberSet.has(train.number);
             const isAdminPublished = !isCustom && publishedNumberSet.has(train.number);
             const isFav = favouriteSet.has(train.number);
             const isEditing = isCustom && editingNumber === train.number;
