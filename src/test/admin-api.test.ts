@@ -35,6 +35,7 @@ function makeInMemoryDb(): AdminDbOperations & { trains: ManagedTrainRecord[] } 
     ...DEFAULT_PUBLIC_SETTINGS,
     features: { ...DEFAULT_FEATURE_FLAGS },
     updatedBy: null,
+    version: 1,
   };
 
   return {
@@ -106,7 +107,11 @@ function makeInMemoryDb(): AdminDbOperations & { trains: ManagedTrainRecord[] } 
     },
     getWebsiteSettings: async () => settings,
     updateWebsiteSettings: async (input, actorEmail) => {
-      settings = { ...input, updatedBy: actorEmail, updatedAt: new Date().toISOString() };
+      if (input.expectedVersion !== settings.version) {
+        throw new DatabaseError("Website settings changed since you loaded them. Refresh before saving again.", "CONFLICT", 409);
+      }
+      const { expectedVersion: _expectedVersion, ...nextSettings } = input;
+      settings = { ...nextSettings, updatedBy: actorEmail, updatedAt: new Date().toISOString(), version: settings.version + 1 };
       return settings;
     },
     listAdvertisements: async () => [],
@@ -432,11 +437,32 @@ describe("Admin API handlers & public/private separation", () => {
           defaultDisplayMode: "2d",
           publicWebsiteStatus: "maintenance",
           features: { ...DEFAULT_FEATURE_FLAGS, station3dEnabled: false },
+          expectedVersion: 1,
         }),
       }),
       deps,
     );
     expect(res.status).toBe(200);
+
+    const staleRes = await handleUpdateAdminSettings(
+      new Request(`${TEST_BASE}/api/admin/settings`, {
+        method: "PUT",
+        headers: { Origin: TEST_BASE, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          websiteName: "Stale RailKural",
+          websiteTagline: "The Voice of Every Station",
+          maintenanceMode: false,
+          publicWebsiteNotice: "",
+          defaultDisplayMode: "3d",
+          publicWebsiteStatus: "operational",
+          features: { ...DEFAULT_FEATURE_FLAGS },
+          expectedVersion: 1,
+        }),
+      }),
+      deps,
+    );
+    expect(staleRes.status).toBe(409);
+    expect((await staleRes.json()).code).toBe("CONFLICT");
 
     const noticeRes = await handleCreateAdminAnnouncement(
       new Request(`${TEST_BASE}/api/admin/announcements`, {
