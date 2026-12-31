@@ -4,7 +4,7 @@
 
 ## Completed automated browser evidence
 
-Latest detailed automated browser evidence is from PR #35 head commit `8483f8d015417989b187a44d60936fc08a6b3f08`. CI run [52973209126](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52973209126) passed (32 test files, 296 tests; production build passed; ESLint 0 errors and 10 warnings). Chromium run [52973209103](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52973209103) passed public-route, preference, camera, Train Finder, PWA offline-and-reconnect, simulated unauthenticated admin-boundary, and simulated WebGL-fallback checks. The same tested tree was squash-merged as `2dfce58f9127da5fa7f20583cf3e03d772f4120f`; post-merge CI also passed.
+Latest detailed automated browser evidence is from PR #35 head commit `8483f8d015417989b187a44d60936fc08a6b3f08`. CI run [52973209126](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52973209126) passed (32 test files, 296 tests; production build passed; ESLint 0 errors and 10 warnings). Chromium run [52973209103](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52973209103) passed public-route, preference, camera, Train Finder, PWA offline-and-reconnect, simulated unauthenticated admin-boundary, and simulated WebGL-fallback checks. The same tested tree was squash-merged as `2dfce58f9127da5fa7f20583cf3e03d772f4120f`; post-merge CI also passed. A further Chromium smoke run on the documentation-only PR #37 head also passed: [run 52974951381](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52974951381), with [screenshots and diagnostics artifact 18334077483](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52974951381/artifacts/18334077483).
 
 - [x] Latest browser smoke run for PR #35 tested the final candidate tree at `8483f8d015417989b187a44d60936fc08a6b3f08`.
 - [x] Browser: Chromium installed by Playwright 1.58.2.
@@ -102,7 +102,7 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [ ] All applicable real-device and authenticated checks above have been executed; automated candidate and post-merge checks are complete.
 - [ ] Any failures have linked issues and an explicit disposition; no critical/high-severity issue remains open.
 - [x] Final deployed SHA `2dfce58f9127da5fa7f20583cf3e03d772f4120f` and successful post-merge CI run `52974040944` are recorded here.
-- [ ] PR #35 merge approval and the resulting Render production deployment are complete: merged commit `2dfce58f9127da5fa7f20583cf3e03d772f4120f`; Render deploy `dep-dcr5jrivcj2c73ddephg` is `live`.
+- [x] PR #35 merge approval and the resulting Render production deployment are complete: merged commit `2dfce58f9127da5fa7f20583cf3e03d772f4120f`; Render deploy `dep-dcr5jrivcj2c73ddephg` is `live`.
 
 **Production status:** Render service `railkural` (`https://railkural.onrender.com`) is configured to auto-deploy from `phase-7-work`; the approved PR #35 commit is confirmed live. Do not make further production changes, deploy additional commits, change secrets/configuration, or modify production data without the user's explicit approval. Remaining manual acceptance checks are not a reason to claim the app is fully production-verified.
 
