@@ -770,6 +770,42 @@ describe("Phase 6 Step 6 — Announcement Queue, Scheduling, Repeats & Workflows
     expect(clearIntervalSpy).toHaveBeenCalled();
   });
 
+  it("preserves a scheduled item when Play now is rejected while another item is active", async () => {
+    const { Ctor } = createMockAudioContext();
+    vi.stubGlobal("AudioContext", Ctor);
+    const { fetchMock } = makeFakeFetch();
+    vi.stubGlobal("fetch", fetchMock);
+
+    let storeApi!: ReturnType<typeof useRailKural>;
+    const { unmount } = render(
+      <RailKuralProvider>
+        <StoreHarness onReady={(s) => (storeApi = s)} />
+        <OutputPanel />
+      </RailKuralProvider>,
+    );
+
+    const scheduledAt = Date.now() + 60_000;
+    let activeId = "";
+    let scheduledId = "";
+    let rejected: ReturnType<typeof storeApi.playQueueItemNow> | undefined;
+
+    act(() => {
+      activeId = storeApi.enqueueTrain(SAMPLE_TRAINS[0]!).item!.id;
+      scheduledId = storeApi.enqueueTrain(SAMPLE_TRAINS[1]!, { scheduledAt }).item!.id;
+      expect(storeApi.playQueueItemNow(activeId).ok).toBe(true);
+      rejected = storeApi.playQueueItemNow(scheduledId);
+    });
+
+    expect(rejected?.ok).toBe(false);
+    expect(storeApi.queue.find((item) => item.id === activeId)?.status).toBe("playing");
+    expect(storeApi.queue.find((item) => item.id === scheduledId)).toMatchObject({
+      status: "pending",
+      scheduledAt,
+    });
+
+    unmount();
+  });
+
   it("supports Play Next (single item without auto-advance), Stop Queue, and disabling repeat", async () => {
     const { Ctor, sources } = createMockAudioContext();
     vi.stubGlobal("AudioContext", Ctor);
