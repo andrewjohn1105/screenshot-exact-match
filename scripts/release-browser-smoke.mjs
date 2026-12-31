@@ -204,9 +204,13 @@ try {
   const fallbackViewport = fallbackPage.getByTestId("station-scene-2d-fallback");
   try {
     await fallbackViewport.waitFor({ state: "visible", timeout: 10000 });
-    console.log("PASS station simulation: 2.5D fallback rendered when WebGL context creation was blocked (simulated)");
+    console.log(
+      "PASS station simulation: 2.5D fallback rendered when WebGL context creation was blocked (simulated)",
+    );
   } catch {
-    failures.push("Station simulation: 2.5D fallback did not render when WebGL context creation was blocked");
+    failures.push(
+      "Station simulation: 2.5D fallback did not render when WebGL context creation was blocked",
+    );
   }
   await fallbackPage.close();
 
