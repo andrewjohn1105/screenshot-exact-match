@@ -1178,6 +1178,12 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       templatesRef.current = next;
       setTemplates(next);
       const persistedOk = savePersistedTemplates(next);
+      if (!persistedOk) {
+        return {
+          ok: false,
+          error: "Browser storage is unavailable. Your changes may not persist after this visit.",
+        };
+      }
       return { ok: true };
     },
     [],
