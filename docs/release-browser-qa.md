@@ -1,22 +1,37 @@
 # RailKural Release Browser QA Checklist
 
-**Status:** Not yet executed. This checklist records the browser-level release gates; automated CI passing does not mark these checks complete.
+**Status:** Partially executed. The automated Chromium public-page smoke check passed on the candidate SHA below. The broader interactive release checks remain outstanding; this checklist is not fully signed off.
+
+## Completed automated browser evidence
+
+- [x] Candidate commit tested: `62d42c11ea81d066afcae59a0d2be879170c517f`.
+- [x] Browser: Chromium installed by Playwright 1.58.2.
+- [x] Runner: GitHub Actions Ubuntu 24.04 (Linux).
+- [x] Production-mode bundle built and local production server started successfully in CI.
+- [x] Homepage rendered at desktop viewport 1440×1000.
+- [x] Homepage rendered at mobile viewport 390×844.
+- [x] Contact page rendered at mobile viewport 390×844.
+- [x] Three screenshots uploaded as artifact: [Chromium smoke run and screenshots](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52956360339).
+- [ ] Manual inspection of screenshot appearance and interactive controls.
+- [ ] No claim is made here that audio, WebGL, PWA, offline, or admin workflows have been browser-verified.
 
 ## Test environment and evidence
 
-- [ ] Record the exact candidate commit SHA tested.
-- [ ] Record browser name/version, operating system, device, and viewport.
-- [ ] Record whether the test used a preview/staging environment or production.
-- [ ] Attach screenshots or short recordings for failures and key results.
+- [x] Record the exact candidate commit SHA tested (above).
+- [x] Record browser version family, operating system, and viewport (above; exact Chromium build is in the workflow logs).
+- [x] Record test environment: isolated GitHub Actions runner; production-mode server built from candidate, not the live production site.
+- [x] Attach screenshots as the workflow artifact linked above.
 - [ ] Do not use real passenger information or treat demonstration train data as live railway information.
 - [ ] Do not expose API keys, session cookies, passwords, or other secrets in evidence.
 
 ## Public application
 
-- [ ] Open the landing page in a fresh browser session; confirm there are no uncaught runtime errors or broken assets.
-- [ ] Navigate through the public routes, including Contact Us; confirm links and browser back/forward navigation work.
+- [x] Automated Chromium navigation/render of homepage at desktop and mobile sizes.
+- [x] Automated Chromium navigation/render of Contact Us at mobile size.
+- [ ] Manually inspect public routes and browser back/forward navigation.
 - [ ] Confirm the independent-project and demonstration-data disclaimers are visible where intended.
-- [ ] Check desktop and narrow/mobile layouts for clipped controls, overlapping content, and unusable scrolling.
+- [ ] Inspect desktop and narrow/mobile layouts for clipped controls, overlapping content, and unusable scrolling.
+- [ ] Review browser console for uncaught runtime errors and broken assets.
 
 ## Announcement composition and playback
 
