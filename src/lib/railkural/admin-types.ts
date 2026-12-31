@@ -208,7 +208,10 @@ export const adInputSchema = adFieldsSchema.superRefine((value, ctx) => {
 });
 export type AdvertisementInput = z.infer<typeof adInputSchema>;
 
-export const adPatchSchema = adFieldsSchema.partial().strict().superRefine((value, ctx) => {
+export const adPatchSchema = adFieldsSchema
+  .partial()
+  .strict()
+  .superRefine((value, ctx) => {
   addScheduleRangeIssue(value.startsAt, value.endsAt, ctx);
 });
 export type AdvertisementPatch = z.infer<typeof adPatchSchema>;
