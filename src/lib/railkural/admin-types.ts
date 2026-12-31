@@ -212,8 +212,8 @@ export const adPatchSchema = adFieldsSchema
   .partial()
   .strict()
   .superRefine((value, ctx) => {
-  addScheduleRangeIssue(value.startsAt, value.endsAt, ctx);
-});
+    addScheduleRangeIssue(value.startsAt, value.endsAt, ctx);
+  });
 export type AdvertisementPatch = z.infer<typeof adPatchSchema>;
 
 export interface AdvertisementRecord {
