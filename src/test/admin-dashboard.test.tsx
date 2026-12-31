@@ -196,25 +196,26 @@ describe("Admin Dashboard UI & Public Integration", () => {
       if (target.includes("/api/admin/ads")) {
         return Promise.resolve(
           new Response(
-            JSON.stringify({ error: "Advertisement service temporarily unavailable.", code: "DATABASE_ERROR" }),
+            JSON.stringify({
+              error: "Advertisement service temporarily unavailable.",
+              code: "DATABASE_ERROR",
+            }),
             { status: 503, headers: { "Content-Type": "application/json" } },
           ),
         );
       }
       if (target.includes("/api/admin/announcements")) {
         return Promise.resolve(
-          new Response(
-            JSON.stringify({ announcements: [] }),
-            { status: 200, headers: { "Content-Type": "application/json" } },
-          ),
+          new Response(JSON.stringify({ announcements: [] }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
         );
       }
       return Promise.resolve(new Response("{}", { status: 404 }));
     });
 
-    render(
-      <AdminDashboard user={MOCK_USER} session={MOCK_SESSION} initialSection="trains" />,
-    );
+    render(<AdminDashboard user={MOCK_USER} session={MOCK_SESSION} initialSection="trains" />);
 
     expect(await screen.findByTestId("admin-train-12637")).toBeInTheDocument();
     expect(
