@@ -23,7 +23,7 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [ ] Manual inspection of remaining interactive controls.
 - [x] PWA browser check: service worker registered and activated; cached Preferences loaded with networking disabled; the homepage loaded successfully after connectivity was restored.
 - [x] Simulated admin boundary: an unauthenticated `/admin` visit reached `/admin/login`; sign-in form rendered with `no-store`, `noindex`, and `no-referrer` response headers. This uses a mocked signed-out session and does not verify real credentials or admin data access.
-- [ ] LED synchronization/legibility, WebGL context-loss recovery, PWA update behaviour, and authenticated admin workflows remain unverified. Manual confirmations for multilingual playback, visible GPU animation, all five camera views, PWA installation, and installed-app offline playback are recorded below.
+- [ ] WebGL context-loss recovery, PWA update behaviour, and authenticated admin workflows remain unverified. Manual confirmations for multilingual playback, visible GPU animation, all five camera views, LED-board language updates, PWA installation, and installed-app offline playback are recorded below.
 
 ## Test environment and evidence
 
@@ -63,7 +63,7 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 
 - [x] Manual user confirmation: the train is visibly moving in real 3D rendering on the user's GPU-enabled browser/device. This confirms the animation is running; it does not verify all camera views, LED synchronization/legibility, or context-loss recovery.
 - [x] Manual user confirmation: all five camera views work and change the train's viewing angle. Automatic camera cycling remains unverified.
-- [ ] Confirm LED boards stay synchronized with the selected announcement and render Tamil, Hindi, and English legibly.
+- [x] Manual user confirmation: LED display boards update correctly when switching between Tamil, Hindi, and English. Visual legibility and exact timing/synchronization against spoken audio have not been separately verified.
 - [ ] Test with WebGL deliberately lost in a real GPU-enabled browser; confirm fallback and page usability.
 - [x] CI-only simulated capability check: block WebGL context creation before page load and assert the 2.5D fallback becomes visible. Chromium run `52968891932` passed this assertion. This verifies fallback selection, not real GPU rendering or context-loss recovery.
 - [ ] Check browser console for WebGL, font-loading, and unhandled runtime errors.
@@ -137,3 +137,5 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [ ] PWA update behaviour still requires a supported physical device/browser check.
 - [ ] Authenticated admin workflows remain unverified; no production credentials or admin data were accessed.
 - [ ] PR #38 remains a draft targeting `phase-7-work`; its changes are test/documentation-only and have not been merged or deployed.
+
+- [x] Manual user confirmation: station LED boards update when switching announcement languages (Tamil, Hindi, and English); fine-grained text legibility and audio-timing synchronization remain separate checks.
