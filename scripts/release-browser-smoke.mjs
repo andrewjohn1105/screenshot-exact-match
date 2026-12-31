@@ -188,6 +188,28 @@ try {
     }
   }
 
+  // Verify the accessible 2.5D fallback when WebGL contexts cannot be created.
+  // This is a deliberate capability-failure simulation, not a test of real GPU rendering.
+  const fallbackPage = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await fallbackPage.addInitScript(() => {
+    const originalGetContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+      if (typeof type === "string" && /^webgl2?$|^experimental-webgl$/i.test(type)) {
+        return null;
+      }
+      return originalGetContext.call(this, type, ...args);
+    };
+  });
+  await fallbackPage.goto(new URL("/", baseUrl).href, { waitUntil: "domcontentloaded" });
+  const fallbackViewport = fallbackPage.getByTestId("station-scene-2d-fallback");
+  try {
+    await fallbackViewport.waitFor({ state: "visible", timeout: 10000 });
+    console.log("PASS station simulation: 2.5D fallback rendered when WebGL context creation was blocked (simulated)");
+  } catch {
+    failures.push("Station simulation: 2.5D fallback did not render when WebGL context creation was blocked");
+  }
+  await fallbackPage.close();
+
   if (diagnostics.length) {
     console.log("LAYOUT DIAGNOSTICS (review; not automatically treated as failures):");
     for (const item of diagnostics) console.log(`WARN ${item}`);
