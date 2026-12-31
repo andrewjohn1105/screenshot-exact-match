@@ -76,6 +76,7 @@ jobs:
 
       - name: Verify route rendering and preferences interaction in Chromium
         run: |
+          set -o pipefail
           npx --yes --package=playwright@1.58.2 -c 'node scripts/release-browser-smoke.mjs' 2>&1 | tee /tmp/railkural-interactive-smoke.log
 
       - name: Upload browser smoke screenshots and diagnostics
