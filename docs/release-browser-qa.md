@@ -1,6 +1,6 @@
 # RailKural Release Browser QA Checklist
 
-**Status:** Production deployment completed; real-world release acceptance remains partially executed and is not signed off. PR #35 was approved and squash-merged into `phase-7-work` as commit `2dfce58f9127da5fa7f20583cf3e03d772f4120f` on 2026-12-31. Post-merge CI run [52974040944](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52974040944) completed successfully, including production build/route generation, the test suite, and ESLint. Render deployment `dep-dcr5jrivcj2c73ddephg` for that exact commit is confirmed `live`. A recent Render error-level log query returned no entries. These checks do not establish real audible output, real GPU rendering, real-device PWA installation/update, or authenticated admin workflows; those remain outstanding.
+**Status:** Production deployment completed; real-world release acceptance remains partially executed and is not signed off. PR #35 was approved and squash-merged into `phase-7-work` as commit `2dfce58f9127da5fa7f20583cf3e03d772f4120f` on 2026-12-31. Post-merge CI run [52974040944](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52974040944) completed successfully, including production build/route generation, the test suite, and ESLint. Render deployment `dep-dcr5jrivcj2c73ddephg` for that exact commit is confirmed `live`. A recent Render error-level log query returned no entries. These checks do not establish authenticated admin workflows or every real-device behaviour. User-confirmed audible multilingual playback, visible GPU train animation, and Chrome PWA installation are recorded in the PR #38 follow-up evidence below; update behaviour and installed-app offline announcement playback remain outstanding.
 
 ## Completed automated browser evidence
 
@@ -78,7 +78,7 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 
 ## PWA and offline behaviour
 
-- [ ] Verify the install prompt/install flow in a supported browser and that the installed app launches.
+- [x] Manual user confirmation: RailKural installs successfully through Chrome and opens as an installed app in its own window. This confirms the install/launch flow; it does not verify app updates or installed-app offline announcement playback.
 - [ ] Confirm the service worker installs and activates; verify an update is detected and applied without leaving stale UI indefinitely.
 - [x] After a successful online load, switch to offline mode and confirm the cached `/preferences` route renders from the service-worker shell cache.
 - [x] Restore browser connectivity and confirm the homepage returns HTTP 200 and renders.
@@ -127,6 +127,7 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [x] Chromium validated the PWA install manifest: standalone display, root start URL/scope, and all three declared PNG icons; fetched icon files decoded to their declared 192×192 and 512×512 dimensions. Browser smoke run [52984058975](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52984058975) passed, including offline Preferences, offline intro-chime byte ranges, reconnect, and simulated WebGL fallback.
 - [x] CI run [52984066003](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52984066003) passed on the same revision (build, tests, lint).
 - [x] Manual user confirmation: the train is visibly moving in real 3D rendering on the user's GPU-enabled browser/device. This confirms visible GPU-powered animation; it does not by itself verify all five camera views, LED-board synchronization/legibility, or WebGL context-loss recovery.
-- [ ] PWA installation/update and actual installed-app offline audio playback still require a supported physical device/browser check.
+- [x] Manual user confirmation: PWA installation succeeded and the installed app opens in its own window.
+- [ ] PWA update behaviour and actual installed-app offline announcement playback still require a supported physical device/browser check.
 - [ ] Authenticated admin workflows remain unverified; no production credentials or admin data were accessed.
 - [ ] PR #38 remains a draft targeting `phase-7-work`; its changes are test/documentation-only and have not been merged or deployed.
