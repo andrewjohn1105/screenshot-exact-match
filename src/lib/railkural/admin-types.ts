@@ -101,6 +101,7 @@ export const DEFAULT_PUBLIC_SETTINGS: PublicWebsiteSettings = {
 
 export interface WebsiteSettingsRecord extends PublicWebsiteSettings {
   updatedBy: string | null;
+  version: number;
 }
 
 export const websiteSettingsUpdateSchema = z
@@ -112,6 +113,7 @@ export const websiteSettingsUpdateSchema = z
     defaultDisplayMode: displayModeSchema,
     publicWebsiteStatus: websiteStatusSchema,
     features: featureFlagsSchema,
+    expectedVersion: z.number().int().positive(),
   })
   .strict();
 export type WebsiteSettingsUpdateInput = z.infer<typeof websiteSettingsUpdateSchema>;
