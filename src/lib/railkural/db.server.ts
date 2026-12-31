@@ -845,7 +845,7 @@ export async function updateAdvertisement(
         patch.title !== undefined, (patch.title === undefined ? null : patch.title),
         patch.format !== undefined, (patch.format === undefined ? null : patch.format),
         patch.status !== undefined, (patch.status === undefined ? null : patch.status),
-        (patch.content === undefined ? null : patch.content)Text !== undefined, ((patch.content === undefined ? null : patch.content)Text === undefined ? null : (patch.content === undefined ? null : patch.content)Text),
+        patch.contentText !== undefined, (patch.contentText === undefined ? null : patch.contentText),
         patch.imageUrl !== undefined, (patch.imageUrl === undefined ? null : patch.imageUrl),
         patch.clickUrl !== undefined, (patch.clickUrl === undefined ? null : patch.clickUrl),
         patch.placement !== undefined, (patch.placement === undefined ? null : patch.placement),
