@@ -1381,7 +1381,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
         return {
           ok: false,
           error:
-          "Enter a train number with 4 to 6 digits, train name, origin and destination; use HH:MM times and a platform from 1 to 12.",
+            "Enter a train number with 4 to 6 digits, train name, origin and destination; use HH:MM times and a platform from 1 to 12.",
         };
       }
       if (SAMPLE_TRAINS.some((item) => item.number === normalized.number)) {
