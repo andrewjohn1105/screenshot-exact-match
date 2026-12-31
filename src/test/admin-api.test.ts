@@ -419,7 +419,7 @@ describe("Admin API handlers & public/private separation", () => {
     expect(JSON.parse(pubText).adsEnabled).toBe(false);
   });
 
-  it("rejects advertisement and notice schedules whose end precedes their start", () => {
+  it("rejects advertisement and notice schedules whose end precedes their start", async () => {
     const startsAt = "2027-01-02T12:00:00.000Z";
     const endsAt = "2027-01-01T12:00:00.000Z";
 
@@ -446,6 +446,32 @@ describe("Admin API handlers & public/private separation", () => {
     expect(isValidScheduleRange(startsAt, null)).toBe(true);
     expect(isValidScheduleRange(startsAt, startsAt)).toBe(false);
     expect(isValidScheduleRange(endsAt, startsAt)).toBe(true);
+
+    const deps = makeDeps(makeInMemoryDb());
+    const invalidAdResponse = await handleCreateAdminAd(
+      new Request(`${TEST_BASE}/api/admin/ads`, {
+        method: "POST",
+        headers: { Origin: TEST_BASE, "Content-Type": "application/json" },
+        body: JSON.stringify({ title: "Invalid schedule", format: "banner", startsAt, endsAt }),
+      }),
+      deps,
+    );
+    expect(invalidAdResponse.status).toBe(400);
+
+    const invalidNoticeResponse = await handleCreateAdminAnnouncement(
+      new Request(`${TEST_BASE}/api/admin/announcements`, {
+        method: "POST",
+        headers: { Origin: TEST_BASE, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "Invalid schedule",
+          content: "This notice has an invalid date range.",
+          startsAt,
+          endsAt,
+        }),
+      }),
+      deps,
+    );
+    expect(invalidNoticeResponse.status).toBe(400);
   });
 
   it("updates settings and validates announcement scheduling", async () => {
