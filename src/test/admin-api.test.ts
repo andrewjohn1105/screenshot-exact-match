@@ -464,9 +464,9 @@ describe("Admin API handlers & public/private separation", () => {
     expect(
       isAnnouncementActiveAt({ startsAt: "2026-06-03T00:00:00.000Z", endsAt: null }, now),
     ).toBe(false);
-    expect(isAnnouncementActiveAt({ startsAt: null, endsAt: "2026-06-01T12:00:00.000Z" }, now)).toBe(
-      false,
-    );
+    expect(
+      isAnnouncementActiveAt({ startsAt: null, endsAt: "2026-06-01T12:00:00.000Z" }, now),
+    ).toBe(false);
   });
 
   it("returns graceful unconfigured fallback from getPublicConfig when DATABASE_URL is absent", async () => {
