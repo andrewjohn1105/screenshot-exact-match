@@ -127,22 +127,32 @@ try {
   console.log("PASS Train Finder: number search filters the catalogue and Clear restores it");
 
   await page.goto(new URL("/", baseUrl).href, { waitUntil: "domcontentloaded" });
-  const serviceWorkerState = await page.evaluate(async () => {
-    if (!("serviceWorker" in navigator)) return { supported: false, active: false };
-    const registration = await Promise.race([
-      navigator.serviceWorker.ready,
-      new Promise((_, reject) => setTimeout(() => reject(new Error("Service worker ready timeout")), 15000)),
-    ]);
-    return {
-      supported: true,
-      active: Boolean(registration.active),
-    };
-  }).catch((error) => ({ supported: true, active: false, error: error.message }));
+  const serviceWorkerState = await page
+    .evaluate(async () => {
+      if (!("serviceWorker" in navigator)) return { supported: false, active: false };
+      const registration = await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error("Service worker ready timeout")), 15000),
+        ),
+      ]);
+      return {
+        supported: true,
+        active: Boolean(registration.active),
+      };
+    })
+    .catch((error) => ({ supported: true, active: false, error: error.message }));
   if (!serviceWorkerState.supported || !serviceWorkerState.active) {
-    failures.push(`PWA: service worker did not become active (${serviceWorkerState.error ?? "unsupported"})`);
+    failures.push(
+      `PWA: service worker did not become active (${serviceWorkerState.error ?? "unsupported"})`,
+    );
   } else {
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForFunction(() => Boolean(navigator.serviceWorker?.controller), null, { timeout: 10000 });
+    await page.waitForFunction(
+      () => Boolean(navigator.serviceWorker?.controller),
+      null,
+      { timeout: 10000 },
+    );
     const cachedPreferences = await page.evaluate(async () => {
       const keys = await caches.keys();
       const shellCacheName = keys.find((key) => key.startsWith("railkural-shell-"));
@@ -155,11 +165,22 @@ try {
       failures.push("PWA: Preferences route was not present in the active offline shell cache");
     } else {
       await page.context().setOffline(true);
-      const offlineResponse = await page.goto(new URL("/preferences", baseUrl).href, {
-        waitUntil: "domcontentloaded",
-      }).catch(() => null);
-      const offlineBody = (await page.locator("body").innerText().catch(() => "")).trim();
-      if (!offlineResponse || offlineResponse.status() !== 200 || !offlineBody.includes("Preferences")) {
+      const offlineResponse = await page
+        .goto(new URL("/preferences", baseUrl).href, {
+          waitUntil: "domcontentloaded",
+        })
+        .catch(() => null);
+      const offlineBody = (
+        await page
+          .locator("body")
+          .innerText()
+          .catch(() => "")
+      ).trim();
+      if (
+        !offlineResponse ||
+        offlineResponse.status() !== 200 ||
+        !offlineBody.includes("Preferences")
+      ) {
         failures.push("PWA: cached Preferences route did not render while the browser was offline");
       } else {
         console.log("PASS PWA: service worker activated, cached Preferences route loaded offline");
@@ -168,6 +189,7 @@ try {
       await page.goto(new URL("/", baseUrl).href, { waitUntil: "domcontentloaded" });
     }
   }
+
 
   if (diagnostics.length) {
     console.log("LAYOUT DIAGNOSTICS (review; not automatically treated as failures):");
