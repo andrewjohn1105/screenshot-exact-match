@@ -329,6 +329,11 @@ describe("Phase 6 Step 6 — Announcement Queue, Scheduling, Repeats & Workflows
     );
     expect(mockToastError).toHaveBeenCalledTimes(1);
     expect(storeApi.queue).toHaveLength(1);
+    act(() => {
+      storeApi.enqueueForm(DEFAULT_FORM);
+    });
+    expect(storeApi.queue).toHaveLength(2);
+    expect(mockToastError).toHaveBeenCalledTimes(1);
     expect(window.localStorage.getItem(STORAGE_KEYS.queue)).toBeNull();
   });
 
