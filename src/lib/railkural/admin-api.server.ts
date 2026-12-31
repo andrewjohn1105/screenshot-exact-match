@@ -200,11 +200,14 @@ export async function readAdminJsonBody(
     await Promise.race([
       readBody(),
       new Promise<never>((_, reject) => {
-        timeoutHandle = setTimeout(() => {
-          timedOut = true;
-          void reader.cancel().catch(() => undefined);
-          reject(new Error("ADMIN_BODY_TIMEOUT"));
-        }, Math.max(1, timeoutMs));
+        timeoutHandle = setTimeout(
+          () => {
+            timedOut = true;
+            void reader.cancel().catch(() => undefined);
+            reject(new Error("ADMIN_BODY_TIMEOUT"));
+          },
+          Math.max(1, timeoutMs),
+        );
       }),
     ]);
   } catch (error) {
