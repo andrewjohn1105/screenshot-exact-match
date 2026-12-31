@@ -193,7 +193,7 @@ describe("Stage 5 – Tamil Nadu Train Catalogue", () => {
     expect(screen.getByText(/19 built-in/i)).toBeInTheDocument();
     expect(screen.getByText("Pandian Express")).toBeInTheDocument();
     expect(screen.getByText("Yercaud Express")).toBeInTheDocument();
-    expect(screen.getByText("My Local Special")).toBeInTheDocument();
+    expect(within(editForm).getByLabelText("Edit train name")).toHaveValue("My Local Special");
     expect(screen.getAllByText(/Dep --:-- · Arr --:-- · PF --/).length).toBeGreaterThanOrEqual(13);
 
     // Attempting to add a custom train with a built-in catalogue number is rejected
