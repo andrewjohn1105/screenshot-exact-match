@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { StrictMode } from "react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -120,6 +121,87 @@ describe("Admin Dashboard UI & Public Integration", () => {
     // Switch to Analytics and confirm honest empty state
     fireEvent.click(screen.getAllByRole("button", { name: /^Analytics$/i })[0]!);
     expect(screen.getByTestId("analytics-not-enabled-banner")).toBeInTheDocument();
+  });
+
+  it("ignores an older dashboard refresh that resolves after a newer refresh", async () => {
+    let resolveFirstOverview!: (response: Response) => void;
+    let overviewCalls = 0;
+    globalThis.fetch = vi.fn().mockImplementation((url: string) => {
+      if (String(url).includes("/api/admin/overview")) {
+        overviewCalls += 1;
+        if (overviewCalls === 1) {
+          return new Promise<Response>((resolve) => {
+            resolveFirstOverview = resolve;
+          });
+        }
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              databaseConfigured: false,
+              stats: {
+                totalTrains: 0,
+                publishedTrains: 0,
+                draftTrains: 0,
+                activeFeatures: 9,
+                disabledFeatures: 0,
+                activeAnnouncements: 0,
+                totalAnnouncements: 0,
+                totalAds: 0,
+                enabledAds: 0,
+                draftAds: 0,
+                scheduledAds: 0,
+                activeAds: 0,
+                inactiveAds: 0,
+              },
+              recentActivity: [],
+              analytics: EMPTY_ANALYTICS_METRICS,
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+        );
+      }
+      return Promise.resolve(new Response("{}", { status: 404 }));
+    });
+
+    render(
+      <StrictMode>
+        <AdminDashboard user={MOCK_USER} session={MOCK_SESSION} />
+      </StrictMode>,
+    );
+
+    expect(await screen.findByTestId("db-not-configured-banner")).toBeInTheDocument();
+    expect(overviewCalls).toBe(2);
+
+    resolveFirstOverview(
+      new Response(
+        JSON.stringify({
+          databaseConfigured: true,
+          stats: {
+            totalTrains: 1,
+            publishedTrains: 1,
+            draftTrains: 0,
+            activeFeatures: 9,
+            disabledFeatures: 0,
+            activeAnnouncements: 0,
+            totalAnnouncements: 0,
+            totalAds: 0,
+            enabledAds: 0,
+            draftAds: 0,
+            scheduledAds: 0,
+            activeAds: 0,
+            inactiveAds: 0,
+          },
+          recentActivity: [],
+          analytics: EMPTY_ANALYTICS_METRICS,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("db-not-configured-banner")).toBeInTheDocument();
+    });
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
   });
 
   it("keeps successful admin sections available when another data endpoint fails", async () => {
