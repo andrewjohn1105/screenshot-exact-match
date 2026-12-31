@@ -4,9 +4,9 @@
 
 ## Completed automated browser evidence
 
-Latest recorded evidence is for commit `446ecb8354b939056746bc10ffb905b5b4e34104`. CI run `52962979533` passed (32 test files, 296 tests; ESLint 0 errors and 10 warnings). Chromium run `52962979591` passed all 11 route checks and the preference, five camera-selection, and Train Finder search/clear interactions.
+Latest recorded evidence is for commit `938bca26bdbda03facfc548bb4d2e4f5059d255f`. CI run `52964264522` passed (32 test files, 296 tests; ESLint 0 errors and 10 warnings). Chromium run `52964264521` passed all 11 route checks, the preference, five camera-selection, Train Finder search/clear interactions, and a service-worker/offline-navigation check.
 
-- [x] Latest candidate commit tested: `446ecb8354b939056746bc10ffb905b5b4e34104`.
+- [x] Latest candidate commit tested: `938bca26bdbda03facfc548bb4d2e4f5059d255f`.
 - [x] Browser: Chromium installed by Playwright 1.58.2.
 - [x] Runner: GitHub Actions Ubuntu 24.04 (Linux).
 - [x] Production-mode bundle built and local production server started successfully in CI.
@@ -18,13 +18,15 @@ Latest recorded evidence is for commit `446ecb8354b939056746bc10ffb905b5b4e34104
 - [x] Preferences interaction: the Announcement Intro Sound switch changed state and retained the selected value after a reload (verified against browser storage after React hydration).
 - [x] Station simulation controls: all five manual camera buttons selected their corresponding UI state.
 - [x] Train Finder interaction: searching for sample train 12631 isolated the matching record; clearing the search restored the catalogue.
-- [x] Five screenshots and the interactive smoke log uploaded as artifact: [Latest Chromium smoke run and evidence](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52962979591/artifacts/18328168674) (available for 7 days from 2026-12-31).
-- [ ] Manual inspection of screenshot appearance and remaining interactive controls.
-- [ ] No claim is made here that real audio output, WebGL interaction, PWA/offline, or admin workflows have been browser-verified.
+- [x] Five screenshots and the interactive smoke log uploaded as artifact: [Latest Chromium smoke run and evidence](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52964264521/artifacts/18329747600) (available for 7 days from 2026-12-31).
+- [x] Manual visual inspection of all five screenshot captures (homepage desktop/mobile, Contact mobile, Train Finder mobile, and Preferences mobile); no obvious clipping or overlapping layout issue was observed in these captures.
+- [ ] Manual inspection of remaining interactive controls.
+- [x] PWA browser check: service worker registered and activated in Chromium; the Preferences route was confirmed in the shell cache and loaded successfully with browser networking disabled.
+- [ ] Real audio output, WebGL rendering/camera motion and fallback, PWA installation/update, and admin workflows remain unverified by this browser workflow.
 
 ## Test environment and evidence
 
-- [x] Record the exact candidate commit SHA tested (above); latest CI run: [52962979533](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52962979533), latest browser smoke run: [52962979591](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52962039696).
+- [x] Record the exact candidate commit SHA tested (above); latest CI run: [52964264522](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52964264522), latest browser smoke run: [52964264521](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52962039696).
 - [x] Record browser version family, operating system, and viewport (above; exact Chromium build is in the workflow logs).
 - [x] Record test environment: isolated GitHub Actions runner; production-mode server built from candidate, not the live production site.
 - [x] Attach five screenshots plus the interactive smoke log as the workflow artifact linked above.
@@ -39,6 +41,7 @@ Latest recorded evidence is for commit `446ecb8354b939056746bc10ffb905b5b4e34104
 - [x] Automated Preferences switch interaction and persistence check after a full page reload.
 - [x] Automated selection-state checks for all five manual station camera controls.
 - [x] Automated Train Finder number-search and clear-search interactions using the built-in demonstration catalogue.
+- [x] Visually inspect the five desktop/mobile screenshot captures; no obvious layout-breaking clipping or overlap was observed.
 - [ ] Manually inspect public routes and browser back/forward navigation.
 - [ ] Confirm the independent-project and demonstration-data disclaimers are visible where intended.
 - [ ] Inspect desktop and narrow/mobile layouts for clipped controls, overlapping content, and unusable scrolling.
@@ -75,7 +78,8 @@ Latest recorded evidence is for commit `446ecb8354b939056746bc10ffb905b5b4e34104
 
 - [ ] Verify the install prompt/install flow in a supported browser and that the installed app launches.
 - [ ] Confirm the service worker installs and activates; verify an update is detected and applied without leaving stale UI indefinitely.
-- [ ] After a successful online load, switch to offline mode and confirm the app shell and explicitly cached announcements behave as designed.
+- [x] After a successful online load, switch to offline mode and confirm the cached `/preferences` route renders from the service-worker shell cache.
+- [ ] Confirm cached announcements and other offline assets behave as designed.
 - [ ] Confirm uncached network-dependent features show a clear offline state rather than appearing to succeed.
 - [ ] Restore connectivity and verify normal network features recover.
 
