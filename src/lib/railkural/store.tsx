@@ -2265,6 +2265,19 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: "Queue item not found." };
       }
 
+      const forceRestart = options.forceRestart ?? false;
+      const playbackBusy =
+        pendingPlayRequestRef.current !== null ||
+        playbackStateRef.current.status === "starting" ||
+        playbackStateRef.current.status === "playing" ||
+        playbackStateRef.current.status === "paused";
+      if (
+        !forceRestart &&
+        (startingQueueRef.current || playbackBusy || activeQueueItemIdRef.current !== null)
+      ) {
+        return { ok: false, error: "An announcement is already playing or paused." };
+      }
+
       setAutoplayUnlocked(true);
       setSchedulerBlockedReason(null);
 
@@ -2281,7 +2294,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       return startQueueItem(prepared, {
         autoAdvance: options.autoAdvance ?? false,
         fromUserGesture: true,
-        forceRestart: options.forceRestart ?? false,
+        forceRestart,
       });
     },
     [commitQueue, setAutoplayUnlocked, startQueueItem],
