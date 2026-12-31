@@ -123,6 +123,9 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [x] Browser smoke run [52983157636](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52983157636) passed. Its log confirms cached Preferences offline, cached intro-chime byte-range playback offline, reconnection, and the simulated WebGL-unavailable 2.5D fallback. Evidence artifact: [18338000188](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52983157636/artifacts/18338000188).
 - [x] CI run [52983164206](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52983164206) passed: 32 test files, 296 tests, production build passed, ESLint 0 errors and 10 warnings.
 - [x] Manual user confirmation: Tamil, Hindi, and English announcement playback works; the Tamil voice sounds natural.
+
+- [x] Chromium validated the PWA install manifest: standalone display, root start URL/scope, and all three declared PNG icons; fetched icon files decoded to their declared 192×192 and 512×512 dimensions. Browser smoke run [52984058975](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52984058975) passed, including offline Preferences, offline intro-chime byte ranges, reconnect, and simulated WebGL fallback.
+- [x] CI run [52984066003](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52984066003) passed on the same revision (build, tests, lint).
 - [ ] Real GPU-powered Three.js rendering and context-loss recovery still require a GPU-enabled physical browser/device check.
 - [ ] PWA installation/update and actual installed-app offline audio playback still require a supported physical device/browser check.
 - [ ] Authenticated admin workflows remain unverified; no production credentials or admin data were accessed.
