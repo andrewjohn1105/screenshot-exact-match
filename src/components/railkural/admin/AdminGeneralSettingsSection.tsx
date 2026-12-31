@@ -55,7 +55,13 @@ export function AdminGeneralSettingsSection({
     event.preventDefault();
     setFormError(null);
 
+    if (!settings.version) {
+      setFormError("Settings version is unavailable. Refresh the dashboard before saving.");
+      return;
+    }
+
     const parsed = websiteSettingsUpdateSchema.safeParse({
+      expectedVersion: settings.version,
       websiteName,
       websiteTagline,
       maintenanceMode,
