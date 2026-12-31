@@ -1275,15 +1275,25 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
     const cleanName = train.name.trim();
     const cleanOrigin = train.origin.trim();
     const cleanDestination = train.destination.trim();
-    if (!isValidTrainNumber(cleanNumber) || !cleanName || !cleanOrigin || !cleanDestination) {
+    const departs = train.departs.trim();
+    const arrives = train.arrives.trim();
+    const validTime = (value: string) =>
+      value === "" || value === "--:--" || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+    const validPlatform =
+      train.platform === null ||
+      (Number.isInteger(train.platform) && train.platform >= 1 && train.platform <= 12);
+    if (
+      !isValidTrainNumber(cleanNumber) ||
+      !cleanName ||
+      !cleanOrigin ||
+      !cleanDestination ||
+      !validTime(departs) ||
+      !validTime(arrives) ||
+      !validPlatform
+    ) {
       return null;
     }
-    const platform =
-      train.platform === null
-        ? null
-        : Number.isFinite(train.platform)
-          ? Math.max(1, Math.min(12, Math.round(train.platform)))
-          : null;
+    const platform = train.platform;
     return {
       number: cleanNumber,
       name: cleanName,
@@ -1306,7 +1316,8 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
     if (!normalized) {
       return {
         ok: false,
-        error: "Enter a train number with 4 to 6 digits, train name, origin and destination.",
+        error:
+          "Enter a train number with 4 to 6 digits, train name, origin and destination; use HH:MM times and a platform from 1 to 12.",
       };
     }
     if (SAMPLE_TRAINS.some((item) => item.number === normalized.number)) {
@@ -1362,7 +1373,8 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       if (!normalized) {
         return {
           ok: false,
-          error: "Enter a train number with 4 to 6 digits, train name, origin and destination.",
+          error:
+          "Enter a train number with 4 to 6 digits, train name, origin and destination; use HH:MM times and a platform from 1 to 12.",
         };
       }
       if (SAMPLE_TRAINS.some((item) => item.number === normalized.number)) {
