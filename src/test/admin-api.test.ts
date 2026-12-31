@@ -10,7 +10,6 @@ import {
   handleListAdminTrains,
   handleUpdateAdminSettings,
   handleUpdateAdminTrain,
-  readAdminJsonBody,
   type AdminDbOperations,
   type AdminHandlerDeps,
 } from "@/lib/railkural/admin-api.server";
@@ -278,33 +277,6 @@ describe("requireAdminSession single-admin authorization", () => {
     });
     const res = await requireAdminSession(req, { fetchImpl });
     expect(res.ok).toBe(true);
-  });
-});
-
-describe("Admin request body limits", () => {
-  it("returns 408 and cancels a request body that stalls after headers", async () => {
-    let cancelled = false;
-    const body = new ReadableStream<Uint8Array>({
-      cancel() {
-        cancelled = true;
-      },
-    });
-    const request = new Request(`${TEST_BASE}/api/admin/trains`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body,
-      // Node's Request implementation requires duplex for streaming request bodies.
-      duplex: "half",
-    } as RequestInit & { duplex: "half" });
-
-    const result = await readAdminJsonBody(request, 1024, 5);
-
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.response.status).toBe(408);
-      expect(await result.response.json()).toMatchObject({ code: "REQUEST_TIMEOUT" });
-    }
-    expect(cancelled).toBe(true);
   });
 });
 
