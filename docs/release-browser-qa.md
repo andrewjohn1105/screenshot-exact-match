@@ -126,7 +126,7 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 
 - [x] Chromium validated the PWA install manifest: standalone display, root start URL/scope, and all three declared PNG icons; fetched icon files decoded to their declared 192×192 and 512×512 dimensions. Browser smoke run [52984058975](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52984058975) passed, including offline Preferences, offline intro-chime byte ranges, reconnect, and simulated WebGL fallback.
 - [x] CI run [52984066003](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52984066003) passed on the same revision (build, tests, lint).
-- [ ] Real GPU-powered Three.js rendering and context-loss recovery still require a GPU-enabled physical browser/device check.
+- [x] Manual user confirmation: the train is visibly moving in real 3D rendering on the user's GPU-enabled browser/device. This confirms visible GPU-powered animation; it does not by itself verify all five camera views, LED-board synchronization/legibility, or WebGL context-loss recovery.
 - [ ] PWA installation/update and actual installed-app offline audio playback still require a supported physical device/browser check.
 - [ ] Authenticated admin workflows remain unverified; no production credentials or admin data were accessed.
 - [ ] PR #38 remains a draft targeting `phase-7-work`; its changes are test/documentation-only and have not been merged or deployed.
