@@ -4,6 +4,16 @@ import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const mockToastError = vi.hoisted(() => vi.fn());
+
+vi.mock("sonner", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("sonner")>();
+  return {
+    ...actual,
+    toast: { ...actual.toast, error: mockToastError },
+  };
+});
+
 const mockNavigate = vi.fn(async () => {});
 
 vi.mock("@tanstack/react-router", async () => {
@@ -312,6 +322,10 @@ describe("Phase 6 Step 6 — Announcement Queue, Scheduling, Repeats & Workflows
     });
 
     expect(enqueueOk).toBe(true);
+    expect(mockToastError).toHaveBeenCalledWith(
+      "Queue changes are available for this visit, but browser storage could not save them. They may be lost after a refresh.",
+      { duration: 8000 },
+    );
     expect(storeApi.queue).toHaveLength(1);
     expect(window.localStorage.getItem(STORAGE_KEYS.queue)).toBeNull();
   });
