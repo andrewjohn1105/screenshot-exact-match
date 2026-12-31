@@ -148,11 +148,9 @@ try {
     );
   } else {
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForFunction(
-      () => Boolean(navigator.serviceWorker?.controller),
-      null,
-      { timeout: 10000 },
-    );
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker?.controller), null, {
+      timeout: 10000,
+    });
     const cachedPreferences = await page.evaluate(async () => {
       const keys = await caches.keys();
       const shellCacheName = keys.find((key) => key.startsWith("railkural-shell-"));
