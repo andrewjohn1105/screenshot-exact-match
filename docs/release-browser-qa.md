@@ -18,7 +18,7 @@ Latest browser smoke evidence is for PR-head commit `60be10d2386b67f2c862f698256
 - [x] Preferences interaction: the Announcement Intro Sound switch changed state and retained the selected value after a reload (verified against browser storage after React hydration).
 - [x] Station simulation controls: all five manual camera buttons selected their corresponding UI state.
 - [x] Train Finder interaction: searching for sample train 12631 isolated the matching record; clearing the search restored the catalogue.
-- [x] Five screenshots and the interactive smoke log uploaded as artifact: [Latest Chromium smoke run and evidence](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52968891932/artifacts/18331895465) (available for 7 days from 2026-12-31).
+- [x] Five screenshots and the interactive smoke log uploaded as artifact: [Latest Chromium smoke run and evidence](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52968891932/artifacts/18332046033) (available for 7 days from 2026-12-31).
 - [x] Manual visual inspection of all five screenshot captures (homepage desktop/mobile, Contact mobile, Train Finder mobile, and Preferences mobile); no obvious clipping or overlapping layout issue was observed in these captures.
 - [ ] Manual inspection of remaining interactive controls.
 - [x] PWA browser check: service worker registered and activated; cached Preferences loaded with networking disabled; the homepage loaded successfully after connectivity was restored.
@@ -27,7 +27,7 @@ Latest browser smoke evidence is for PR-head commit `60be10d2386b67f2c862f698256
 
 ## Test environment and evidence
 
-- [x] Record the exact browser smoke script SHA tested (above); latest CI run: [52968891838](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52968680030), latest browser smoke run: [52968680044](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52968680044).
+- [x] Record the exact browser smoke script SHA tested (above); latest CI run: [52968891838](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52968891838), latest browser smoke run: [52968680044](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52968891932).
 - [x] Record browser version family, operating system, and viewport (above; exact Chromium build is in the workflow logs).
 - [x] Record test environment: isolated GitHub Actions runner; production-mode server built from candidate, not the live production site.
 - [x] Attach five screenshots plus the interactive smoke log as the workflow artifact linked above.
