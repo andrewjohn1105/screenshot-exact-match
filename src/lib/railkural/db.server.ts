@@ -582,15 +582,15 @@ export async function updateTrain(
   const exec = getSqlExecutor();
   try {
     // Read only to retain the established publish/unpublish audit action label.
-    const existingRows = await exec(
-      "SELECT status FROM trains WHERE id = $1",
-      [id],
-    );
+    const existingRows = await exec("SELECT status FROM trains WHERE id = $1", [id]);
     if (!existingRows[0]) throw new DatabaseError("Train not found.", "NOT_FOUND", 404);
     const action =
       (patch.status === undefined ? null : patch.status) && patch.status !== existingRows[0].status
-        ? patch.status === "published" ? "train.published" : "train.unpublished"
+        ? patch.status === "published"
+          ? "train.published"
+          : "train.unpublished"
         : "train.updated";
+    // prettier-ignore
     const updatedRows = await execWithActivityLog(
       exec,
       `UPDATE trains
@@ -814,10 +814,13 @@ export async function updateAdvertisement(
   patch: AdvertisementPatch,
   actorEmail: string,
 ): Promise<AdvertisementRecord> {
-  if (!isValidUuid(id)) throw new DatabaseError("Invalid advertisement identifier.", "INVALID_ID", 400);
+  if (!isValidUuid(id)) {
+    throw new DatabaseError("Invalid advertisement identifier.", "INVALID_ID", 400);
+  }
   await ensureAdminSchema();
   const exec = getSqlExecutor();
   try {
+    // prettier-ignore
     const updatedRows = await execWithActivityLog(
       exec,
       `UPDATE advertisements
@@ -990,10 +993,13 @@ export async function updateAnnouncement(
   patch: WebsiteAnnouncementPatch,
   actorEmail: string,
 ): Promise<WebsiteAnnouncementRecord> {
-  if (!isValidUuid(id)) throw new DatabaseError("Invalid announcement identifier.", "INVALID_ID", 400);
+  if (!isValidUuid(id)) {
+    throw new DatabaseError("Invalid announcement identifier.", "INVALID_ID", 400);
+  }
   await ensureAdminSchema();
   const exec = getSqlExecutor();
   try {
+    // prettier-ignore
     const updatedRows = await execWithActivityLog(
       exec,
       `UPDATE website_announcements
