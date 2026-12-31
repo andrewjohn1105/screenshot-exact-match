@@ -36,6 +36,7 @@ export type DatabaseErrorCode =
   | "DUPLICATE_TRAIN_NUMBER"
   | "NOT_FOUND"
   | "INVALID_ID"
+  | "CONFLICT"
   | "DATABASE_ERROR";
 
 export class DatabaseError extends Error {
@@ -129,8 +130,10 @@ const SCHEMA_STATEMENTS: readonly string[] = [
     public_website_status VARCHAR(24) NOT NULL DEFAULT 'operational' CHECK (public_website_status IN ('operational', 'degraded', 'maintenance')),
     feature_flags JSONB NOT NULL DEFAULT '{}'::jsonb,
     updated_by VARCHAR(254),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    version INTEGER NOT NULL DEFAULT 1
   )`,
+  `ALTER TABLE website_settings ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1`,
   `CREATE TABLE IF NOT EXISTS advertisements (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     title VARCHAR(120) NOT NULL,
@@ -334,6 +337,7 @@ function mapSettingsRow(row: SqlRow): WebsiteSettingsRecord {
     features: normalizeFeatureFlags(row["feature_flags"]),
     updatedBy: asNullableString(row["updated_by"]),
     updatedAt: asNullableIsoString(row["updated_at"]),
+    version: Number(row["version"] ?? 1),
   };
 }
 
@@ -685,7 +689,7 @@ export async function getWebsiteSettings(): Promise<WebsiteSettingsRecord> {
   try {
     const rows = await exec(
       `SELECT website_name, website_tagline, maintenance_mode, public_website_notice,
-              default_display_mode, public_website_status, feature_flags, updated_by, updated_at
+              default_display_mode, public_website_status, feature_flags, updated_by, updated_at, version
        FROM website_settings WHERE id = $1`,
       [SETTINGS_SINGLETON_ID],
     );
@@ -695,6 +699,7 @@ export async function getWebsiteSettings(): Promise<WebsiteSettingsRecord> {
         ...DEFAULT_PUBLIC_SETTINGS,
         features: { ...DEFAULT_FEATURE_FLAGS },
         updatedBy: null,
+        version: 0,
       };
     }
     return mapSettingsRow(row);
@@ -712,22 +717,20 @@ export async function updateWebsiteSettings(
   try {
     const rows = await execWithActivityLog(
       exec,
-      `INSERT INTO website_settings (
-         id, website_name, website_tagline, maintenance_mode, public_website_notice,
-         default_display_mode, public_website_status, feature_flags, updated_by, updated_at
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, NOW())
-       ON CONFLICT (id) DO UPDATE SET
-         website_name = EXCLUDED.website_name,
-         website_tagline = EXCLUDED.website_tagline,
-         maintenance_mode = EXCLUDED.maintenance_mode,
-         public_website_notice = EXCLUDED.public_website_notice,
-         default_display_mode = EXCLUDED.default_display_mode,
-         public_website_status = EXCLUDED.public_website_status,
-         feature_flags = EXCLUDED.feature_flags,
-         updated_by = EXCLUDED.updated_by,
-         updated_at = NOW()
+      `UPDATE website_settings
+       SET website_name = $2,
+           website_tagline = $3,
+           maintenance_mode = $4,
+           public_website_notice = $5,
+           default_display_mode = $6,
+           public_website_status = $7,
+           feature_flags = $8::jsonb,
+           updated_by = $9,
+           updated_at = NOW(),
+           version = version + 1
+       WHERE id = $1 AND version = $10
        RETURNING website_name, website_tagline, maintenance_mode, public_website_notice,
-                 default_display_mode, public_website_status, feature_flags, updated_by, updated_at`,
+                 default_display_mode, public_website_status, feature_flags, updated_by, updated_at, version`,
       [
         SETTINGS_SINGLETON_ID,
         input.websiteName,
@@ -738,6 +741,7 @@ export async function updateWebsiteSettings(
         input.publicWebsiteStatus,
         JSON.stringify(input.features),
         actorEmail,
+        input.expectedVersion,
       ],
       actorEmail,
       "settings.updated",
@@ -747,7 +751,11 @@ export async function updateWebsiteSettings(
     );
     const row = rows[0];
     if (!row) {
-      throw new DatabaseError("Failed to save website settings.", "DATABASE_ERROR", 500);
+      throw new DatabaseError(
+        "Website settings changed since you loaded them. Refresh before saving again.",
+        "CONFLICT",
+        409,
+      );
     }
     return mapSettingsRow(row);
   } catch (err) {
@@ -1179,5 +1187,6 @@ export const dbErrorCodeSchema = z.enum([
   "DUPLICATE_TRAIN_NUMBER",
   "NOT_FOUND",
   "INVALID_ID",
+  "CONFLICT",
   "DATABASE_ERROR",
 ]);
