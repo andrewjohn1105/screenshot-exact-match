@@ -17,7 +17,7 @@ const diagnostics = [];
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
 
-page.on("pageerror", (error) => failures.push(`Uncaught browser error: ${error.message}));
+page.on("pageerror", (error) => failures.push(`Uncaught browser error: ${error.message}`));
 
 try {
   for (const route of routes) {
