@@ -4,7 +4,7 @@
 
 ## Completed automated browser evidence
 
-- [x] Final candidate commit tested: `cfff48b5ce65aa99acd4d26f48cb284ef2ffc716`.
+- [x] Final candidate commit tested: `caa581199d10c84beb5080220647a0041433aa55`.
 - [x] Browser: Chromium installed by Playwright 1.58.2.
 - [x] Runner: GitHub Actions Ubuntu 24.04 (Linux).
 - [x] Production-mode bundle built and local production server started successfully in CI.
@@ -14,13 +14,15 @@
 - [x] Browser smoke checked for uncaught page errors across all 11 routes; none were detected.
 - [x] Desktop-width document overflow diagnostics ran across all 11 routes; no overflow warnings were emitted. This is not a substitute for manual visual review or full mobile layout inspection.
 - [x] Preferences interaction: the Announcement Intro Sound switch changed state and retained the selected value after a reload (verified against browser storage after React hydration).
-- [x] Five screenshots and the interactive smoke log uploaded as artifact: [Final Chromium smoke run and evidence](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52962039696/artifacts/18327524556) (available for 7 days from 2026-12-31).
+- [x] Station simulation controls: all five manual camera buttons selected their corresponding UI state.
+- [x] Train Finder interaction: searching for sample train 12631 isolated the matching record; clearing the search restored the catalogue.
+- [x] Five screenshots and the interactive smoke log uploaded as artifact: [Final Chromium smoke run and evidence](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52962735470/artifacts/18328896466) (available for 7 days from 2026-12-31).
 - [ ] Manual inspection of screenshot appearance and remaining interactive controls.
 - [ ] No claim is made here that real audio output, WebGL interaction, PWA/offline, or admin workflows have been browser-verified.
 
 ## Test environment and evidence
 
-- [x] Record the exact candidate commit SHA tested (above); final CI run: [52962039672](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52962039672), final browser smoke run: [52962039696](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52962039696).
+- [x] Record the exact candidate commit SHA tested (above); final CI run: [52962735458](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52962039672), final browser smoke run: [52962039696](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52962039696).
 - [x] Record browser version family, operating system, and viewport (above; exact Chromium build is in the workflow logs).
 - [x] Record test environment: isolated GitHub Actions runner; production-mode server built from candidate, not the live production site.
 - [x] Attach five screenshots plus the interactive smoke log as the workflow artifact linked above.
@@ -33,6 +35,8 @@
 - [x] Automated Chromium navigation/render and screenshot capture of homepage at desktop and mobile sizes, Contact Us at mobile size, Train Finder at mobile size, and Preferences at mobile size.
 - [x] Automated non-empty body checks and uncaught page-error checks on all 11 public routes.
 - [x] Automated Preferences switch interaction and persistence check after a full page reload.
+- [x] Automated selection-state checks for all five manual station camera controls.
+- [x] Automated Train Finder number-search and clear-search interactions using the built-in demonstration catalogue.
 - [ ] Manually inspect public routes and browser back/forward navigation.
 - [ ] Confirm the independent-project and demonstration-data disclaimers are visible where intended.
 - [ ] Inspect desktop and narrow/mobile layouts for clipped controls, overlapping content, and unusable scrolling.
