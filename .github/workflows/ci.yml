@@ -2,8 +2,6 @@ name: RailKural CI
 
 on:
   pull_request:
-    branches:
-      - phase-7-work
   push:
     branches:
       - phase-7-work
