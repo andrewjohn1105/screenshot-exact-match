@@ -87,7 +87,7 @@ export function isValidScheduleRange(
   if (!startsAt || !endsAt) return true;
   const startMs = Date.parse(startsAt);
   const endMs = Date.parse(endsAt);
-  return Number.isFinite(startMs) && Number.isFinite(endMs) && startMs <= endMs;
+  return Number.isFinite(startMs) && Number.isFinite(endMs) && startMs < endMs;
 }
 
 function assertValidScheduleRange(
