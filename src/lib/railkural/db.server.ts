@@ -439,7 +439,7 @@ async function execWithActivityLog(
     `WITH changed AS (${mutationSql.trim().replace(/;$/, "")}),
      logged AS (
        INSERT INTO admin_activity_logs (actor_email, action, resource_type, resource_id, summary)
-       SELECT ${actorParam}, ${actionParam}, ${typeParam}, ${resourceIdSql}, ${summarySql}
+       SELECT $${actorParam}, $${actionParam}, $${typeParam}, ${resourceIdSql}, ${summarySql}
        FROM changed
        RETURNING id
      )
