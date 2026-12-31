@@ -423,7 +423,14 @@ describe("Admin API handlers & public/private separation", () => {
     const startsAt = "2027-01-02T12:00:00.000Z";
     const endsAt = "2027-01-01T12:00:00.000Z";
 
-    expect(adInputSchema.safeParse({ title: "Scheduled banner", format: "banner", startsAt, endsAt }).success).toBe(false);
+    expect(
+      adInputSchema.safeParse({
+        title: "Scheduled banner",
+        format: "banner",
+        startsAt,
+        endsAt,
+      }).success,
+    ).toBe(false);
     expect(adPatchSchema.safeParse({ startsAt, endsAt }).success).toBe(false);
     expect(
       announcementInputSchema.safeParse({
@@ -437,6 +444,7 @@ describe("Admin API handlers & public/private separation", () => {
 
     expect(isValidScheduleRange(startsAt, endsAt)).toBe(false);
     expect(isValidScheduleRange(startsAt, null)).toBe(true);
+    expect(isValidScheduleRange(startsAt, startsAt)).toBe(true);
     expect(isValidScheduleRange(endsAt, startsAt)).toBe(true);
   });
 
