@@ -131,7 +131,6 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [x] Manual user confirmation: in the installed app, the intro chime and a previously generated announcement played while offline; normal operation recovered after reconnecting.
 - [x] Latest PR #38 CI run [52998746928](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52998746928) passed build, tests, and lint.
 - [x] Latest PR #38 Chromium browser smoke run [52998746946](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52998746946) passed all automated checks; evidence artifact [18342614623](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52998746946/artifacts/18342614623).
-- [x] Manual user confirmation: offline playback test in the installed RailKural app worked, and normal operation recovered after reconnecting. This records the user's confirmation of the offline test sequence; exact cache coverage and update behaviour are not independently instrumented.
 - [ ] PWA update behaviour still requires a supported physical device/browser check.
 - [ ] Authenticated admin workflows remain unverified; no production credentials or admin data were accessed.
 - [ ] PR #38 remains a draft targeting `phase-7-work`; its changes are test/documentation-only and have not been merged or deployed.
