@@ -48,6 +48,7 @@ import {
 } from "./db.server";
 
 export const MAX_ADMIN_REQUEST_BYTES = 32 * 1024;
+export const ADMIN_REQUEST_BODY_TIMEOUT_MS = 10_000;
 
 export interface AdminDbOperations {
   getAdminOverview: () => Promise<AdminOverviewResponse>;
@@ -139,6 +140,7 @@ function isJsonContentType(contentType: string | null): boolean {
 export async function readAdminJsonBody(
   request: Request,
   maxBytes: number = MAX_ADMIN_REQUEST_BYTES,
+  timeoutMs: number = ADMIN_REQUEST_BODY_TIMEOUT_MS,
 ): Promise<{ ok: true; data: unknown } | { ok: false; response: Response }> {
   if (!isJsonContentType(request.headers.get("content-type"))) {
     return {
@@ -177,26 +179,54 @@ export async function readAdminJsonBody(
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
+  let timedOut = false;
+  let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
 
   try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value) continue;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        await reader.cancel().catch(() => undefined);
-        return {
-          ok: false,
-          response: adminJsonResponse(
-            { error: "Request body is too large.", code: "PAYLOAD_TOO_LARGE" },
-            413,
-          ),
-        };
+    const readBody = async (): Promise<void> => {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) return;
+        if (!value) continue;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => undefined);
+          throw new Error("ADMIN_BODY_TOO_LARGE");
+        }
+        chunks.push(value);
       }
-      chunks.push(value);
+    };
+
+    await Promise.race([
+      readBody(),
+      new Promise<never>((_, reject) => {
+        timeoutHandle = setTimeout(() => {
+          timedOut = true;
+          void reader.cancel().catch(() => undefined);
+          reject(new Error("ADMIN_BODY_TIMEOUT"));
+        }, Math.max(1, timeoutMs));
+      }),
+    ]);
+  } catch (error) {
+    if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
+    if (timedOut) {
+      return {
+        ok: false,
+        response: adminJsonResponse(
+          { error: "Request body timed out.", code: "REQUEST_TIMEOUT" },
+          408,
+        ),
+      };
     }
-  } catch {
+    if (error instanceof Error && error.message === "ADMIN_BODY_TOO_LARGE") {
+      return {
+        ok: false,
+        response: adminJsonResponse(
+          { error: "Request body is too large.", code: "PAYLOAD_TOO_LARGE" },
+          413,
+        ),
+      };
+    }
     return {
       ok: false,
       response: adminJsonResponse(
@@ -204,6 +234,9 @@ export async function readAdminJsonBody(
         400,
       ),
     };
+  } finally {
+    if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
+    reader.releaseLock();
   }
 
   const merged = new Uint8Array(total);
