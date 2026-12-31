@@ -421,6 +421,33 @@ function mapActivityRow(row: SqlRow): AdminActivityLogRecord {
   };
 }
 
+// Keeps each resource mutation and its audit insert in one atomic PostgreSQL statement.
+async function execWithActivityLog(
+  exec: SqlExecutor,
+  mutationSql: string,
+  params: unknown[],
+  actorEmail: string,
+  action: string,
+  resourceType: string,
+  resourceIdSql: string,
+  summarySql: string,
+): Promise<SqlRow[]> {
+  const actorParam = params.length + 1;
+  const actionParam = params.length + 2;
+  const typeParam = params.length + 3;
+  return exec(
+    `WITH changed AS (${mutationSql.trim().replace(/;$/, "")}),
+     logged AS (
+       INSERT INTO admin_activity_logs (actor_email, action, resource_type, resource_id, summary)
+       SELECT $${actorParam}, $${actionParam}, $${typeParam}, ${resourceIdSql}, ${summarySql}
+       FROM changed
+       RETURNING id
+     )
+     SELECT changed.* FROM changed CROSS JOIN logged`,
+    [...params, actorEmail.slice(0, 254), action.slice(0, 80), resourceType.slice(0, 48)],
+  );
+}
+
 export async function logAdminActivity(
   actorEmail: string,
   action: string,
@@ -511,7 +538,8 @@ export async function createTrain(
   await ensureAdminSchema();
   const exec = getSqlExecutor();
   try {
-    const rows = await exec(
+    const rows = await execWithActivityLog(
+      exec,
       `INSERT INTO trains (train_number, name, origin, destination, via, departs, arrives, platform, coaches, status)
        VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9::jsonb, $10)
        RETURNING id, train_number, name, origin, destination, via, departs, arrives, platform, coaches, status, created_at, updated_at`,
@@ -527,19 +555,17 @@ export async function createTrain(
         JSON.stringify(input.coaches),
         input.status,
       ],
+      actorEmail,
+      "train.created",
+      "train",
+      "changed.id::text",
+      "'Added train ' || changed.train_number || ' – ' || changed.name || ' (' || changed.status || ').'",
     );
     const created = rows[0];
     if (!created) {
       throw new DatabaseError("Failed to create train.", "DATABASE_ERROR", 500);
     }
     const record = mapTrainRow(created);
-    await logAdminActivity(
-      actorEmail,
-      "train.created",
-      "train",
-      record.id,
-      `Added train ${record.number} – ${record.name} (${record.status}).`,
-    );
     return record;
   } catch (err) {
     wrapDatabaseError(err);
@@ -579,7 +605,14 @@ export async function updateTrain(
       coaches: patch.coaches ?? current.coaches,
       status: patch.status ?? current.status,
     };
-    const updatedRows = await exec(
+    const action =
+      patch.status && patch.status !== current.status
+        ? patch.status === "published"
+          ? "train.published"
+          : "train.unpublished"
+        : "train.updated";
+    const updatedRows = await execWithActivityLog(
+      exec,
       `UPDATE trains
        SET train_number = $1, name = $2, origin = $3, destination = $4, via = $5::jsonb,
            departs = $6, arrives = $7, platform = $8, coaches = $9::jsonb, status = $10, updated_at = NOW()
@@ -598,25 +631,17 @@ export async function updateTrain(
         next.status,
         id,
       ],
+      actorEmail,
+      action,
+      "train",
+      "changed.id::text",
+      "'Updated train ' || changed.train_number || ' – ' || changed.name || ' (' || changed.status || ').'",
     );
     const updated = updatedRows[0];
     if (!updated) {
       throw new DatabaseError("Train not found.", "NOT_FOUND", 404);
     }
     const record = mapTrainRow(updated);
-    const action =
-      patch.status && patch.status !== current.status
-        ? patch.status === "published"
-          ? "train.published"
-          : "train.unpublished"
-        : "train.updated";
-    await logAdminActivity(
-      actorEmail,
-      action,
-      "train",
-      record.id,
-      `Updated train ${record.number} – ${record.name} (${record.status}).`,
-    );
     return record;
   } catch (err) {
     wrapDatabaseError(err);
@@ -633,20 +658,20 @@ export async function deleteTrain(
   await ensureAdminSchema();
   const exec = getSqlExecutor();
   try {
-    const rows = await exec(`DELETE FROM trains WHERE id = $1 RETURNING id, train_number, name`, [
-      id,
-    ]);
+    const rows = await execWithActivityLog(
+      exec,
+      `DELETE FROM trains WHERE id = $1 RETURNING id, train_number, name`,
+      [id],
+      actorEmail,
+      "train.deleted",
+      "train",
+      "changed.id::text",
+      "'Deleted train ' || changed.train_number || ' – ' || changed.name || '.'",
+    );
     const deleted = rows[0];
     if (!deleted) {
       throw new DatabaseError("Train not found.", "NOT_FOUND", 404);
     }
-    await logAdminActivity(
-      actorEmail,
-      "train.deleted",
-      "train",
-      id,
-      `Deleted train ${asString(deleted["train_number"])} – ${asString(deleted["name"])}.`,
-    );
     return { deleted: true, id };
   } catch (err) {
     wrapDatabaseError(err);
@@ -684,7 +709,8 @@ export async function updateWebsiteSettings(
   await ensureAdminSchema();
   const exec = getSqlExecutor();
   try {
-    const rows = await exec(
+    const rows = await execWithActivityLog(
+      exec,
       `INSERT INTO website_settings (
          id, website_name, website_tagline, maintenance_mode, public_website_notice,
          default_display_mode, public_website_status, feature_flags, updated_by, updated_at
@@ -712,19 +738,16 @@ export async function updateWebsiteSettings(
         JSON.stringify(input.features),
         actorEmail,
       ],
+      actorEmail,
+      "settings.updated",
+      "website_settings",
+      "'global'",
+      "'Saved website settings (updated configuration).' ",
     );
     const row = rows[0];
     if (!row) {
       throw new DatabaseError("Failed to save website settings.", "DATABASE_ERROR", 500);
     }
-    const counts = countFeatureFlags(input.features);
-    await logAdminActivity(
-      actorEmail,
-      "settings.updated",
-      "website_settings",
-      SETTINGS_SINGLETON_ID,
-      `Saved website settings (${counts.active} features enabled, status: ${input.publicWebsiteStatus}, maintenance: ${input.maintenanceMode ? "on" : "off"}).`,
-    );
     return mapSettingsRow(row);
   } catch (err) {
     wrapDatabaseError(err);
@@ -755,7 +778,8 @@ export async function createAdvertisement(
   await ensureAdminSchema();
   const exec = getSqlExecutor();
   try {
-    const rows = await exec(
+    const rows = await execWithActivityLog(
+      exec,
       `INSERT INTO advertisements (
          title, format, status, content_text, image_url, click_url, placement,
          scroll_speed, dismissible, display_frequency, display_duration_sec,
@@ -781,19 +805,17 @@ export async function createAdvertisement(
         input.endsAt,
         input.enabled,
       ],
+      actorEmail,
+      "advertisement.created",
+      "advertisement",
+      "changed.id::text",
+      "'Created ' || changed.format || ' campaign ' || changed.title || ' (' || changed.status || ', public display disabled).'",
     );
     const created = rows[0];
     if (!created) {
       throw new DatabaseError("Failed to create advertisement.", "DATABASE_ERROR", 500);
     }
     const record = mapAdRow(created);
-    await logAdminActivity(
-      actorEmail,
-      "advertisement.created",
-      "advertisement",
-      record.id,
-      `Created ${record.format} campaign "${record.title}" (${record.status}, public display disabled).`,
-    );
     return record;
   } catch (err) {
     wrapDatabaseError(err);
@@ -840,7 +862,8 @@ export async function updateAdvertisement(
       endsAt: patch.endsAt !== undefined ? patch.endsAt : current.endsAt,
       enabled: patch.enabled ?? current.enabled,
     };
-    const updatedRows = await exec(
+    const updatedRows = await execWithActivityLog(
+      exec,
       `UPDATE advertisements
        SET title = $1, format = $2, status = $3, content_text = $4, image_url = $5,
            click_url = $6, placement = $7, scroll_speed = $8, dismissible = $9,
@@ -868,19 +891,17 @@ export async function updateAdvertisement(
         next.enabled,
         id,
       ],
+      actorEmail,
+      "advertisement.updated",
+      "advertisement",
+      "changed.id::text",
+      "'Updated ' || changed.format || ' campaign ' || changed.title || ' (' || changed.status || ').'",
     );
     const updated = updatedRows[0];
     if (!updated) {
       throw new DatabaseError("Advertisement not found.", "NOT_FOUND", 404);
     }
     const record = mapAdRow(updated);
-    await logAdminActivity(
-      actorEmail,
-      "advertisement.updated",
-      "advertisement",
-      record.id,
-      `Updated ${record.format} campaign "${record.title}" (${record.status}).`,
-    );
     return record;
   } catch (err) {
     wrapDatabaseError(err);
@@ -897,18 +918,20 @@ export async function deleteAdvertisement(
   await ensureAdminSchema();
   const exec = getSqlExecutor();
   try {
-    const rows = await exec(`DELETE FROM advertisements WHERE id = $1 RETURNING id, title`, [id]);
+    const rows = await execWithActivityLog(
+      exec,
+      `DELETE FROM advertisements WHERE id = $1 RETURNING id, title`,
+      [id],
+      actorEmail,
+      "advertisement.deleted",
+      "advertisement",
+      "changed.id::text",
+      "'Deleted ad campaign ' || changed.title || '.'",
+    );
     const deleted = rows[0];
     if (!deleted) {
       throw new DatabaseError("Advertisement not found.", "NOT_FOUND", 404);
     }
-    await logAdminActivity(
-      actorEmail,
-      "advertisement.deleted",
-      "advertisement",
-      id,
-      `Deleted ad campaign "${asString(deleted["title"])}".`,
-    );
     return { deleted: true, id };
   } catch (err) {
     wrapDatabaseError(err);
@@ -966,7 +989,8 @@ export async function createAnnouncement(
   await ensureAdminSchema();
   const exec = getSqlExecutor();
   try {
-    const rows = await exec(
+    const rows = await execWithActivityLog(
+      exec,
       `INSERT INTO website_announcements (title, content, notice_type, starts_at, ends_at, published, dismissible)
        VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING id, title, content, notice_type, starts_at, ends_at, published, dismissible, created_at, updated_at`,
@@ -979,19 +1003,17 @@ export async function createAnnouncement(
         input.published,
         input.dismissible,
       ],
+      actorEmail,
+      "announcement.created",
+      "website_announcement",
+      "changed.id::text",
+      "'Created website notice ' || changed.title || ' (' || CASE WHEN changed.published THEN 'published' ELSE 'draft' END || ').'",
     );
     const created = rows[0];
     if (!created) {
       throw new DatabaseError("Failed to create announcement.", "DATABASE_ERROR", 500);
     }
     const record = mapAnnouncementRow(created);
-    await logAdminActivity(
-      actorEmail,
-      "announcement.created",
-      "website_announcement",
-      record.id,
-      `Created website notice "${record.title}" (${record.published ? "published" : "draft"}).`,
-    );
     return record;
   } catch (err) {
     wrapDatabaseError(err);
@@ -1028,7 +1050,8 @@ export async function updateAnnouncement(
       published: patch.published ?? current.published,
       dismissible: patch.dismissible ?? current.dismissible,
     };
-    const updatedRows = await exec(
+    const updatedRows = await execWithActivityLog(
+      exec,
       `UPDATE website_announcements
        SET title = $1, content = $2, notice_type = $3, starts_at = $4, ends_at = $5,
            published = $6, dismissible = $7, updated_at = NOW()
@@ -1044,19 +1067,17 @@ export async function updateAnnouncement(
         next.dismissible,
         id,
       ],
+      actorEmail,
+      "announcement.updated",
+      "website_announcement",
+      "changed.id::text",
+      "'Updated website notice ' || changed.title || ' (' || CASE WHEN changed.published THEN 'published' ELSE 'draft' END || ').'",
     );
     const updated = updatedRows[0];
     if (!updated) {
       throw new DatabaseError("Announcement not found.", "NOT_FOUND", 404);
     }
     const record = mapAnnouncementRow(updated);
-    await logAdminActivity(
-      actorEmail,
-      "announcement.updated",
-      "website_announcement",
-      record.id,
-      `Updated website notice "${record.title}" (${record.published ? "published" : "draft"}).`,
-    );
     return record;
   } catch (err) {
     wrapDatabaseError(err);
@@ -1073,20 +1094,20 @@ export async function deleteAnnouncement(
   await ensureAdminSchema();
   const exec = getSqlExecutor();
   try {
-    const rows = await exec(`DELETE FROM website_announcements WHERE id = $1 RETURNING id, title`, [
-      id,
-    ]);
+    const rows = await execWithActivityLog(
+      exec,
+      `DELETE FROM website_announcements WHERE id = $1 RETURNING id, title`,
+      [id],
+      actorEmail,
+      "announcement.deleted",
+      "website_announcement",
+      "changed.id::text",
+      "'Deleted website notice ' || changed.title || '.'",
+    );
     const deleted = rows[0];
     if (!deleted) {
       throw new DatabaseError("Announcement not found.", "NOT_FOUND", 404);
     }
-    await logAdminActivity(
-      actorEmail,
-      "announcement.deleted",
-      "website_announcement",
-      id,
-      `Deleted website notice "${asString(deleted["title"])}".`,
-    );
     return { deleted: true, id };
   } catch (err) {
     wrapDatabaseError(err);
