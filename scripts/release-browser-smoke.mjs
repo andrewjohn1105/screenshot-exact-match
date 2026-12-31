@@ -102,6 +102,35 @@ try {
   }
   console.log("PASS station simulation: all five manual camera controls select correctly");
 
+  const autoCameraPage = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await autoCameraPage.goto(new URL("/", baseUrl).href, { waitUntil: "domcontentloaded" });
+  const autoCameraToggle = autoCameraPage.getByRole("button", { name: "Auto" });
+  await autoCameraToggle.waitFor({ state: "visible", timeout: 10000 });
+  if ((await autoCameraToggle.getAttribute("aria-pressed")) !== "true") {
+    await autoCameraToggle.click();
+  }
+  const initialAutoCamera = await autoCameraPage
+    .locator('[data-testid="station-world-3d"]')
+    .getAttribute("data-camera");
+  if (!initialAutoCamera) {
+    failures.push("Station simulation: automatic camera cycle did not expose an initial 3D camera");
+  } else {
+    try {
+      await autoCameraPage.waitForFunction(
+        (initial) =>
+          document
+            .querySelector('[data-testid="station-world-3d"]')
+            ?.getAttribute("data-camera") !== initial,
+        initialAutoCamera,
+        { timeout: 8000 },
+      );
+      console.log("PASS station simulation: automatic camera cycle advances to a different view");
+    } catch {
+      failures.push("Station simulation: automatic camera cycle did not advance within 8 seconds");
+    }
+  }
+  await autoCameraPage.close();
+
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(new URL("/train-finder", baseUrl).href, { waitUntil: "domcontentloaded" });
   const trainSearch = page.getByRole("textbox", { name: "Search trains" });
