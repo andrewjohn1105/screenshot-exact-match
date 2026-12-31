@@ -54,11 +54,25 @@ jobs:
           cat /tmp/railkural-server.log
           exit 1
 
-      - name: Render public pages in Chromium
+      - name: Verify public routes return successful HTTP responses
+        run: |
+          set -eu
+          for route in / /about /contact /disclaimer /history /preferences /queue /quick-picks /requests /templates /train-finder; do
+            status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:3000${route}")"
+            echo "${route}: HTTP ${status}"
+            case "${status}" in
+              2*) ;;
+              *) echo "Public route ${route} returned HTTP ${status}"; exit 1 ;;
+            esac
+          done
+
+      - name: Render key public pages in Chromium
         run: |
           npx --yes playwright@1.58.2 screenshot --browser chromium --viewport-size="1440,1000" --full-page http://127.0.0.1:3000/ /tmp/railkural-home-desktop.png
           npx --yes playwright@1.58.2 screenshot --browser chromium --viewport-size="390,844" --full-page http://127.0.0.1:3000/ /tmp/railkural-home-mobile.png
           npx --yes playwright@1.58.2 screenshot --browser chromium --viewport-size="390,844" --full-page http://127.0.0.1:3000/contact /tmp/railkural-contact-mobile.png
+          npx --yes playwright@1.58.2 screenshot --browser chromium --viewport-size="390,844" --full-page http://127.0.0.1:3000/train-finder /tmp/railkural-train-finder-mobile.png
+          npx --yes playwright@1.58.2 screenshot --browser chromium --viewport-size="390,844" --full-page http://127.0.0.1:3000/preferences /tmp/railkural-preferences-mobile.png
 
       - name: Upload browser smoke screenshots
         if: always()
@@ -69,6 +83,8 @@ jobs:
             /tmp/railkural-home-desktop.png
             /tmp/railkural-home-mobile.png
             /tmp/railkural-contact-mobile.png
+            /tmp/railkural-train-finder-mobile.png
+            /tmp/railkural-preferences-mobile.png
           if-no-files-found: ignore
           retention-days: 7
 
