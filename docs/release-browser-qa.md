@@ -23,7 +23,7 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [ ] Manual inspection of remaining interactive controls.
 - [x] PWA browser check: service worker registered and activated; cached Preferences loaded with networking disabled; the homepage loaded successfully after connectivity was restored.
 - [x] Simulated admin boundary: an unauthenticated `/admin` visit reached `/admin/login`; sign-in form rendered with `no-store`, `noindex`, and `no-referrer` response headers. This uses a mocked signed-out session and does not verify real credentials or admin data access.
-- [ ] All five camera views, LED synchronization/legibility, WebGL context-loss recovery, PWA update behaviour, and authenticated admin workflows remain unverified. Manual confirmations for multilingual playback, visible GPU animation, PWA installation, and installed-app offline playback are recorded below.
+- [ ] LED synchronization/legibility, WebGL context-loss recovery, PWA update behaviour, and authenticated admin workflows remain unverified. Manual confirmations for multilingual playback, visible GPU animation, all five camera views, PWA installation, and installed-app offline playback are recorded below.
 
 ## Test environment and evidence
 
@@ -62,7 +62,7 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 ## Train simulation and accessibility fallback
 
 - [x] Manual user confirmation: the train is visibly moving in real 3D rendering on the user's GPU-enabled browser/device. This confirms the animation is running; it does not verify all camera views, LED synchronization/legibility, or context-loss recovery.
-- [ ] Exercise all five camera views and automatic camera cycling.
+- [x] Manual user confirmation: all five camera views work and change the train's viewing angle. Automatic camera cycling remains unverified.
 - [ ] Confirm LED boards stay synchronized with the selected announcement and render Tamil, Hindi, and English legibly.
 - [ ] Test with WebGL deliberately lost in a real GPU-enabled browser; confirm fallback and page usability.
 - [x] CI-only simulated capability check: block WebGL context creation before page load and assert the 2.5D fallback becomes visible. Chromium run `52968891932` passed this assertion. This verifies fallback selection, not real GPU rendering or context-loss recovery.
@@ -131,6 +131,9 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [x] Manual user confirmation: in the installed app, the intro chime and a previously generated announcement played while offline; normal operation recovered after reconnecting.
 - [x] Latest PR #38 CI run [52998746928](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52998746928) passed build, tests, and lint.
 - [x] Latest PR #38 Chromium browser smoke run [52998746946](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52998746946) passed all automated checks; evidence artifact [18342614623](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52998746946/artifacts/18342614623).
+- [x] Manual user confirmation: all five manual camera views work and change the train's viewing angle.
+- [x] Latest PR #38 CI run [52999226178](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52999226178) passed production build, test suite, and ESLint.
+- [x] Latest PR #38 Chromium browser smoke run [52999225859](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52999225859) passed all workflow steps, including public routes and interactive Preferences checks.
 - [ ] PWA update behaviour still requires a supported physical device/browser check.
 - [ ] Authenticated admin workflows remain unverified; no production credentials or admin data were accessed.
 - [ ] PR #38 remains a draft targeting `phase-7-work`; its changes are test/documentation-only and have not been merged or deployed.
