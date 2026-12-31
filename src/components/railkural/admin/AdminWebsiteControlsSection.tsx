@@ -110,9 +110,14 @@ export function AdminWebsiteControlsSection({
 
   const handleSave = async () => {
     if (mutationsDisabled) return;
+    if (!settings.version) {
+      toast.error("Settings version is unavailable. Refresh the dashboard before saving.");
+      return;
+    }
     setSaving(true);
     try {
       const updated = await saveAdminSettings({
+        expectedVersion: settings.version,
         websiteName: settings.websiteName,
         websiteTagline: settings.websiteTagline,
         maintenanceMode: settings.maintenanceMode,
