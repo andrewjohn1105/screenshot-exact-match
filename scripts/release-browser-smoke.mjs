@@ -387,6 +387,51 @@ try {
   simulatedAdminSession = null;
   await adminContext.close();
 
+  // Exercise the renderer's WebGL context-loss and restoration handlers in Chromium.
+  // This uses WEBGL_lose_context when the browser exposes it; it is not a substitute for testing real GPU-driver failures.
+  const contextRecoveryPage = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await contextRecoveryPage.goto(new URL("/", baseUrl).href, { waitUntil: "domcontentloaded" });
+  try {
+    const recoveryResult = await contextRecoveryPage.evaluate(async () => {
+      const canvas = document.querySelector("canvas");
+      if (!(canvas instanceof HTMLCanvasElement)) return "no-webgl-canvas";
+      const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+      if (!gl) return "no-webgl-context";
+      const extension = gl.getExtension("WEBGL_lose_context");
+      if (!extension) return "lose-context-extension-unavailable";
+      const lost = new Promise<boolean>((resolve) => {
+        canvas.addEventListener("webglcontextlost", () => resolve(true), { once: true });
+        window.setTimeout(() => resolve(false), 3000);
+      });
+      extension.loseContext();
+      if (!(await lost)) return "context-loss-event-not-fired";
+      const restored = new Promise<boolean>((resolve) => {
+        canvas.addEventListener("webglcontextrestored", () => resolve(true), { once: true });
+        window.setTimeout(() => resolve(false), 5000);
+      });
+      window.setTimeout(() => extension.restoreContext(), 100);
+      if (!(await restored)) return "context-restore-event-not-fired";
+      return "restored";
+    });
+    if (recoveryResult === "restored") {
+      await contextRecoveryPage.waitForTimeout(500);
+      const stillUsing3dCanvas = await contextRecoveryPage.locator("canvas").count();
+      const fallbackVisible = await contextRecoveryPage.getByTestId("station-scene-2d-fallback").isVisible().catch(() => false);
+      if (stillUsing3dCanvas > 0 && !fallbackVisible) {
+        console.log("PASS station simulation: WebGL context loss and restoration recovered in Chromium (simulated)");
+      } else {
+        failures.push("Station simulation: WebGL context restored but the 3D canvas did not remain active");
+      }
+    } else if (recoveryResult === "no-webgl-canvas" || recoveryResult === "no-webgl-context" || recoveryResult === "lose-context-extension-unavailable") {
+      console.log(`SKIP station simulation: WebGL context recovery unavailable in this Chromium environment (${recoveryResult})`);
+    } else {
+      failures.push(`Station simulation: WebGL context recovery failed (${recoveryResult})`);
+    }
+  } catch (error) {
+    failures.push(`Station simulation: WebGL context recovery test errored (${String(error)})`);
+  }
+  await contextRecoveryPage.close();
+
   // Verify the accessible 2.5D fallback when WebGL contexts cannot be created.
   // This is a deliberate capability-failure simulation, not a test of real GPU rendering.
   const fallbackPage = await browser.newPage({ viewport: { width: 1280, height: 800 } });
