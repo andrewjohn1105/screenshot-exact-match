@@ -23,7 +23,7 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [ ] Manual inspection of remaining interactive controls.
 - [x] PWA browser check: service worker registered and activated; cached Preferences loaded with networking disabled; the homepage loaded successfully after connectivity was restored.
 - [x] Simulated admin boundary: an unauthenticated `/admin` visit reached `/admin/login`; sign-in form rendered with `no-store`, `noindex`, and `no-referrer` response headers. This uses a mocked signed-out session and does not verify real credentials or admin data access.
-- [ ] WebGL context-loss recovery, PWA update behaviour, and authenticated admin workflows remain unverified. Manual confirmations for multilingual playback, visible GPU animation, all five camera views, LED-board language updates, PWA installation, and installed-app offline playback are recorded below.
+- [ ] Real GPU-driver WebGL context-loss recovery and authenticated admin workflows remain unverified. Chromium WebGL context-loss simulation is attempted separately; it is skipped when the browser does not expose the application WebGL canvas. PWA update/reopen is user-confirmed, while exhaustive update and rollback scenarios remain unverified. Manual confirmations for multilingual playback, visible GPU animation, all five camera views, LED-board language updates, PWA installation, and installed-app offline playback are recorded below.
 
 ## Test environment and evidence
 
@@ -64,9 +64,9 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [x] Manual user confirmation: the train is visibly moving in real 3D rendering on the user's GPU-enabled browser/device. This confirms the animation is running; it does not verify all camera views, LED synchronization/legibility, or context-loss recovery.
 - [x] Manual user confirmation: all five camera views work and change the train's viewing angle. Automatic camera cycling remains unverified.
 - [x] Manual user confirmation: LED display boards update correctly when switching between Tamil, Hindi, and English. Visual legibility and exact timing/synchronization against spoken audio have not been separately verified.
-- [ ] Test with WebGL deliberately lost in a real GPU-enabled browser; confirm fallback and page usability.
+- [ ] Test with WebGL deliberately lost in a real GPU-enabled browser; confirm recovery/fallback and page usability. Chromium automation currently has not reached the app WebGL canvas in its headless environment.
 - [x] CI-only simulated capability check: block WebGL context creation before page load and assert the 2.5D fallback becomes visible. Chromium run `52968891932` passed this assertion. This verifies fallback selection, not real GPU rendering or context-loss recovery.
-- [ ] Check browser console for WebGL, font-loading, and unhandled runtime errors.
+- [ ] Check browser console on a real GPU-enabled browser for WebGL, font-loading, and unhandled runtime errors.
 
 ## Queue, persistence, and scheduling
 
@@ -149,4 +149,5 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [x] Latest PR #38 CI run [53001175876](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53001175876) passed production build, automated tests, and ESLint.
 - [x] Latest PR #38 Chromium browser smoke run [53001176008](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53001176008) passed all workflow steps, including production-mode build, public-route responses, page rendering, Preferences interaction, and evidence upload.
 
-- [x] Added synthetic admin authorization-denial coverage on commit `603644dfa5b4c593a2a6773a8e042e157d741fe8`: unverified, non-admin, and banned sessions are each expected to be blocked. CI/browser verification for this new revision is pending.
+- [x] Added synthetic admin authorization-denial coverage on commit `603644dfa5b4c593a2a6773a8e042e157d741fe8`: unverified, non-admin, and banned sessions are each expected to be blocked. Chromium run [53002783567](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53002783567) passed and its log confirms all three denial cases; CI run [53002783596](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53002783596) passed build, tests, and ESLint. No real credentials or protected data were used.
+- [x] Added a Chromium `WEBGL_lose_context` recovery simulation, but run [53002783567](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53002783567) reported `no-webgl-canvas` and skipped that test. The follow-up now waits for the station viewport and scrolls it into view before checking for the canvas; follow-up browser run [53003084622](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53003084622) is pending. A skipped simulation is not a pass and does not verify actual GPU-driver recovery.
