@@ -1,25 +1,29 @@
 # RailKural Release Browser QA Checklist
 
-**Status:** Partially executed. Automated CI and Chromium public-page smoke checks passed on the candidate SHA below. The broader interactive release checks remain outstanding; this checklist is not fully signed off.
+**Status:** Partially executed. Automated CI and the expanded Chromium route/render/interaction smoke checks passed on the candidate SHA below. The broader audio, WebGL, PWA/offline, admin, and manual visual release checks remain outstanding; this checklist is not fully signed off.
 
 ## Completed automated browser evidence
 
-- [x] Candidate commit tested: `d35c6f5ac2157220673214d9be0831b591ade0b0`.
+- [x] Final candidate commit tested: `cfff48b5ce65aa99acd4d26f48cb284ef2ffc716`.
 - [x] Browser: Chromium installed by Playwright 1.58.2.
 - [x] Runner: GitHub Actions Ubuntu 24.04 (Linux).
 - [x] Production-mode bundle built and local production server started successfully in CI.
 - [x] All 11 public routes returned HTTP 200: `/`, `/about`, `/contact`, `/disclaimer`, `/history`, `/preferences`, `/queue`, `/quick-picks`, `/requests`, `/templates`, and `/train-finder`.
 - [x] Five Chromium screenshots captured: homepage desktop 1440×1000; homepage mobile 390×844; Contact, Train Finder, and Preferences mobile at 390×844.
-- [x] Screenshots uploaded as artifact: [Chromium smoke run and screenshots](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52957523559/artifacts/18326872738) (available for 7 days from 2026-12-31).
-- [ ] Manual inspection of screenshot appearance and interactive controls.
-- [ ] No claim is made here that audio, WebGL interaction, PWA/offline, or admin workflows have been browser-verified.
+- [x] Browser smoke verified all 11 routes render non-empty page content and return HTTP 200.
+- [x] Browser smoke checked for uncaught page errors across all 11 routes; none were detected.
+- [x] Desktop-width document overflow diagnostics ran across all 11 routes; no overflow warnings were emitted. This is not a substitute for manual visual review or full mobile layout inspection.
+- [x] Preferences interaction: the Announcement Intro Sound switch changed state and retained the selected value after a reload (verified against browser storage after React hydration).
+- [x] Five screenshots and the interactive smoke log uploaded as artifact: [Final Chromium smoke run and evidence](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52962039696/artifacts/18327524556) (available for 7 days from 2026-12-31).
+- [ ] Manual inspection of screenshot appearance and remaining interactive controls.
+- [ ] No claim is made here that real audio output, WebGL interaction, PWA/offline, or admin workflows have been browser-verified.
 
 ## Test environment and evidence
 
-- [x] Record the exact candidate commit SHA tested (above); CI run: [52957523569](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52957523569), browser smoke run: [52957523559](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52957523559).
+- [x] Record the exact candidate commit SHA tested (above); final CI run: [52962039672](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52962039672), final browser smoke run: [52962039696](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52962039696).
 - [x] Record browser version family, operating system, and viewport (above; exact Chromium build is in the workflow logs).
 - [x] Record test environment: isolated GitHub Actions runner; production-mode server built from candidate, not the live production site.
-- [x] Attach five screenshots as the workflow artifact linked above.
+- [x] Attach five screenshots plus the interactive smoke log as the workflow artifact linked above.
 - [ ] Do not use real passenger information or treat demonstration train data as live railway information.
 - [ ] Do not expose API keys, session cookies, passwords, or other secrets in evidence.
 
@@ -27,6 +31,8 @@
 
 - [x] Automated Chromium HTTP checks for all 11 public routes.
 - [x] Automated Chromium navigation/render and screenshot capture of homepage at desktop and mobile sizes, Contact Us at mobile size, Train Finder at mobile size, and Preferences at mobile size.
+- [x] Automated non-empty body checks and uncaught page-error checks on all 11 public routes.
+- [x] Automated Preferences switch interaction and persistence check after a full page reload.
 - [ ] Manually inspect public routes and browser back/forward navigation.
 - [ ] Confirm the independent-project and demonstration-data disclaimers are visible where intended.
 - [ ] Inspect desktop and narrow/mobile layouts for clipped controls, overlapping content, and unusable scrolling.
