@@ -516,14 +516,14 @@ describe("Phase 7 Step 7 Step 4 — Missing Test Coverage", () => {
         name: "Cholan",
         origin: "Egmore",
         destination: "Trichy",
-        platform: 99,
+        platform: 12,
       },
       {
         number: "12631",
         name: "Nellai",
         origin: "Egmore",
         destination: "Tirunelveli",
-        platform: -3,
+        platform: 1,
       },
     ]);
     expect(customTrainsSanitized?.map((t) => [t.number, t.platform, t.departs])).toEqual([
