@@ -375,6 +375,35 @@ export function sanitizeCustomTrains(raw: unknown): SampleTrain[] | undefined {
       continue;
     }
 
+    const departs =
+      typeof item["departs"] === "string" && item["departs"].trim()
+        ? item["departs"].trim()
+        : item["departs"] === undefined || item["departs"] === null || item["departs"] === ""
+          ? "--:--"
+          : null;
+    const arrives =
+      typeof item["arrives"] === "string" && item["arrives"].trim()
+        ? item["arrives"].trim()
+        : item["arrives"] === undefined || item["arrives"] === null || item["arrives"] === ""
+          ? "--:--"
+          : null;
+    const validTime = (value: string | null): value is string =>
+      value !== null && (value === "--:--" || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value));
+    const platform =
+      item["platform"] === null
+        ? null
+        : item["platform"] === undefined
+          ? 1
+          : typeof item["platform"] === "number" &&
+              Number.isInteger(item["platform"]) &&
+              item["platform"] >= 1 &&
+              item["platform"] <= 12
+            ? item["platform"]
+            : null;
+
+    if (!validTime(departs) || !validTime(arrives)) continue;
+    if (item["platform"] !== null && item["platform"] !== undefined && platform === null) continue;
+
     const cleanNumber = normalizeTrainNumber(item["number"]);
     const via = Array.isArray(item["via"])
       ? item["via"].filter((v): v is string => typeof v === "string" && v.trim().length > 0)
@@ -382,12 +411,6 @@ export function sanitizeCustomTrains(raw: unknown): SampleTrain[] | undefined {
     const coaches = Array.isArray(item["coaches"])
       ? item["coaches"].filter((c): c is string => typeof c === "string" && c.trim().length > 0)
       : [];
-    const platform =
-      item["platform"] === null
-        ? null
-        : typeof item["platform"] === "number" && Number.isFinite(item["platform"])
-          ? Math.max(1, Math.min(12, Math.round(item["platform"])))
-          : 1;
 
     byNumber.set(cleanNumber, {
       number: cleanNumber,
@@ -395,10 +418,8 @@ export function sanitizeCustomTrains(raw: unknown): SampleTrain[] | undefined {
       origin: item["origin"].trim(),
       destination: item["destination"].trim(),
       via,
-      departs:
-        typeof item["departs"] === "string" && item["departs"].trim() ? item["departs"] : "--:--",
-      arrives:
-        typeof item["arrives"] === "string" && item["arrives"].trim() ? item["arrives"] : "--:--",
+      departs,
+      arrives,
       platform,
       coaches,
     });
