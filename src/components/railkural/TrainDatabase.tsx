@@ -163,6 +163,12 @@ export function TrainDatabase() {
   const saveNew = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const record = draftToRecord(addDraft);
+    if (publishedNumberSet.has(record.number)) {
+      const msg = "That number is already used by an administrator-published train.";
+      setAddError(msg);
+      toast.error(msg);
+      return;
+    }
     const result = addCustomTrain(record);
     if (!result.ok) {
       const msg = result.error ?? "Could not save custom train.";
@@ -195,6 +201,12 @@ export function TrainDatabase() {
     if (!editingNumber) return;
 
     const record = draftToRecord(editDraft);
+    if (publishedNumberSet.has(record.number)) {
+      const msg = "That number is already used by an administrator-published train.";
+      setEditError(msg);
+      toast.error(msg);
+      return;
+    }
     const result = updateCustomTrain(editingNumber, record);
     if (!result.ok) {
       const msg = result.error ?? "Could not update custom train.";
