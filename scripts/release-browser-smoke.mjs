@@ -392,6 +392,13 @@ try {
   const contextRecoveryPage = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   await contextRecoveryPage.goto(new URL("/", baseUrl).href, { waitUntil: "domcontentloaded" });
   try {
+    await contextRecoveryPage
+      .getByRole("region", { name: "Station simulation viewport and camera controls" })
+      .waitFor({ state: "visible", timeout: 10000 });
+    await contextRecoveryPage
+      .getByRole("region", { name: "Station simulation viewport and camera controls" })
+      .scrollIntoViewIfNeeded();
+    await contextRecoveryPage.waitForTimeout(1500);
     const recoveryResult = await contextRecoveryPage.evaluate(async () => {
       const canvas = document.querySelector("canvas");
       if (!(canvas instanceof HTMLCanvasElement)) return "no-webgl-canvas";
