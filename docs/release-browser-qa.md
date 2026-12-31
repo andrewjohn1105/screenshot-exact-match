@@ -1,6 +1,6 @@
 # RailKural Release Browser QA Checklist
 
-**Status:** Production deployment completed; real-world release acceptance remains partially executed and is not signed off. PR #35 was approved and squash-merged into `phase-7-work` as commit `2dfce58f9127da5fa7f20583cf3e03d772f4120f` on 2026-12-31. Post-merge CI run [52974040944](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52974040944) completed successfully, including production build/route generation, the test suite, and ESLint. Render deployment `dep-dcr5jrivcj2c73ddephg` for that exact commit is confirmed `live`. A recent Render error-level log query returned no entries. These checks do not establish authenticated admin workflows or every real-device behaviour. User-confirmed audible multilingual playback, visible GPU train animation, and Chrome PWA installation are recorded in the PR #38 follow-up evidence below; update behaviour and installed-app offline announcement playback remain outstanding.
+**Status:** Production deployment completed; real-world release acceptance remains partially executed and is not signed off. PR #35 was approved and squash-merged into `phase-7-work` as commit `2dfce58f9127da5fa7f20583cf3e03d772f4120f` on 2026-12-31. Post-merge CI run [52974040944](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52974040944) completed successfully, including production build/route generation, the test suite, and ESLint. Render deployment `dep-dcr5jrivcj2c73ddephg` for that exact commit is confirmed `live`. A recent Render error-level log query returned no entries. These checks do not establish authenticated admin workflows or every real-device behaviour. User-confirmed audible multilingual playback, visible GPU train animation, Chrome PWA installation, and installed-app offline playback are recorded in the PR #38 follow-up evidence below; PWA update behaviour remains outstanding.
 
 ## Completed automated browser evidence
 
@@ -82,7 +82,7 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [ ] Confirm the service worker installs and activates; verify an update is detected and applied without leaving stale UI indefinitely.
 - [x] After a successful online load, switch to offline mode and confirm the cached `/preferences` route renders from the service-worker shell cache.
 - [x] Restore browser connectivity and confirm the homepage returns HTTP 200 and renders.
-- [ ] Confirm cached announcements and other offline assets behave as designed.
+- [x] Manual user confirmation: the installed app played the intro chime and a previously generated announcement while offline. Other uncached assets and offline-only edge cases are not exhaustively verified.
 - [ ] Confirm uncached network-dependent features show a clear offline state rather than appearing to succeed.
 - [ ] Restore connectivity and verify normal network features recover.
 
@@ -128,6 +128,9 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [x] CI run [52984066003](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52984066003) passed on the same revision (build, tests, lint).
 - [x] Manual user confirmation: the train is visibly moving in real 3D rendering on the user's GPU-enabled browser/device. This confirms visible GPU-powered animation; it does not by itself verify all five camera views, LED-board synchronization/legibility, or WebGL context-loss recovery.
 - [x] Manual user confirmation: PWA installation succeeded and the installed app opens in its own window.
+- [x] Manual user confirmation: in the installed app, the intro chime and a previously generated announcement played while offline; normal operation recovered after reconnecting.
+- [x] Latest PR #38 CI run [52998746928](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52998746928) passed build, tests, and lint.
+- [x] Latest PR #38 Chromium browser smoke run [52998746946](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52998746946) passed all automated checks; evidence artifact [18342614623](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52998746946/artifacts/18342614623).
 - [x] Manual user confirmation: offline playback test in the installed RailKural app worked, and normal operation recovered after reconnecting. This records the user's confirmation of the offline test sequence; exact cache coverage and update behaviour are not independently instrumented.
 - [ ] PWA update behaviour still requires a supported physical device/browser check.
 - [ ] Authenticated admin workflows remain unverified; no production credentials or admin data were accessed.
