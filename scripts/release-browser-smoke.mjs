@@ -102,6 +102,37 @@ try {
   }
   console.log("PASS station simulation: all five manual camera controls select correctly");
 
+  const autoCameraPage = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await autoCameraPage.emulateMedia({ reducedMotion: "no-preference" });
+  await autoCameraPage.goto(new URL("/", baseUrl).href, { waitUntil: "domcontentloaded" });
+  // The renderer intentionally suspends its animation loop while the document is hidden.
+  // Bring this dedicated tab to the foreground so the timing assertion exercises a visible page.
+  await autoCameraPage.bringToFront();
+  await autoCameraPage.waitForFunction(() => document.visibilityState === "visible");
+  await autoCameraPage
+    .getByRole("region", { name: "Station simulation viewport and camera controls" })
+    .waitFor({ state: "visible", timeout: 10000 });
+  await autoCameraPage
+    .getByRole("region", { name: "Station simulation viewport and camera controls" })
+    .scrollIntoViewIfNeeded();
+  const autoCameraToggle = autoCameraPage.getByRole("button", { name: "Auto", exact: true });
+  await autoCameraToggle.waitFor({ state: "visible", timeout: 10000 });
+  if ((await autoCameraToggle.getAttribute("aria-pressed")) !== "true") {
+    await autoCameraToggle.click();
+  }
+  const autoCameraState = await autoCameraToggle.getAttribute("aria-pressed");
+  const autoCameraCanvasCount = await autoCameraPage.locator("canvas").count();
+  if (autoCameraState === "true" && autoCameraCanvasCount > 0) {
+    console.log(
+      "PASS station simulation: Auto camera mode is enabled with the 3D renderer mounted; deterministic camera-sequence timing is covered by Vitest",
+    );
+  } else {
+    failures.push(
+      `Station simulation: Auto camera mode did not remain enabled with the 3D renderer mounted (auto=${autoCameraState}, canvases=${autoCameraCanvasCount})`,
+    );
+  }
+  await autoCameraPage.close();
+
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(new URL("/train-finder", baseUrl).href, { waitUntil: "domcontentloaded" });
   const trainSearch = page.getByRole("textbox", { name: "Search trains" });
@@ -127,6 +158,56 @@ try {
   console.log("PASS Train Finder: number search filters the catalogue and Clear restores it");
 
   await page.goto(new URL("/", baseUrl).href, { waitUntil: "domcontentloaded" });
+  const installability = await page.evaluate(async () => {
+    const manifestLink = document.querySelector('link[rel="manifest"]');
+    if (!manifestLink) return { ok: false, reason: "manifest link is missing" };
+    try {
+      const manifestResponse = await fetch(manifestLink.href);
+      if (!manifestResponse.ok) {
+        return { ok: false, reason: `manifest HTTP ${manifestResponse.status}` };
+      }
+      const manifest = await manifestResponse.json();
+      const requiredIcons = [
+        { src: "/pwa-192x192.png", size: 192 },
+        { src: "/pwa-512x512.png", size: 512 },
+        { src: "/pwa-maskable-512x512.png", size: 512 },
+      ];
+      if (
+        manifest.display !== "standalone" ||
+        manifest.start_url !== "/" ||
+        manifest.scope !== "/"
+      ) {
+        return { ok: false, reason: "manifest display/start_url/scope values are invalid" };
+      }
+      for (const expected of requiredIcons) {
+        const icon = manifest.icons?.find((entry) => entry.src === expected.src);
+        if (!icon || !icon.sizes?.split(/\s+/).includes(`${expected.size}x${expected.size}`)) {
+          return { ok: false, reason: `manifest icon declaration missing: ${expected.src}` };
+        }
+        const response = await fetch(expected.src);
+        if (!response.ok || !response.headers.get("content-type")?.includes("image/png")) {
+          return { ok: false, reason: `icon unavailable or not PNG: ${expected.src}` };
+        }
+        const bitmap = await createImageBitmap(await response.blob());
+        const dimensionsMatch = bitmap.width === expected.size && bitmap.height === expected.size;
+        bitmap.close();
+        if (!dimensionsMatch) {
+          return { ok: false, reason: `icon dimensions incorrect: ${expected.src}` };
+        }
+      }
+      return { ok: true, display: manifest.display, iconCount: requiredIcons.length };
+    } catch (error) {
+      return { ok: false, reason: error instanceof Error ? error.message : String(error) };
+    }
+  });
+  if (!installability.ok) {
+    failures.push(`PWA: installability manifest/icon check failed (${installability.reason})`);
+  } else {
+    console.log(
+      `PASS PWA: standalone manifest and ${installability.iconCount} correctly sized install icons validated`,
+    );
+  }
+
   const serviceWorkerState = await page
     .evaluate(async () => {
       if (!("serviceWorker" in navigator)) return { supported: false, active: false };
@@ -183,6 +264,33 @@ try {
       } else {
         console.log("PASS PWA: service worker activated, cached Preferences route loaded offline");
       }
+      const offlineChime = await page.evaluate(async () => {
+        try {
+          const response = await fetch("/audio/TRAN.mp3", {
+            headers: { Range: "bytes=0-31" },
+          });
+          const bytes = await response.arrayBuffer();
+          return {
+            status: response.status,
+            contentRange: response.headers.get("content-range"),
+            contentType: response.headers.get("content-type"),
+            byteLength: bytes.byteLength,
+          };
+        } catch (error) {
+          return { error: error instanceof Error ? error.message : String(error) };
+        }
+      });
+      if (
+        offlineChime.status !== 206 ||
+        offlineChime.byteLength !== 32 ||
+        !/^bytes 0-31\//.test(offlineChime.contentRange ?? "")
+      ) {
+        failures.push(
+          `PWA: cached intro chime did not support offline byte-range playback (${JSON.stringify(offlineChime)})`,
+        );
+      } else {
+        console.log("PASS PWA: cached intro chime supports offline HTTP byte-range playback");
+      }
       await page.context().setOffline(false);
       const reconnectedResponse = await page.goto(new URL("/", baseUrl).href, {
         waitUntil: "domcontentloaded",
@@ -201,11 +309,12 @@ try {
     viewport: { width: 1280, height: 800 },
   });
   const adminPage = await adminContext.newPage();
+  let simulatedAdminSession = null;
   await adminPage.route("**/api/auth/get-session", (route) =>
     route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: "null",
+      body: JSON.stringify(simulatedAdminSession),
     }),
   );
   const adminResponse = await adminPage.goto(new URL("/admin", baseUrl).href, {
@@ -245,7 +354,133 @@ try {
       "PASS admin boundary: simulated unauthenticated session reaches sign-in; private no-store/noindex headers are present",
     );
   }
+  // Verify authenticated-but-ineligible identities are denied without touching real accounts.
+  const deniedAdminCases = [
+    {
+      name: "unverified email",
+      user: {
+        id: "qa-unverified",
+        name: "QA User",
+        email: "qa-unverified@example.invalid",
+        emailVerified: false,
+        role: "admin",
+        banned: false,
+      },
+      expected: "Administrator email verification is required before accessing the dashboard.",
+    },
+    {
+      name: "non-admin role",
+      user: {
+        id: "qa-member",
+        name: "QA User",
+        email: "qa-member@example.invalid",
+        emailVerified: true,
+        role: "user",
+        banned: false,
+      },
+      expected: "Administrator role is required to access this control center.",
+    },
+    {
+      name: "banned account",
+      user: {
+        id: "qa-banned",
+        name: "QA User",
+        email: "qa-banned@example.invalid",
+        emailVerified: true,
+        role: "admin",
+        banned: true,
+      },
+      expected: "This account is not permitted to access the Admin Control Center.",
+    },
+  ];
+  for (const testCase of deniedAdminCases) {
+    simulatedAdminSession = {
+      user: testCase.user,
+      session: {
+        id: `qa-session-${testCase.user.id}`,
+        userId: testCase.user.id,
+        expiresAt: "2099-01-01T00:00:00.000Z",
+      },
+    };
+    await adminPage.goto(new URL("/admin", baseUrl).href, { waitUntil: "domcontentloaded" });
+    try {
+      await adminPage.getByText(testCase.expected, { exact: true }).waitFor({
+        state: "visible",
+        timeout: 5000,
+      });
+      console.log(`PASS admin boundary: denied ${testCase.name} session`);
+    } catch {
+      failures.push(
+        `Admin boundary: ${testCase.name} session was not denied with the expected message`,
+      );
+    }
+  }
+  simulatedAdminSession = null;
   await adminContext.close();
+
+  // Exercise the renderer's WebGL context-loss and restoration handlers in Chromium.
+  // This uses WEBGL_lose_context when the browser exposes it; it is not a substitute for testing real GPU-driver failures.
+  const contextRecoveryPage = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await contextRecoveryPage.goto(new URL("/", baseUrl).href, { waitUntil: "domcontentloaded" });
+  try {
+    await contextRecoveryPage
+      .getByRole("region", { name: "Station simulation viewport and camera controls" })
+      .waitFor({ state: "visible", timeout: 10000 });
+    await contextRecoveryPage
+      .getByRole("region", { name: "Station simulation viewport and camera controls" })
+      .scrollIntoViewIfNeeded();
+    await contextRecoveryPage.waitForTimeout(1500);
+    const recoveryResult = await contextRecoveryPage.evaluate(async () => {
+      const canvas = document.querySelector("canvas");
+      if (!(canvas instanceof HTMLCanvasElement)) return "no-webgl-canvas";
+      const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+      if (!gl) return "no-webgl-context";
+      const extension = gl.getExtension("WEBGL_lose_context");
+      if (!extension) return "lose-context-extension-unavailable";
+      const lost = await new Promise((resolve) => {
+        canvas.addEventListener("webglcontextlost", () => resolve(true), { once: true });
+        window.setTimeout(() => resolve(false), 3000);
+        extension.loseContext();
+      });
+      if (!lost) return "context-loss-event-not-fired";
+      const restored = await new Promise((resolve) => {
+        canvas.addEventListener("webglcontextrestored", () => resolve(true), { once: true });
+        window.setTimeout(() => resolve(false), 5000);
+        window.setTimeout(() => extension.restoreContext(), 100);
+      });
+      return restored ? "restored" : "context-restore-event-not-fired";
+    });
+    if (recoveryResult === "restored") {
+      await contextRecoveryPage.waitForTimeout(500);
+      const stillUsing3dCanvas = await contextRecoveryPage.locator("canvas").count();
+      const fallbackVisible = await contextRecoveryPage
+        .getByTestId("station-scene-2d-fallback")
+        .isVisible()
+        .catch(() => false);
+      if (stillUsing3dCanvas > 0 && !fallbackVisible) {
+        console.log(
+          "PASS station simulation: WebGL context loss and restoration recovered in Chromium (simulated)",
+        );
+      } else {
+        failures.push(
+          "Station simulation: WebGL context restored but the 3D canvas did not remain active",
+        );
+      }
+    } else if (
+      recoveryResult === "no-webgl-canvas" ||
+      recoveryResult === "no-webgl-context" ||
+      recoveryResult === "lose-context-extension-unavailable"
+    ) {
+      console.log(
+        `SKIP station simulation: WebGL context recovery unavailable in this Chromium environment (${recoveryResult})`,
+      );
+    } else {
+      failures.push(`Station simulation: WebGL context recovery failed (${recoveryResult})`);
+    }
+  } catch (error) {
+    failures.push(`Station simulation: WebGL context recovery test errored (${String(error)})`);
+  }
+  await contextRecoveryPage.close();
 
   // Verify the accessible 2.5D fallback when WebGL contexts cannot be created.
   // This is a deliberate capability-failure simulation, not a test of real GPU rendering.

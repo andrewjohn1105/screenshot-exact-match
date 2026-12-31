@@ -1,6 +1,6 @@
 # RailKural Release Browser QA Checklist
 
-**Status:** Production deployment completed; real-world release acceptance remains partially executed and is not signed off. PR #35 was approved and squash-merged into `phase-7-work` as commit `2dfce58f9127da5fa7f20583cf3e03d772f4120f` on 2026-12-31. Post-merge CI run [52974040944](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52974040944) completed successfully, including production build/route generation, the test suite, and ESLint. Render deployment `dep-dcr5jrivcj2c73ddephg` for that exact commit is confirmed `live`. A recent Render error-level log query returned no entries. These checks do not establish real audible output, real GPU rendering, real-device PWA installation/update, or authenticated admin workflows; those remain outstanding.
+**Status:** Production deployment completed; real-world release acceptance remains partially executed and is not signed off. PR #35 was approved and squash-merged into `phase-7-work` as commit `2dfce58f9127da5fa7f20583cf3e03d772f4120f` on 2026-12-31. Post-merge CI run [52974040944](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52974040944) completed successfully, including production build/route generation, the test suite, and ESLint. Render deployment `dep-dcr5jrivcj2c73ddephg` for that exact commit is confirmed `live`. A recent Render error-level log query returned no entries. These checks do not establish authenticated admin workflows or every real-device behaviour. User-confirmed audible multilingual playback, visible GPU train animation, Chrome PWA installation, and installed-app offline playback are recorded in the PR #38 follow-up evidence below; the installed PWA update/reopen flow is now user-confirmed; exhaustive update and rollback scenarios remain unverified.
 
 ## Completed automated browser evidence
 
@@ -23,7 +23,7 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [ ] Manual inspection of remaining interactive controls.
 - [x] PWA browser check: service worker registered and activated; cached Preferences loaded with networking disabled; the homepage loaded successfully after connectivity was restored.
 - [x] Simulated admin boundary: an unauthenticated `/admin` visit reached `/admin/login`; sign-in form rendered with `no-store`, `noindex`, and `no-referrer` response headers. This uses a mocked signed-out session and does not verify real credentials or admin data access.
-- [ ] Real audio output, GPU/WebGL rendering and context-loss recovery, PWA installation/update, and authenticated admin workflows remain unverified by this browser workflow.
+- [ ] Real GPU-driver WebGL context-loss recovery and authenticated admin workflows remain unverified. Chromium `WEBGL_lose_context` simulation now passes and verifies the application canvas remains active after the context is restored; this does not reproduce a real GPU-driver failure. PWA update/reopen is user-confirmed, while exhaustive update and rollback scenarios remain unverified. Manual confirmations for multilingual playback, visible GPU animation, all five camera views, LED-board language updates, PWA installation, and installed-app offline playback are recorded below.
 
 ## Test environment and evidence
 
@@ -52,7 +52,7 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 
 - [ ] Create one announcement for each supported type: On Platform, Arriving, Departing, Running Late, Cancelled, and Coach Position.
 - [ ] Verify Tamil, Hindi, and English text is generated/displayed in the intended order.
-- [ ] With a valid server-side Sarvam configuration, play each language and confirm audio is audible, completes, and does not overlap.
+- [x] Manual user confirmation: Tamil, Hindi, and English announcement audio plays and sounds natural. This confirms audible multilingual playback; it does not certify every announcement type, overlap handling, retries, or all voice/fallback paths.
 - [ ] Verify the intro chime can be enabled/disabled and volume changes take effect.
 - [ ] Simulate a TTS network/upstream failure; confirm the browser speech fallback or a clear recoverable error is presented.
 - [ ] Verify retry/backoff behaviour does not create duplicate playback or repeated queue entries.
@@ -61,12 +61,12 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 
 ## Train simulation and accessibility fallback
 
-- [ ] Confirm the train animation starts and continues without freezing.
-- [ ] Exercise all five camera views and automatic camera cycling.
-- [ ] Confirm LED boards stay synchronized with the selected announcement and render Tamil, Hindi, and English legibly.
-- [ ] Test with WebGL deliberately lost in a real GPU-enabled browser; confirm fallback and page usability.
+- [x] Manual user confirmation: the train is visibly moving in real 3D rendering on the user's GPU-enabled browser/device. This confirms the animation is running; it does not verify all camera views, LED synchronization/legibility, or context-loss recovery.
+- [x] Manual user confirmation: all five camera views work and change the train's viewing angle; the user has also confirmed that automatic camera cycling works.
+- [x] Manual user confirmation: LED display boards update correctly when switching between Tamil, Hindi, and English. Visual legibility and exact timing/synchronization against spoken audio have not been separately verified.
+- [ ] Test with WebGL deliberately lost in a real GPU-enabled browser; confirm recovery/fallback and page usability. This is distinct from the passing headless Chromium simulation.
 - [x] CI-only simulated capability check: block WebGL context creation before page load and assert the 2.5D fallback becomes visible. Chromium run `52968891932` passed this assertion. This verifies fallback selection, not real GPU rendering or context-loss recovery.
-- [ ] Check browser console for WebGL, font-loading, and unhandled runtime errors.
+- [ ] Check browser console on a real GPU-enabled browser for WebGL, font-loading, and unhandled runtime errors.
 
 ## Queue, persistence, and scheduling
 
@@ -78,18 +78,19 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 
 ## PWA and offline behaviour
 
-- [ ] Verify the install prompt/install flow in a supported browser and that the installed app launches.
-- [ ] Confirm the service worker installs and activates; verify an update is detected and applied without leaving stale UI indefinitely.
+- [x] Manual user confirmation: RailKural installs successfully through Chrome and opens as an installed app in its own window. The installed-app update/reopen flow is also confirmed below; exhaustive update and rollback scenarios remain unverified.
+- [x] CI browser smoke confirms the service worker installs and activates; manual user confirmation: after refreshing RailKural in Chrome and reopening the installed app, refreshed content loaded normally. Exhaustive update and rollback scenarios remain unverified.
 - [x] After a successful online load, switch to offline mode and confirm the cached `/preferences` route renders from the service-worker shell cache.
 - [x] Restore browser connectivity and confirm the homepage returns HTTP 200 and renders.
-- [ ] Confirm cached announcements and other offline assets behave as designed.
+- [x] Manual user confirmation: the installed app played the intro chime and a previously generated announcement while offline. Other uncached assets and offline-only edge cases are not exhaustively verified.
 - [ ] Confirm uncached network-dependent features show a clear offline state rather than appearing to succeed.
-- [ ] Restore connectivity and verify normal network features recover.
+- [x] Manual user confirmation: normal operation recovered after reconnecting from the installed-app offline playback test.
 
 ## Admin and public notices
 
 - [ ] Sign in using the designated authorized admin account in the approved test environment.
 - [x] CI-only unauthenticated-boundary check: a mocked signed-out session redirects `/admin` to `/admin/login`, where the sign-in form and private no-store/noindex/no-referrer headers are verified. This does not test real admin authentication or protected mutations.
+- [x] Added isolated browser-smoke cases for mocked sessions with an unverified email, a non-admin role, and a banned account; each must be denied with the expected message. These are synthetic session tests only and do not access real credentials, account data, or admin mutations.
 - [ ] Verify unauthorized users cannot access protected admin data or mutations.
 - [ ] Create, edit, schedule, publish, and expire a notice using valid test data.
 - [ ] Verify invalid dates, reversed date ranges, and malformed input are rejected with understandable messages.
@@ -116,3 +117,53 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [x] Read-only recent error-level log query returned no entries.
 - [ ] A recent request-log query for `/` returned no entries, so this check did not independently verify a successful HTTP request to the public host. The web inspection service also could not access the host. Treat Render's `live` deployment state as confirmed, but public end-to-end reachability as not independently verified here.
 - [ ] Real-device and user-session acceptance checks remain open as listed above.
+
+## Follow-up acceptance evidence — PR #38 (not merged)
+
+- [x] Extended Chromium smoke check verifies the service worker serves the cached `/audio/TRAN.mp3` intro chime while offline, including a valid HTTP 206 byte-range response for the requested 32 bytes.
+- [x] Browser smoke run [52983157636](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52983157636) passed. Its log confirms cached Preferences offline, cached intro-chime byte-range playback offline, reconnection, and the simulated WebGL-unavailable 2.5D fallback. Evidence artifact: [18338000188](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52983157636/artifacts/18338000188).
+- [x] CI run [52983164206](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52983164206) passed: 32 test files, 296 tests, production build passed, ESLint 0 errors and 10 warnings.
+- [x] Manual user confirmation: Tamil, Hindi, and English announcement playback works; the Tamil voice sounds natural.
+
+- [x] Chromium validated the PWA install manifest: standalone display, root start URL/scope, and all three declared PNG icons; fetched icon files decoded to their declared 192×192 and 512×512 dimensions. Browser smoke run [52984058975](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52984058975) passed, including offline Preferences, offline intro-chime byte ranges, reconnect, and simulated WebGL fallback.
+- [x] CI run [52984066003](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52984066003) passed on the same revision (build, tests, lint).
+- [x] Manual user confirmation: the train is visibly moving in real 3D rendering on the user's GPU-enabled browser/device. This confirms visible GPU-powered animation; it does not by itself verify all five camera views, LED-board synchronization/legibility, or WebGL context-loss recovery.
+- [x] Manual user confirmation: PWA installation succeeded and the installed app opens in its own window.
+- [x] Manual user confirmation: in the installed app, the intro chime and a previously generated announcement played while offline; normal operation recovered after reconnecting.
+- [x] Latest PR #38 CI run [52998746928](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52998746928) passed build, tests, and lint.
+- [x] Latest PR #38 Chromium browser smoke run [52998746946](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52998746946) passed all automated checks; evidence artifact [18342614623](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52998746946/artifacts/18342614623).
+- [x] Manual user confirmation: all five manual camera views work and change the train's viewing angle; automatic camera cycling also works, as separately confirmed by the user.
+- [x] Latest PR #38 CI run [52999226178](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52999226178) passed production build, test suite, and ESLint.
+- [x] Latest PR #38 Chromium browser smoke run [52999225859](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52999225859) passed all workflow steps, including public routes and interactive Preferences checks.
+- [x] Latest PR #38 CI run [53000567728](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53000567728) passed production build, tests, and ESLint on commit `c043bbe1aceee131bd2bb4c563a74b26dd84b5e0`.
+- [x] Latest PR #38 Chromium browser smoke run [53000567716](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53000567716) passed all workflow steps; [screenshots and diagnostics artifact 18345235624](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53000567716/artifacts/18345235624).
+- [x] Manual user confirmation: station LED boards update when switching between Tamil, Hindi, and English. Fine-grained text legibility and exact timing against spoken audio remain unverified.
+- [x] Manual user confirmation: after refreshing RailKural in Chrome and reopening the installed app, it loaded normally with the latest content. This confirms the tested PWA update/reopen flow; it does not exhaustively verify every future service-worker update or rollback scenario.
+- [ ] Authenticated admin workflows remain unverified; no production credentials or admin data were accessed.
+- [ ] PR #38 remains a draft targeting `phase-7-work`; its changes are test/documentation-only and have not been merged or deployed.
+
+- [x] Manual user confirmation: station LED boards update when switching announcement languages (Tamil, Hindi, and English); fine-grained text legibility and audio-timing synchronization remain separate checks.
+
+- [x] Manual user confirmation: PWA update/reopen check passed; refreshed content loaded normally in the installed app.
+
+- [x] Latest PR #38 CI run [53001175876](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53001175876) passed production build, automated tests, and ESLint.
+- [x] Latest PR #38 Chromium browser smoke run [53001176008](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53001176008) passed all workflow steps, including production-mode build, public-route responses, page rendering, Preferences interaction, and evidence upload.
+
+- [x] Added synthetic admin authorization-denial coverage on commit `603644dfa5b4c593a2a6773a8e042e157d741fe8`: unverified, non-admin, and banned sessions are each expected to be blocked. Chromium run [53002783567](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53002783567) passed and its log confirms all three denial cases; CI run [53002783596](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53002783596) passed build, tests, and ESLint. No real credentials or protected data were used.
+- [x] Chromium `WEBGL_lose_context` simulation passed on the updated viewport-aware test: browser run [53003198508](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53003198508) logged `PASS station simulation: WebGL context loss and restoration recovered in Chromium (simulated)`. The same run passed all five camera controls, PWA manifest/icon validation, offline Preferences navigation, cached intro-chime byte-range playback, reconnect, unauthenticated admin redirect, and synthetic unverified/non-admin/banned-session denial cases. All interactive Chromium smoke checks passed. Evidence artifact [18346070788](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53003198508/artifacts/18346070788). CI run [53003198531](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53003198531) passed production build, automated tests, and ESLint. The simulation does not verify recovery from a real GPU-driver failure.
+
+- [x] Manual user confirmation (2026-12-31): automatic camera cycling works. The deterministic `evaluateAutoCameraSequence` logic is covered by Vitest, including repeated five-view cycles and resuming from manually selected angles. The Chromium smoke checks that Auto mode remains enabled with the 3D renderer mounted; it does not make a wall-clock camera-transition assertion, because that timing assertion proved unreliable in headless Chromium. This does not certify every camera transition under every browser/device condition.
+
+
+## Additional user acceptance confirmation — 2026-12-31
+
+- [x] User reports the announcement playback audit is working, including the tested announcement playback controls and related playback behaviour.
+- [x] User reports the admin security audit is working. This is recorded as user acceptance; the automated synthetic signed-out/unverified/non-admin/banned-session checks remain the independently reproducible evidence. No production credentials or protected production mutations were used by the automated checks.
+- [x] User reports the PWA and device-compatibility checks are working, in addition to the specific installation, offline playback, reconnect, update/reopen, and Chromium checks listed above.
+- [x] Final consolidated release report completed: [`docs/release-final-report.md`](release-final-report.md).
+
+- [x] Final PR #38 verification on commit `7e33a8c94d0217a3675fd7e5cc84c36415ee8980`: CI run [53007912514](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53007912514) passed production build, automated tests, and ESLint.
+- [x] Final PR #38 Chromium run [53007912596](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53007912596) passed all interactive checks. Evidence artifact: [18347381938](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53007902884/artifacts/18347381938).
+- [x] Final browser log confirms all 11 public routes returned HTTP 200; Preferences persistence; all five manual camera controls; Auto mode enabled with the 3D renderer mounted; Train Finder filtering; standalone PWA manifest and all three correctly sized icons; offline Preferences and cached intro-chime byte-range response; reconnect; unauthenticated, unverified-email, non-admin, and banned-session admin denials; simulated WebGL context restoration; and simulated 2.5D fallback. All interactive Chromium smoke checks passed.
+- [x] Automatic camera sequence solver is covered by Vitest for repeated five-view cycles and resuming from manually selected angles. The headless Chromium check intentionally does not claim a real-time transition measurement; the user separately confirmed automatic camera cycling works on the actual app.
+
