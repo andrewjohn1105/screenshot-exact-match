@@ -533,7 +533,7 @@ export async function listPublishedTrains(): Promise<SampleTrain[]> {
 
 export async function createTrain(
   input: ManagedTrainInput,
-  actorEmail: string,
+      actorEmail: string,
 ): Promise<ManagedTrainRecord> {
   await ensureAdminSchema();
   const exec = getSqlExecutor();
@@ -555,7 +555,6 @@ export async function createTrain(
         input.status,
       ],
     ,
-      [input.number, input.name, input.origin, input.destination, JSON.stringify(input.via), input.departs, input.arrives, input.platform, JSON.stringify(input.coaches), input.status],
       actorEmail,
       "train.created",
       "train",
@@ -576,7 +575,7 @@ export async function createTrain(
 export async function updateTrain(
   id: string,
   patch: ManagedTrainPatch,
-  actorEmail: string,
+      actorEmail: string,
 ): Promise<ManagedTrainRecord> {
   if (!isValidUuid(id)) {
     throw new DatabaseError("Invalid train identifier.", "INVALID_ID", 400);
@@ -606,6 +605,12 @@ export async function updateTrain(
       coaches: patch.coaches ?? current.coaches,
       status: patch.status ?? current.status,
     };
+    const action =
+      patch.status && patch.status !== current.status
+        ? patch.status === "published"
+          ? "train.published"
+          : "train.unpublished"
+        : "train.updated";
     const updatedRows = await execWithActivityLog(exec,
       `UPDATE trains
        SET train_number = $1, name = $2, origin = $3, destination = $4, via = $5::jsonb,
@@ -626,7 +631,6 @@ export async function updateTrain(
         id,
       ],
     ,
-      [next.number, next.name, next.origin, next.destination, JSON.stringify(next.via), next.departs, next.arrives, next.platform, JSON.stringify(next.coaches), next.status, id],
       actorEmail,
       action,
       "train",
@@ -638,12 +642,6 @@ export async function updateTrain(
       throw new DatabaseError("Train not found.", "NOT_FOUND", 404);
     }
     const record = mapTrainRow(updated);
-    const action =
-      patch.status && patch.status !== current.status
-        ? patch.status === "published"
-          ? "train.published"
-          : "train.unpublished"
-        : "train.updated";
     return record;
   } catch (err) {
     wrapDatabaseError(err);
@@ -652,7 +650,7 @@ export async function updateTrain(
 
 export async function deleteTrain(
   id: string,
-  actorEmail: string,
+      actorEmail: string,
 ): Promise<{ deleted: true; id: string }> {
   if (!isValidUuid(id)) {
     throw new DatabaseError("Invalid train identifier.", "INVALID_ID", 400);
@@ -663,7 +661,6 @@ export async function deleteTrain(
     const rows = await execWithActivityLog(exec,`DELETE FROM trains WHERE id = $1 RETURNING id, train_number, name`, [
       id,
     ],
-      [id],
       actorEmail,
       "train.deleted",
       "train",
@@ -706,7 +703,7 @@ export async function getWebsiteSettings(): Promise<WebsiteSettingsRecord> {
 
 export async function updateWebsiteSettings(
   input: WebsiteSettingsUpdateInput,
-  actorEmail: string,
+      actorEmail: string,
 ): Promise<WebsiteSettingsRecord> {
   await ensureAdminSchema();
   const exec = getSqlExecutor();
@@ -740,7 +737,6 @@ export async function updateWebsiteSettings(
         actorEmail,
       ],
     ,
-      [SETTINGS_SINGLETON_ID, input.websiteName, input.websiteTagline, input.maintenanceMode, input.publicWebsiteNotice, input.defaultDisplayMode, input.publicWebsiteStatus, JSON.stringify(input.features), actorEmail],
       actorEmail,
       "settings.updated",
       "website_settings",
@@ -777,7 +773,7 @@ export async function listAdvertisements(): Promise<AdvertisementRecord[]> {
 
 export async function createAdvertisement(
   input: AdvertisementInput,
-  actorEmail: string,
+      actorEmail: string,
 ): Promise<AdvertisementRecord> {
   await ensureAdminSchema();
   const exec = getSqlExecutor();
@@ -809,7 +805,6 @@ export async function createAdvertisement(
         input.enabled,
       ],
     ,
-      [input.title, input.format, input.status, input.contentText, input.imageUrl, input.clickUrl, input.placement, input.scrollSpeed, input.dismissible, input.displayFrequency, input.displayDurationSec, input.priority, input.startsAt, input.endsAt, input.enabled],
       actorEmail,
       "advertisement.created",
       "advertisement",
@@ -830,7 +825,7 @@ export async function createAdvertisement(
 export async function updateAdvertisement(
   id: string,
   patch: AdvertisementPatch,
-  actorEmail: string,
+      actorEmail: string,
 ): Promise<AdvertisementRecord> {
   if (!isValidUuid(id)) {
     throw new DatabaseError("Invalid advertisement identifier.", "INVALID_ID", 400);
@@ -896,7 +891,6 @@ export async function updateAdvertisement(
         id,
       ],
     ,
-      [next.title, next.format, next.status, next.contentText, next.imageUrl, next.clickUrl, next.placement, next.scrollSpeed, next.dismissible, next.displayFrequency, next.displayDurationSec, next.priority, next.startsAt, next.endsAt, next.enabled, id],
       actorEmail,
       "advertisement.updated",
       "advertisement",
@@ -916,7 +910,7 @@ export async function updateAdvertisement(
 
 export async function deleteAdvertisement(
   id: string,
-  actorEmail: string,
+      actorEmail: string,
 ): Promise<{ deleted: true; id: string }> {
   if (!isValidUuid(id)) {
     throw new DatabaseError("Invalid advertisement identifier.", "INVALID_ID", 400);
@@ -925,7 +919,6 @@ export async function deleteAdvertisement(
   const exec = getSqlExecutor();
   try {
     const rows = await execWithActivityLog(exec,`DELETE FROM advertisements WHERE id = $1 RETURNING id, title`, [id],
-      [id],
       actorEmail,
       "advertisement.deleted",
       "advertisement",
@@ -988,7 +981,7 @@ export async function listActivePublicAnnouncements(
 
 export async function createAnnouncement(
   input: WebsiteAnnouncementInput,
-  actorEmail: string,
+      actorEmail: string,
 ): Promise<WebsiteAnnouncementRecord> {
   await ensureAdminSchema();
   const exec = getSqlExecutor();
@@ -1007,7 +1000,6 @@ export async function createAnnouncement(
         input.dismissible,
       ],
     ,
-      [input.title, input.content, input.noticeType, input.startsAt, input.endsAt, input.published, input.dismissible],
       actorEmail,
       "announcement.created",
       "website_announcement",
@@ -1028,7 +1020,7 @@ export async function createAnnouncement(
 export async function updateAnnouncement(
   id: string,
   patch: WebsiteAnnouncementPatch,
-  actorEmail: string,
+      actorEmail: string,
 ): Promise<WebsiteAnnouncementRecord> {
   if (!isValidUuid(id)) {
     throw new DatabaseError("Invalid announcement identifier.", "INVALID_ID", 400);
@@ -1072,7 +1064,6 @@ export async function updateAnnouncement(
         id,
       ],
     ,
-      [next.title, next.content, next.noticeType, next.startsAt, next.endsAt, next.published, next.dismissible, id],
       actorEmail,
       "announcement.updated",
       "website_announcement",
@@ -1092,7 +1083,7 @@ export async function updateAnnouncement(
 
 export async function deleteAnnouncement(
   id: string,
-  actorEmail: string,
+      actorEmail: string,
 ): Promise<{ deleted: true; id: string }> {
   if (!isValidUuid(id)) {
     throw new DatabaseError("Invalid announcement identifier.", "INVALID_ID", 400);
@@ -1103,7 +1094,6 @@ export async function deleteAnnouncement(
     const rows = await execWithActivityLog(exec,`DELETE FROM website_announcements WHERE id = $1 RETURNING id, title`, [
       id,
     ],
-      [id],
       actorEmail,
       "announcement.deleted",
       "website_announcement",
