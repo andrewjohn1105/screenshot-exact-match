@@ -119,23 +119,28 @@ describe("Sarvam client rate-limit response handling", () => {
     const now = Date.now();
     const retryAt = new Date(now + 30_000).toUTCString();
     const fetchMock = vi.fn(async () =>
-      new Response(JSON.stringify({
-        error: "Voice service is temporarily busy. Please wait before trying again.",
-        code: "SARVAM_RATE_LIMITED",
-      }), {
-        status: 429,
-        headers: { "Content-Type": "application/json", "Retry-After": retryAt },
-      }),
+      new Response(
+        JSON.stringify({
+          error: "Voice service is temporarily busy. Please wait before trying again.",
+          code: "SARVAM_RATE_LIMITED",
+        }),
+        {
+          status: 429,
+          headers: { "Content-Type": "application/json", "Retry-After": retryAt },
+        },
+      ),
     );
 
-    await expect(fetchSarvamSpeech({
-      text: "பயணிகளின் கனிவான கவனத்திற்கு.",
-      languageCode: "ta-IN",
-      voice: "female",
-      model: "bulbul:v3",
-      speaker: "simran",
-      fetchImpl: fetchMock as unknown as typeof fetch,
-    })).rejects.toMatchObject({
+    await expect(
+      fetchSarvamSpeech({
+        text: "பயணிகளின் கனிவான கவனத்திற்கு.",
+        languageCode: "ta-IN",
+        voice: "female",
+        model: "bulbul:v3",
+        speaker: "simran",
+        fetchImpl: fetchMock as unknown as typeof fetch,
+      }),
+    ).rejects.toMatchObject({
       status: 429,
       code: "SARVAM_RATE_LIMITED",
       retryAfterSeconds: 30,
