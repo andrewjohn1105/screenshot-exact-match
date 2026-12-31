@@ -514,6 +514,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
   const favouriteTrainsRef = useRef<string[]>([]);
   const recentTrainsRef = useRef<string[]>([]);
   const queueRef = useRef<QueuedAnnouncement[]>([]);
+  const queuePersistenceWarningShownRef = useRef(false);
   const playbackStateRef = useRef<PlaybackSyncState>(INITIAL_PLAYBACK_STATE);
   const pendingPlayRequestRef = useRef<PlayRequest | null>(null);
   const playTokenRef = useRef(0);
@@ -570,7 +571,14 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       const next = updater(base).slice(0, MAX_QUEUE_ITEMS);
       queueRef.current = next;
       setQueue(next);
-      savePersistedQueue(next);
+      const persisted = savePersistedQueue(next);
+      if (!persisted && !queuePersistenceWarningShownRef.current) {
+        queuePersistenceWarningShownRef.current = true;
+        toast.error(
+          "Queue changes are available for this visit, but browser storage could not save them. They may be lost after a refresh.",
+          { duration: 8000 },
+        );
+      }
       return next;
     },
     [],
