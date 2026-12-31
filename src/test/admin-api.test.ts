@@ -108,10 +108,19 @@ function makeInMemoryDb(): AdminDbOperations & { trains: ManagedTrainRecord[] } 
     getWebsiteSettings: async () => settings,
     updateWebsiteSettings: async (input, actorEmail) => {
       if (input.expectedVersion !== settings.version) {
-        throw new DatabaseError("Website settings changed since you loaded them. Refresh before saving again.", "CONFLICT", 409);
+        throw new DatabaseError(
+          "Website settings changed since you loaded them. Refresh before saving again.",
+          "CONFLICT",
+          409,
+        );
       }
       const { expectedVersion: _expectedVersion, ...nextSettings } = input;
-      settings = { ...nextSettings, updatedBy: actorEmail, updatedAt: new Date().toISOString(), version: settings.version + 1 };
+      settings = {
+        ...nextSettings,
+        updatedBy: actorEmail,
+        updatedAt: new Date().toISOString(),
+        version: settings.version + 1,
+      };
       return settings;
     },
     listAdvertisements: async () => [],
