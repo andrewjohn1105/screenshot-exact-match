@@ -9,6 +9,7 @@ import {
 
 export const AUTH_ROUTE_PREFIX = "/api/auth";
 export const UPSTREAM_AUTH_TIMEOUT_MS = 10_000;
+export const AUTH_REQUEST_BODY_TIMEOUT_MS = 10_000;
 export const MAX_AUTH_REQUEST_BYTES = 4 * 1024;
 export const SIGN_IN_RATE_LIMIT_BURST = 10;
 export const SIGN_IN_RATE_LIMIT_PER_MINUTE = 20;
@@ -617,6 +618,7 @@ function isJsonContentType(contentType: string | null): boolean {
 async function readBoundedText(
   request: Request,
   maxBytes: number,
+  timeoutMs: number = AUTH_REQUEST_BODY_TIMEOUT_MS,
 ): Promise<
   { ok: true; text: string } | { ok: false; status: number; error: string; code: string }
 > {
@@ -640,31 +642,64 @@ async function readBoundedText(
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let totalBytes = 0;
+  let timedOut = false;
+  let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
 
   try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value) continue;
-      totalBytes += value.byteLength;
-      if (totalBytes > maxBytes) {
-        await reader.cancel().catch(() => undefined);
-        return {
-          ok: false,
-          status: 413,
-          error: "Request body is too large.",
-          code: "AUTH_PAYLOAD_TOO_LARGE",
-        };
+    const readBody = async (): Promise<void> => {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) return;
+        if (!value) continue;
+        totalBytes += value.byteLength;
+        if (totalBytes > maxBytes) {
+          await reader.cancel().catch(() => undefined);
+          throw new Error("AUTH_BODY_TOO_LARGE");
+        }
+        chunks.push(value);
       }
-      chunks.push(value);
+    };
+
+    await Promise.race([
+      readBody(),
+      new Promise<never>((_, reject) => {
+        timeoutHandle = setTimeout(() => {
+          timedOut = true;
+          void reader.cancel().catch(() => undefined);
+          reject(new Error("AUTH_BODY_TIMEOUT"));
+        }, Math.max(1, timeoutMs));
+      }),
+    ]);
+  } catch (error) {
+    if (timedOut) {
+      return {
+        ok: false,
+        status: 408,
+        error: "Request body timed out.",
+        code: "AUTH_REQUEST_TIMEOUT",
+      };
     }
-  } catch {
+    if (error instanceof Error && error.message === "AUTH_BODY_TOO_LARGE") {
+      return {
+        ok: false,
+        status: 413,
+        error: "Request body is too large.",
+        code: "AUTH_PAYLOAD_TOO_LARGE",
+      };
+    }
     return {
       ok: false,
       status: 400,
       error: "Unable to read request body.",
       code: "AUTH_INVALID_BODY",
     };
+  } finally {
+    if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
+    try {
+      reader.releaseLock();
+    } catch {
+      // A cancelled pending read may still be settling; preserve the mapped response.
+    }
   }
 
   const merged = new Uint8Array(totalBytes);
