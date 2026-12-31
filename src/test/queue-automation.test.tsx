@@ -306,12 +306,12 @@ describe("Phase 6 Step 6 — Announcement Queue, Scheduling, Repeats & Workflows
       </RailKuralProvider>,
     );
 
-    let result!: ReturnType<typeof storeApi.enqueueForm>;
+    let enqueueOk = false;
     act(() => {
-      result = storeApi.enqueueForm(DEFAULT_FORM);
+      enqueueOk = storeApi.enqueueForm(DEFAULT_FORM).ok;
     });
 
-    expect(result.ok).toBe(true);
+    expect(enqueueOk).toBe(true);
     expect(storeApi.queue).toHaveLength(1);
     expect(window.localStorage.getItem(STORAGE_KEYS.queue)).toBeNull();
   });
