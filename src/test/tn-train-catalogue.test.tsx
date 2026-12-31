@@ -382,12 +382,12 @@ describe("Stage 5 – Tamil Nadu Train Catalogue", () => {
     expect(merged.publishedNumberSet.has("12637")).toBe(true);
     expect(merged.publishedNumberSet.has("22999")).toBe(true);
 
-    // Custom entries remain distinct in allTrains and win in trainByNumber lookup
+    // Unique custom entries remain available, but cannot override built-in or published records.
     expect(merged.allTrains).toContain(custom09999);
-    expect(merged.allTrains).toContain(customOverlap12637);
+    expect(merged.allTrains).not.toContain(customOverlap12637);
     expect(merged.trainByNumber.get("09999")?.name).toBe("My Local Special");
     expect(merged.trainByNumber.get("22999")?.name).toBe("Coastal Express");
-    expect(merged.trainByNumber.get("12637")?.name).toBe("My Custom Pandian");
+    expect(merged.trainByNumber.get("12637")?.name).toBe("Pandian Superfast Updated");
   });
 
   it("resolves overlapping published admin trains identically in Train Finder and Quick Train Access", async () => {
