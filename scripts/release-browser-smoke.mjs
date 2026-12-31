@@ -90,6 +90,42 @@ try {
     console.log("PASS preferences: intro sound toggle changes and persists after reload");
   }
 
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(new URL("/", baseUrl).href, { waitUntil: "domcontentloaded" });
+  const cameraGroup = page.getByRole("group", { name: "Camera angles" });
+  for (const cameraName of ["Front 3/4", "Side Track", "Bird's-Eye", "Rear Depart", "Passenger"]) {
+    const cameraButton = cameraGroup.getByRole("button", { name: cameraName });
+    await cameraButton.click();
+    if ((await cameraButton.getAttribute("aria-pressed")) !== "true") {
+      failures.push(`Station simulation: camera selection did not activate ${cameraName}`);
+    }
+  }
+  console.log("PASS station simulation: all five manual camera controls select correctly");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(new URL("/train-finder", baseUrl).href, { waitUntil: "domcontentloaded" });
+  const trainSearch = page.getByRole("textbox", { name: "Search trains" });
+  await trainSearch.fill("12631");
+  await page.waitForFunction(() => {
+    const input = document.querySelector('input[aria-label="Search trains"]');
+    return input?.getAttribute("aria-busy") === "false";
+  });
+  const matchingTrainCount = await page.getByText("12631", { exact: true }).count();
+  const nonMatchingTrainCount = await page.getByText("12632", { exact: true }).count();
+  if (matchingTrainCount < 1 || nonMatchingTrainCount > 0) {
+    failures.push("Train Finder: search did not isolate the matching train number");
+  } else {
+    await page.getByRole("button", { name: "Clear train search" }).click();
+    await page.waitForFunction(() => {
+      const input = document.querySelector('input[aria-label="Search trains"]');
+      return input?.getAttribute("aria-busy") === "false";
+    });
+    if ((await page.getByText("12632", { exact: true }).count()) < 1) {
+      failures.push("Train Finder: clearing search did not restore the train catalogue");
+    }
+  }
+  console.log("PASS Train Finder: number search filters the catalogue and Clear restores it");
+
   if (diagnostics.length) {
     console.log("LAYOUT DIAGNOSTICS (review; not automatically treated as failures):");
     for (const item of diagnostics) console.log(`WARN ${item}`);
