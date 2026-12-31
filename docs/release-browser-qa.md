@@ -134,6 +134,9 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [x] Manual user confirmation: all five manual camera views work and change the train's viewing angle.
 - [x] Latest PR #38 CI run [52999226178](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52999226178) passed production build, test suite, and ESLint.
 - [x] Latest PR #38 Chromium browser smoke run [52999225859](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52999225859) passed all workflow steps, including public routes and interactive Preferences checks.
+- [x] Latest PR #38 CI run [53000567728](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53000567728) passed production build, tests, and ESLint on commit `c043bbe1aceee131bd2bb4c563a74b26dd84b5e0`.
+- [x] Latest PR #38 Chromium browser smoke run [53000567716](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53000567716) passed all workflow steps; [screenshots and diagnostics artifact 18345235624](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53000567716/artifacts/18345235624).
+- [x] Manual user confirmation: station LED boards update when switching between Tamil, Hindi, and English. Fine-grained text legibility and exact timing against spoken audio remain unverified.
 - [ ] PWA update behaviour still requires a supported physical device/browser check.
 - [ ] Authenticated admin workflows remain unverified; no production credentials or admin data were accessed.
 - [ ] PR #38 remains a draft targeting `phase-7-work`; its changes are test/documentation-only and have not been merged or deployed.
