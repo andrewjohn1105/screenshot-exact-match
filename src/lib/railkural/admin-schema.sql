@@ -34,8 +34,11 @@ CREATE TABLE IF NOT EXISTS website_settings (
   public_website_status VARCHAR(24) NOT NULL DEFAULT 'operational' CHECK (public_website_status IN ('operational', 'degraded', 'maintenance')),
   feature_flags JSONB NOT NULL DEFAULT '{}'::jsonb,
   updated_by VARCHAR(254),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  version INTEGER NOT NULL DEFAULT 1
 );
+
+ALTER TABLE website_settings ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
 
 CREATE TABLE IF NOT EXISTS advertisements (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
