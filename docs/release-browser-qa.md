@@ -105,3 +105,14 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [ ] PR #35 merge approval and the resulting Render production deployment are complete: merged commit `2dfce58f9127da5fa7f20583cf3e03d772f4120f`; Render deploy `dep-dcr5jrivcj2c73ddephg` is `live`.
 
 **Production status:** Render service `railkural` (`https://railkural.onrender.com`) is configured to auto-deploy from `phase-7-work`; the approved PR #35 commit is confirmed live. Do not make further production changes, deploy additional commits, change secrets/configuration, or modify production data without the user's explicit approval. Remaining manual acceptance checks are not a reason to claim the app is fully production-verified.
+
+
+## Production deployment verification record
+
+- [x] Render workspace was explicitly confirmed by the user before read-only inspection.
+- [x] Render service: `railkural` (`srv-dcql5g2vcj2c73a0n0u0`), Free web service in Singapore.
+- [x] Source: `andrewjohn1105/screenshot-exact-match`, branch `phase-7-work`, automatic deploy on commit enabled.
+- [x] Deployed commit: `2dfce58f9127da5fa7f20583cf3e03d772f4120f`; Render deploy `dep-dcr5jrivcj2c73ddephg` reached terminal status `live`.
+- [x] Read-only recent error-level log query returned no entries.
+- [ ] A recent request-log query for `/` returned no entries, so this check did not independently verify a successful HTTP request to the public host. The web inspection service also could not access the host. Treat Render's `live` deployment state as confirmed, but public end-to-end reachability as not independently verified here.
+- [ ] Real-device and user-session acceptance checks remain open as listed above.
