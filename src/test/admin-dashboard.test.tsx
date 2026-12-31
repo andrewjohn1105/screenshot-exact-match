@@ -16,6 +16,8 @@ import {
 import { PUBLIC_CONFIG_CACHE_KEY, PublicConfigProvider } from "@/lib/railkural/public-config";
 import { DEFAULT_FORM } from "@/lib/railkural/sample-data";
 
+const mockNavigate = vi.hoisted(() => vi.fn());
+
 vi.mock("@tanstack/react-router", () => ({
   Link: ({
     to,
@@ -31,7 +33,7 @@ vi.mock("@tanstack/react-router", () => ({
       {children}
     </a>
   ),
-  useNavigate: () => vi.fn(),
+  useNavigate: () => mockNavigate,
 }));
 
 const MOCK_USER = {
