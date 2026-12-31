@@ -146,7 +146,7 @@ try {
       }
       for (const expected of requiredIcons) {
         const icon = manifest.icons?.find((entry) => entry.src === expected.src);
-        if (!icon || !icon.sizes?.split(/\\s+/).includes(`${expected.size}x${expected.size}`)) {
+        if (!icon || !icon.sizes?.split(/\s+/).includes(`${expected.size}x${expected.size}`)) {
           return { ok: false, reason: `manifest icon declaration missing: ${expected.src}` };
         }
         const response = await fetch(expected.src);
