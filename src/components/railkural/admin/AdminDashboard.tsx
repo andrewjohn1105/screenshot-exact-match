@@ -13,7 +13,7 @@ import {
   TrainFront,
   WifiOff,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Logo } from "@/components/railkural/Logo";
@@ -102,6 +102,7 @@ export function AdminDashboard({
   const [isOffline, setIsOffline] = useState(() =>
     typeof navigator !== "undefined" ? navigator.onLine === false : false,
   );
+  const refreshSequence = useRef(0);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -116,6 +117,9 @@ export function AdminDashboard({
   }, []);
 
   const refreshAll = useCallback(async () => {
+    const requestSequence = ++refreshSequence.current;
+    const isLatestRequest = () => requestSequence === refreshSequence.current;
+
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
       setIsOffline(true);
       setLoading(false);
@@ -126,6 +130,7 @@ export function AdminDashboard({
     setErrorMessage(null);
     try {
       const ov = await fetchAdminOverview();
+      if (!isLatestRequest()) return;
       setOverview(ov);
 
       if (!ov.databaseConfigured) {
@@ -142,6 +147,7 @@ export function AdminDashboard({
         fetchAdminAds(),
         fetchAdminAnnouncements(),
       ]);
+      if (!isLatestRequest()) return;
 
       const rejected = results.filter(
         (result): result is PromiseRejectedResult => result.status === "rejected",
@@ -172,6 +178,7 @@ export function AdminDashboard({
         setErrorMessage([...new Set(messages)].join(" "));
       }
     } catch (error) {
+      if (!isLatestRequest()) return;
       if (error instanceof AdminClientError && error.status === 401) {
         void navigate({ to: "/admin/login" });
         return;
@@ -182,12 +189,15 @@ export function AdminDashboard({
           : "Unable to load administrator data right now.",
       );
     } finally {
-      setLoading(false);
+      if (isLatestRequest()) setLoading(false);
     }
   }, [navigate]);
 
   useEffect(() => {
     void refreshAll();
+    return () => {
+      refreshSequence.current += 1;
+    };
   }, [refreshAll]);
 
   const handleLogout = async () => {
