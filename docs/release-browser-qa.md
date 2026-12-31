@@ -4,7 +4,9 @@
 
 ## Completed automated browser evidence
 
-- [x] Final candidate commit tested: `caa581199d10c84beb5080220647a0041433aa55`.
+Latest recorded evidence is for commit `446ecb8354b939056746bc10ffb905b5b4e34104`. CI run `52962979533` passed (32 test files, 296 tests; ESLint 0 errors and 10 warnings). Chromium run `52962979591` passed all 11 route checks and the preference, five camera-selection, and Train Finder search/clear interactions.
+
+- [x] Latest candidate commit tested: `446ecb8354b939056746bc10ffb905b5b4e34104`.
 - [x] Browser: Chromium installed by Playwright 1.58.2.
 - [x] Runner: GitHub Actions Ubuntu 24.04 (Linux).
 - [x] Production-mode bundle built and local production server started successfully in CI.
@@ -16,13 +18,13 @@
 - [x] Preferences interaction: the Announcement Intro Sound switch changed state and retained the selected value after a reload (verified against browser storage after React hydration).
 - [x] Station simulation controls: all five manual camera buttons selected their corresponding UI state.
 - [x] Train Finder interaction: searching for sample train 12631 isolated the matching record; clearing the search restored the catalogue.
-- [x] Five screenshots and the interactive smoke log uploaded as artifact: [Final Chromium smoke run and evidence](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52962735470/artifacts/18328896466) (available for 7 days from 2026-12-31).
+- [x] Five screenshots and the interactive smoke log uploaded as artifact: [Latest Chromium smoke run and evidence](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52962979591/artifacts/18328168674) (available for 7 days from 2026-12-31).
 - [ ] Manual inspection of screenshot appearance and remaining interactive controls.
 - [ ] No claim is made here that real audio output, WebGL interaction, PWA/offline, or admin workflows have been browser-verified.
 
 ## Test environment and evidence
 
-- [x] Record the exact candidate commit SHA tested (above); final CI run: [52962735458](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52962039672), final browser smoke run: [52962039696](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52962039696).
+- [x] Record the exact candidate commit SHA tested (above); latest CI run: [52962979533](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52962979533), latest browser smoke run: [52962979591](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52962039696).
 - [x] Record browser version family, operating system, and viewport (above; exact Chromium build is in the workflow logs).
 - [x] Record test environment: isolated GitHub Actions runner; production-mode server built from candidate, not the live production site.
 - [x] Attach five screenshots plus the interactive smoke log as the workflow artifact linked above.
