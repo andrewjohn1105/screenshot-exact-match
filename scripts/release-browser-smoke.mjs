@@ -202,7 +202,7 @@ try {
       if (
         offlineChime.status !== 206 ||
         offlineChime.byteLength !== 32 ||
-        !/^bytes 0-31\\//.test(offlineChime.contentRange ?? "")
+        !/^bytes 0-31\//.test(offlineChime.contentRange ?? "")
       ) {
         failures.push(
           `PWA: cached intro chime did not support offline byte-range playback (${JSON.stringify(offlineChime)})`,
