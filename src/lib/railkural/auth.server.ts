@@ -132,6 +132,7 @@ export interface SanitizedSignOutResponse {
 export interface AuthProxyOptions {
   fetchImpl?: typeof fetch;
   now?: () => number;
+  requestBodyTimeoutMs?: number;
 }
 
 type RateBucket = {
@@ -953,7 +954,7 @@ export async function handleAuthProxyRequest(
       );
     }
 
-    const bodyResult = await readBoundedText(request, MAX_AUTH_REQUEST_BYTES);
+    const bodyResult = await readBoundedText(request, MAX_AUTH_REQUEST_BYTES, options?.requestBodyTimeoutMs);
     if (!bodyResult.ok) {
       return authJsonResponse(
         { error: bodyResult.error, code: bodyResult.code },
@@ -1087,7 +1088,7 @@ export async function handleAuthProxyRequest(
       );
     }
 
-    const bodyResult = await readBoundedText(request, MAX_AUTH_REQUEST_BYTES);
+    const bodyResult = await readBoundedText(request, MAX_AUTH_REQUEST_BYTES, options?.requestBodyTimeoutMs);
     if (!bodyResult.ok) {
       return authJsonResponse(
         { error: bodyResult.error, code: bodyResult.code },
@@ -1211,7 +1212,7 @@ export async function handleAuthProxyRequest(
       );
     }
 
-    const bodyResult = await readBoundedText(request, MAX_AUTH_REQUEST_BYTES);
+    const bodyResult = await readBoundedText(request, MAX_AUTH_REQUEST_BYTES, options?.requestBodyTimeoutMs);
     if (!bodyResult.ok) {
       return authJsonResponse(
         { error: bodyResult.error, code: bodyResult.code },
@@ -1394,7 +1395,7 @@ export async function handleAuthProxyRequest(
       );
     }
 
-    const bodyResult = await readBoundedText(request, MAX_AUTH_REQUEST_BYTES);
+    const bodyResult = await readBoundedText(request, MAX_AUTH_REQUEST_BYTES, options?.requestBodyTimeoutMs);
     if (!bodyResult.ok) {
       return authJsonResponse(
         { error: bodyResult.error, code: bodyResult.code },
@@ -1543,7 +1544,7 @@ export async function handleAuthProxyRequest(
       );
     }
 
-    const bodyResult = await readBoundedText(request, MAX_AUTH_REQUEST_BYTES);
+    const bodyResult = await readBoundedText(request, MAX_AUTH_REQUEST_BYTES, options?.requestBodyTimeoutMs);
     if (!bodyResult.ok) {
       return authJsonResponse(
         { error: bodyResult.error, code: bodyResult.code },
@@ -1722,7 +1723,7 @@ export async function handleAuthProxyRequest(
 
   // matched.path === "/sign-out"
   const rawContentType = request.headers.get("content-type");
-  const bodyResult = await readBoundedText(request, MAX_AUTH_REQUEST_BYTES);
+  const bodyResult = await readBoundedText(request, MAX_AUTH_REQUEST_BYTES, options?.requestBodyTimeoutMs);
   if (!bodyResult.ok) {
     return authJsonResponse({ error: bodyResult.error, code: bodyResult.code }, bodyResult.status);
   }
