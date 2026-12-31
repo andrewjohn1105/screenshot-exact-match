@@ -100,6 +100,24 @@ function StoreProbe() {
       >
         Save Custom Train
       </button>
+      <button
+        type="button"
+        onClick={() =>
+          store.saveCustomTrain({
+            number: "16902",
+            name: "Storage Failure Special",
+            origin: "Chennai Egmore",
+            destination: "Rameswaram",
+            via: [],
+            departs: "--:--",
+            arrives: "--:--",
+            platform: null,
+            coaches: [],
+          })
+        }
+      >
+        Save Custom Train With Storage Failure
+      </button>
       <button type="button" onClick={() => store.toggleFavouriteTrain("12635")}>
         Toggle Favourite
       </button>
@@ -190,6 +208,27 @@ describe("Phase 6 Step 1: Persistent local storage", () => {
     expect(screen.getByTestId("form-languages")).toHaveTextContent("ta,en");
     expect(screen.getByTestId("form-voice")).toHaveTextContent("female");
     expect(screen.getByTestId("form-play-ad")).toHaveTextContent("true");
+  });
+
+  it("does not add a custom train to live state when browser storage rejects the save", () => {
+    const originalSetItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (key, value) {
+      if (key === STORAGE_KEYS.customTrains) {
+        throw new DOMException("Storage quota exceeded", "QuotaExceededError");
+      }
+      return originalSetItem.call(this, key, value);
+    });
+
+    render(
+      <RailKuralProvider>
+        <StoreProbe />
+      </RailKuralProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Save Custom Train With Storage Failure" }));
+
+    expect(screen.getByTestId("custom-trains-count")).toHaveTextContent("0");
+    expect(window.localStorage.getItem(STORAGE_KEYS.customTrains)).toBeNull();
   });
 
   it("caps persisted announcement history at 50 entries", () => {
