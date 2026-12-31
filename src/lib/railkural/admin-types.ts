@@ -41,7 +41,7 @@ export const optionalSafeUrlSchema = z
   .transform((val) => (val === "" ? null : val));
 
 function isValidCalendarDatePrefix(value: string): boolean {
-  const match = /^(\\d{4})-(\\d{2})-(\\d{2})(?:$|[Tt ])/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:$|[Tt ])/.exec(value);
   if (!match) return false;
 
   const year = Number(match[1]);
