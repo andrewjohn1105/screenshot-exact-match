@@ -104,7 +104,7 @@ try {
 
   const autoCameraPage = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   await autoCameraPage.goto(new URL("/", baseUrl).href, { waitUntil: "domcontentloaded" });
-  const autoCameraToggle = autoCameraPage.getByRole("button", { name: "Auto" });
+  const autoCameraToggle = autoCameraPage.getByRole("button", { name: "Auto", exact: true });
   await autoCameraToggle.waitFor({ state: "visible", timeout: 10000 });
   if ((await autoCameraToggle.getAttribute("aria-pressed")) !== "true") {
     await autoCameraToggle.click();
