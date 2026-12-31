@@ -14,6 +14,7 @@ import {
 } from "@/lib/railkural/admin-client";
 import {
   announcementInputSchema,
+  toDateTimeLocalInputValue,
   type NoticeType,
   type WebsiteAnnouncementRecord,
 } from "@/lib/railkural/admin-types";
@@ -50,8 +51,8 @@ function recordToForm(notice: WebsiteAnnouncementRecord): NoticeFormState {
     title: notice.title,
     content: notice.content,
     noticeType: notice.noticeType,
-    startsAt: notice.startsAt ? notice.startsAt.slice(0, 16) : "",
-    endsAt: notice.endsAt ? notice.endsAt.slice(0, 16) : "",
+    startsAt: toDateTimeLocalInputValue(notice.startsAt),
+    endsAt: toDateTimeLocalInputValue(notice.endsAt),
     published: notice.published,
     dismissible: notice.dismissible,
   };
