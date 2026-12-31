@@ -41,14 +41,14 @@ The following distinctions remain important:
 ## Production and change control
 
 - Production is configured to auto-deploy from `phase-7-work`.
-- The last confirmed production deployment in the recorded evidence is commit `77eac7951c8c85a321dc9684f05bac25d5603089` (PR #37), reported live by Render.
-- PR #38 is a test/documentation-only draft targeting `phase-7-work`; it has not been merged or deployed.
-- No production secrets, configuration, database records, or billing settings were changed as part of this report.
-- No Sarvam provider requests were made during the recorded QA work; no provider usage was incurred.
+- The latest confirmed production deployment is commit `dabb46a7a75b323a2bec5d32575a41d3dd0c6a5c` (PR #38), deployed by Render as `dep-dcra476c6qcc73ef5e60`; Render reports the deployment `live`.
+- PR #38 was approved, squash-merged into `phase-7-work`, and automatically deployed. Its changes are QA tests and documentation only; no application runtime code was changed.
+- Post-deployment read-only checks confirm the service is not suspended and the latest error-level application-log query returned no entries.
+- No production secrets, configuration, database records, or billing settings were changed. No Sarvam provider requests were made during the recorded QA work; no provider usage was incurred.
 
 ## Release decision
 
-RailKural's tested core workflows are accepted by the user. Keep PR #38 as a draft until its final automated checks and review are complete. **Do not merge or deploy PR #38 without the user's explicit approval**, because the target branch auto-deploys to production.
+RailKural's tested core workflows are accepted by the user. PR #38 has now been explicitly approved, merged, and deployed. Further production changes still require the user's explicit approval because `phase-7-work` auto-deploys to production.
 
 This report does not claim exhaustive certification across all browsers, devices, GPU drivers, or authenticated production-admin operations. Any future production change should follow the same approval boundary and receive a post-deployment health check.
 
