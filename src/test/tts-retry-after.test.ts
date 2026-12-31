@@ -118,8 +118,8 @@ describe("Sarvam client rate-limit response handling", () => {
 
     const now = Date.now();
     const retryAt = new Date(now + 30_000).toUTCString();
-    const fetchMock = vi.fn(async () =>
-      new Response(
+    const fetchMock = vi.fn(async () => {
+      return new Response(
         JSON.stringify({
           error: "Voice service is temporarily busy. Please wait before trying again.",
           code: "SARVAM_RATE_LIMITED",
@@ -128,8 +128,8 @@ describe("Sarvam client rate-limit response handling", () => {
           status: 429,
           headers: { "Content-Type": "application/json", "Retry-After": retryAt },
         },
-      ),
-    );
+      );
+    });
 
     await expect(
       fetchSarvamSpeech({
