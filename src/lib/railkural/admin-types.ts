@@ -316,7 +316,7 @@ export function isAnnouncementActiveAt(
   }
   if (notice.endsAt) {
     const endMs = Date.parse(notice.endsAt);
-    if (Number.isFinite(endMs) && nowMs > endMs) return false;
+    if (Number.isFinite(endMs) && nowMs >= endMs) return false;
   }
   return true;
 }
