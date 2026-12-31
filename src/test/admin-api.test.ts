@@ -444,7 +444,7 @@ describe("Admin API handlers & public/private separation", () => {
 
     expect(isValidScheduleRange(startsAt, endsAt)).toBe(false);
     expect(isValidScheduleRange(startsAt, null)).toBe(true);
-    expect(isValidScheduleRange(startsAt, startsAt)).toBe(true);
+    expect(isValidScheduleRange(startsAt, startsAt)).toBe(false);
     expect(isValidScheduleRange(endsAt, startsAt)).toBe(true);
   });
 
