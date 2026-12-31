@@ -1586,7 +1586,10 @@ describe("Neon Auth proxy email verification OTP flow", () => {
       duplex: "half",
     } as RequestInit & { duplex: "half" });
 
-    const result = await handleAuthProxyRequest(request, { fetchImpl: vi.fn<typeof fetch>() });
+    const result = await handleAuthProxyRequest(request, {
+      fetchImpl: vi.fn<typeof fetch>(),
+      requestBodyTimeoutMs: 10,
+    });
     expect(result.status).toBe(408);
     expect(await result.json()).toMatchObject({ code: "AUTH_REQUEST_TIMEOUT" });
     expect(cancelled).toBe(true);
