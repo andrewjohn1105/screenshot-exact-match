@@ -116,3 +116,14 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [x] Read-only recent error-level log query returned no entries.
 - [ ] A recent request-log query for `/` returned no entries, so this check did not independently verify a successful HTTP request to the public host. The web inspection service also could not access the host. Treat Render's `live` deployment state as confirmed, but public end-to-end reachability as not independently verified here.
 - [ ] Real-device and user-session acceptance checks remain open as listed above.
+
+## Follow-up acceptance evidence — PR #38 (not merged)
+
+- [x] Extended Chromium smoke check verifies the service worker serves the cached `/audio/TRAN.mp3` intro chime while offline, including a valid HTTP 206 byte-range response for the requested 32 bytes.
+- [x] Browser smoke run [52983157636](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52983157636) passed. Its log confirms cached Preferences offline, cached intro-chime byte-range playback offline, reconnection, and the simulated WebGL-unavailable 2.5D fallback. Evidence artifact: [18338000188](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52983157636/artifacts/18338000188).
+- [x] CI run [52983164206](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52983164206) passed: 32 test files, 296 tests, production build passed, ESLint 0 errors and 10 warnings.
+- [x] Manual user confirmation: Tamil, Hindi, and English announcement playback works; the Tamil voice sounds natural.
+- [ ] Real GPU-powered Three.js rendering and context-loss recovery still require a GPU-enabled physical browser/device check.
+- [ ] PWA installation/update and actual installed-app offline audio playback still require a supported physical device/browser check.
+- [ ] Authenticated admin workflows remain unverified; no production credentials or admin data were accessed.
+- [ ] PR #38 remains a draft targeting `phase-7-work`; its changes are test/documentation-only and have not been merged or deployed.
