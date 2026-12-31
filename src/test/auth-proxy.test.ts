@@ -1594,5 +1594,4 @@ describe("Neon Auth proxy email verification OTP flow", () => {
     expect(await result.json()).toMatchObject({ code: "AUTH_REQUEST_TIMEOUT" });
     expect(cancelled).toBe(true);
   });
-
 });
