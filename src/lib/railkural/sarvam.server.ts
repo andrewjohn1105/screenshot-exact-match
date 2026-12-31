@@ -593,9 +593,22 @@ function resolveModelAndSpeaker(
   };
 }
 
-function decodeBase64Audio(base64: string): Uint8Array {
-  const cleaned = base64.includes(",") ? (base64.split(",").pop() ?? "") : base64;
-  return Uint8Array.from(Buffer.from(cleaned.trim(), "base64"));
+function decodeBase64Audio(base64: string): Uint8Array | null {
+  const cleaned = (base64.includes(",") ? (base64.split(",").pop() ?? "") : base64).trim();
+  // Buffer.from(..., "base64") silently ignores invalid characters and partial padding.
+  // Require canonical RFC 4648 base64 so truncated/corrupt provider responses fail closed.
+  if (
+    !cleaned ||
+    cleaned.length % 4 !== 0 ||
+    !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(cleaned)
+  ) {
+    return null;
+  }
+  const decoded = Uint8Array.from(Buffer.from(cleaned, "base64"));
+  if (decoded.byteLength === 0 || Buffer.from(decoded).toString("base64") !== cleaned) {
+    return null;
+  }
+  return decoded;
 }
 
 async function extractSafeUpstreamErrorInfo(
@@ -933,7 +946,7 @@ export async function synthesizeSarvamSpeech(
     }
 
     const audio = decodeBase64Audio(payload.audios[0]);
-    if (audio.byteLength === 0) {
+    if (!audio) {
       serverDiagnostics.upstreamFailures += 1;
       throw new SarvamUpstreamError("Sarvam TTS returned invalid base64 audio.", 502);
     }
