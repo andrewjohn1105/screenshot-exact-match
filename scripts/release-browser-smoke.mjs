@@ -34,9 +34,7 @@ try {
       waitUntil: "domcontentloaded",
     });
     if (!response || response.status() < 200 || response.status() >= 300) {
-      failures.push(
-        `${route}: expected HTTP 2xx, received ${response?.status() ?? "no response"}`,
-      );
+      failures.push(`${route}: expected HTTP 2xx, received ${response?.status() ?? "no response"}`);
       continue;
     }
     await page.locator("body").waitFor({ state: "visible" });
