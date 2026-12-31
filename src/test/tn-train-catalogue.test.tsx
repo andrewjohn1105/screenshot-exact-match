@@ -207,6 +207,76 @@ describe("Stage 5 – Tamil Nadu Train Catalogue", () => {
     expect(screen.getByTestId("add-train-error")).toHaveTextContent(/reserved/i);
   });
 
+  it("rejects custom train numbers already used by published administrator trains", async () => {
+    const publishedTrain = {
+      number: "22999",
+      name: "Coastal Express",
+      origin: "Chennai",
+      destination: "Nagercoil",
+      via: ["Madurai"],
+      departs: "--:--",
+      arrives: "--:--",
+      platform: null,
+      coaches: [],
+    };
+    const existingCustom = {
+      number: "16901",
+      name: "My Local Special",
+      origin: "Chennai",
+      destination: "Salem",
+      via: [],
+      departs: "--:--",
+      arrives: "--:--",
+      platform: null,
+      coaches: [],
+    };
+    window.localStorage.setItem(STORAGE_KEYS.customTrains, JSON.stringify([existingCustom]));
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          configured: true,
+          adsEnabled: false,
+          settings: {
+            ...DEFAULT_PUBLIC_SETTINGS,
+            features: { ...DEFAULT_FEATURE_FLAGS },
+          },
+          trains: [publishedTrain],
+          announcements: [],
+          fetchedAt: new Date().toISOString(),
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    render(
+      <PublicConfigProvider>
+        <RailKuralProvider>
+          <TrainDatabase />
+        </RailKuralProvider>
+      </PublicConfigProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/19 built-in · 1 published/i)).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText("Train number"), { target: { value: "22999" } });
+    fireEvent.change(screen.getByLabelText("Train name"), { target: { value: "Duplicate Coastal" } });
+    fireEvent.change(screen.getByLabelText("Origin station"), { target: { value: "Chennai" } });
+    fireEvent.change(screen.getByLabelText("Destination station"), { target: { value: "Nagercoil" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save train/i }));
+    expect(screen.getByTestId("add-train-error")).toHaveTextContent(/administrator-published/i);
+
+    fireEvent.click(screen.getByTestId("edit-train-16901"));
+    const editForm = screen.getByTestId("edit-form-16901");
+    fireEvent.change(within(editForm).getByLabelText("Edit train number"), {
+      target: { value: "22999" },
+    });
+    fireEvent.click(within(editForm).getByRole("button", { name: /Save changes/i }));
+    expect(screen.getByTestId("edit-train-error")).toHaveTextContent(/administrator-published/i);
+    expect(screen.getByText("My Local Special")).toBeInTheDocument();
+  });
+
   it("renders Quick Picks and ControlPanel for all 19 built-in catalogue trains without PF null", () => {
     const { container } = render(
       <RailKuralProvider>
