@@ -421,7 +421,7 @@ function mapActivityRow(row: SqlRow): AdminActivityLogRecord {
   };
 }
 
-// Executes the resource mutation and audit insert as one atomic PostgreSQL statement.
+// Keeps each resource mutation and its audit insert in one atomic PostgreSQL statement.
 async function execWithActivityLog(
   exec: SqlExecutor,
   mutationSql: string,
