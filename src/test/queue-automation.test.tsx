@@ -290,6 +290,32 @@ describe("Phase 6 Step 6 — Announcement Queue, Scheduling, Repeats & Workflows
     vi.restoreAllMocks();
   });
 
+  it("keeps queue changes in memory and warns when browser storage rejects persistence", () => {
+    const originalSetItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (key, value) {
+      if (key === STORAGE_KEYS.queue) {
+        throw new DOMException("Storage quota exceeded", "QuotaExceededError");
+      }
+      return originalSetItem.call(this, key, value);
+    });
+
+    let storeApi!: ReturnType<typeof useRailKural>;
+    render(
+      <RailKuralProvider>
+        <StoreHarness onReady={(store) => (storeApi = store)} />
+      </RailKuralProvider>,
+    );
+
+    let result!: ReturnType<typeof storeApi.enqueueForm>;
+    act(() => {
+      result = storeApi.enqueueForm(DEFAULT_FORM);
+    });
+
+    expect(result.ok).toBe(true);
+    expect(storeApi.queue).toHaveLength(1);
+    expect(window.localStorage.getItem(STORAGE_KEYS.queue)).toBeNull();
+  });
+
   it("validates local date+time strictly without silent calendar rollover, validates repeat bounds, and builds workflow stages", () => {
     expect(parseLocalDateTimeInput("2027-02-30T10:30")).toBeNull();
     expect(parseLocalDateTimeInput("not-a-date")).toBeNull();
