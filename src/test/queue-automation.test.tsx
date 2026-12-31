@@ -4,6 +4,16 @@ import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const mockToastError = vi.hoisted(() => vi.fn());
+
+vi.mock("sonner", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("sonner")>();
+  return {
+    ...actual,
+    toast: { ...actual.toast, error: mockToastError },
+  };
+});
+
 const mockNavigate = vi.fn(async () => {});
 
 vi.mock("@tanstack/react-router", async () => {
@@ -278,6 +288,7 @@ function StoreHarness({ onReady }: { onReady: (store: ReturnType<typeof useRailK
 describe("Phase 6 Step 6 — Announcement Queue, Scheduling, Repeats & Workflows", () => {
   beforeEach(() => {
     window.localStorage.clear();
+    mockToastError.mockClear();
     mockNavigate.mockClear();
     MockHtmlAudio.reset();
     vi.stubGlobal("Audio", MockHtmlAudio);
@@ -288,6 +299,42 @@ describe("Phase 6 Step 6 — Announcement Queue, Scheduling, Repeats & Workflows
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it("keeps queue changes in memory and warns when browser storage rejects persistence", () => {
+    const originalSetItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (key, value) {
+      if (key === STORAGE_KEYS.queue) {
+        throw new DOMException("Storage quota exceeded", "QuotaExceededError");
+      }
+      return originalSetItem.call(this, key, value);
+    });
+
+    let storeApi!: ReturnType<typeof useRailKural>;
+    render(
+      <RailKuralProvider>
+        <StoreHarness onReady={(store) => (storeApi = store)} />
+      </RailKuralProvider>,
+    );
+
+    let enqueueOk = false;
+    act(() => {
+      enqueueOk = storeApi.enqueueForm(DEFAULT_FORM).ok;
+    });
+
+    expect(enqueueOk).toBe(true);
+    expect(mockToastError).toHaveBeenCalledWith(
+      "Queue changes are available for this visit, but browser storage could not save them. They may be lost after a refresh.",
+      { duration: 8000 },
+    );
+    expect(mockToastError).toHaveBeenCalledTimes(1);
+    expect(storeApi.queue).toHaveLength(1);
+    act(() => {
+      storeApi.enqueueForm(DEFAULT_FORM);
+    });
+    expect(storeApi.queue).toHaveLength(2);
+    expect(mockToastError).toHaveBeenCalledTimes(1);
+    expect(window.localStorage.getItem(STORAGE_KEYS.queue)).toBeNull();
   });
 
   it("validates local date+time strictly without silent calendar rollover, validates repeat bounds, and builds workflow stages", () => {
