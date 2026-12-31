@@ -160,6 +160,7 @@ describe("Admin Dashboard UI & Public Integration", () => {
                 ...DEFAULT_PUBLIC_SETTINGS,
                 features: { ...DEFAULT_FEATURE_FLAGS },
                 updatedBy: MOCK_USER.email,
+                version: 1,
               },
             }),
             { status: 200, headers: { "Content-Type": "application/json" } },
