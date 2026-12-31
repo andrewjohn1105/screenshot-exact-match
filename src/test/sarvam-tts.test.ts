@@ -212,4 +212,26 @@ describe("Sarvam server TTS endpoint", () => {
       expect(sentPayload["temperature"]).toBe(0.4);
     }
   });
+  it("rejects malformed or non-canonical upstream base64 instead of returning silently corrupted audio", async () => {
+    for (const malformedAudio of ["%%%not-base64%%%", "QUJD$", "QUJD=", "A", ""]) {
+      const fetchMock = vi.fn(async () =>
+        new Response(JSON.stringify({ audios: [malformedAudio] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      ) as unknown as typeof fetch;
+
+      const response = await handleTtsPostRequest(
+        makeTtsRequest({ text: "Test announcement", languageCode: "en-IN" }),
+        { env: { SARVAM_API_KEY: "test-secret" }, fetchImpl: fetchMock },
+      );
+
+      expect(response.status).toBe(502);
+      expect(await response.json()).toMatchObject({
+        code: "SARVAM_UPSTREAM_ERROR",
+        error: "Sarvam TTS returned invalid base64 audio.",
+      });
+    }
+  });
+
 });
