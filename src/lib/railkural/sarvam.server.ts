@@ -612,7 +612,6 @@ function decodeBase64Audio(base64: string): Uint8Array | null {
   return decoded;
 }
 
-
 async function readBoundedUpstreamJson(response: Response): Promise<unknown> {
   const contentLength = response.headers.get("content-length");
   if (contentLength) {
