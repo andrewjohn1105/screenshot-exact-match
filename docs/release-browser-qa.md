@@ -6,7 +6,7 @@
 
 Latest detailed automated browser evidence is from PR #35 head commit `8483f8d015417989b187a44d60936fc08a6b3f08`. CI run [52973209126](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52973209126) passed (32 test files, 296 tests; production build passed; ESLint 0 errors and 10 warnings). Chromium run [52973209103](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52973209103) passed public-route, preference, camera, Train Finder, PWA offline-and-reconnect, simulated unauthenticated admin-boundary, and simulated WebGL-fallback checks. The same tested tree was squash-merged as `2dfce58f9127da5fa7f20583cf3e03d772f4120f`; post-merge CI also passed.
 
-- [x] Latest browser smoke script commit tested: `60be10d2386b67f2c862f698256480287faa3b35`.
+- [x] Latest browser smoke run for PR #35 tested the final candidate tree at `8483f8d015417989b187a44d60936fc08a6b3f08`.
 - [x] Browser: Chromium installed by Playwright 1.58.2.
 - [x] Runner: GitHub Actions Ubuntu 24.04 (Linux).
 - [x] Production-mode bundle built and local production server started successfully in CI.
@@ -18,7 +18,7 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [x] Preferences interaction: the Announcement Intro Sound switch changed state and retained the selected value after a reload (verified against browser storage after React hydration).
 - [x] Station simulation controls: all five manual camera buttons selected their corresponding UI state.
 - [x] Train Finder interaction: searching for sample train 12631 isolated the matching record; clearing the search restored the catalogue.
-- [x] Five screenshots and the interactive smoke log uploaded as artifact: [Latest Chromium smoke run and evidence](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52968891932/artifacts/18332046033) (available for 7 days from 2026-12-31).
+- [x] Five screenshots and the interactive smoke log uploaded as artifact: [Latest Chromium smoke run and evidence](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52973209103/artifacts/18333033891) (available for a limited retention period from 2026-12-31).
 - [x] Manual visual inspection of all five screenshot captures (homepage desktop/mobile, Contact mobile, Train Finder mobile, and Preferences mobile); no obvious clipping or overlapping layout issue was observed in these captures.
 - [ ] Manual inspection of remaining interactive controls.
 - [x] PWA browser check: service worker registered and activated; cached Preferences loaded with networking disabled; the homepage loaded successfully after connectivity was restored.
