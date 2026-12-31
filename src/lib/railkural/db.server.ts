@@ -36,6 +36,7 @@ export type DatabaseErrorCode =
   | "DUPLICATE_TRAIN_NUMBER"
   | "NOT_FOUND"
   | "INVALID_ID"
+  | "INVALID_SCHEDULE_RANGE"
   | "CONFLICT"
   | "DATABASE_ERROR";
 
@@ -78,6 +79,29 @@ export function isDatabaseConfigured(): boolean {
 
 export function isValidUuid(id: string): boolean {
   return UUID_RE.test(id.trim());
+}
+
+export function isValidScheduleRange(
+  startsAt: string | null | undefined,
+  endsAt: string | null | undefined,
+): boolean {
+  if (!startsAt || !endsAt) return true;
+  const startMs = Date.parse(startsAt);
+  const endMs = Date.parse(endsAt);
+  return Number.isFinite(startMs) && Number.isFinite(endMs) && startMs < endMs;
+}
+
+function assertValidScheduleRange(
+  startsAt: string | null | undefined,
+  endsAt: string | null | undefined,
+): void {
+  if (!isValidScheduleRange(startsAt, endsAt)) {
+    throw new DatabaseError(
+      "End date/time must be after the start date/time.",
+      "INVALID_SCHEDULE_RANGE",
+      400,
+    );
+  }
 }
 
 function getSqlExecutor(): SqlExecutor {
@@ -784,6 +808,7 @@ export async function createAdvertisement(
   input: AdvertisementInput,
   actorEmail: string,
 ): Promise<AdvertisementRecord> {
+  assertValidScheduleRange(input.startsAt, input.endsAt);
   await ensureAdminSchema();
   const exec = getSqlExecutor();
   try {
@@ -863,6 +888,12 @@ export async function updateAdvertisement(
            enabled = CASE WHEN $29 THEN $30 ELSE enabled END,
            updated_at = NOW()
        WHERE id = $31
+         AND (
+           CASE WHEN $25 THEN $26::timestamptz ELSE starts_at END IS NULL
+           OR CASE WHEN $27 THEN $28::timestamptz ELSE ends_at END IS NULL
+           OR CASE WHEN $25 THEN $26::timestamptz ELSE starts_at END
+              < CASE WHEN $27 THEN $28::timestamptz ELSE ends_at END
+         )
        RETURNING id, title, format, status, content_text, image_url, click_url, placement,
                  scroll_speed, dismissible, display_frequency, display_duration_sec,
                  priority, starts_at, ends_at, enabled, created_at, updated_at`,
@@ -891,7 +922,17 @@ export async function updateAdvertisement(
       "'Updated ' || changed.format || ' campaign ' || changed.title || ' (' || changed.status || ').'",
     );
     const updated = updatedRows[0];
-    if (!updated) throw new DatabaseError("Advertisement not found.", "NOT_FOUND", 404);
+    if (!updated) {
+      const existing = await exec("SELECT id FROM advertisements WHERE id = $1", [id]);
+      if (existing.length > 0) {
+        throw new DatabaseError(
+          "End date/time must be after the start date/time.",
+          "INVALID_SCHEDULE_RANGE",
+          400,
+        );
+      }
+      throw new DatabaseError("Advertisement not found.", "NOT_FOUND", 404);
+    }
     return mapAdRow(updated);
   } catch (err) {
     wrapDatabaseError(err);
@@ -976,6 +1017,7 @@ export async function createAnnouncement(
   input: WebsiteAnnouncementInput,
   actorEmail: string,
 ): Promise<WebsiteAnnouncementRecord> {
+  assertValidScheduleRange(input.startsAt, input.endsAt);
   await ensureAdminSchema();
   const exec = getSqlExecutor();
   try {
@@ -1034,6 +1076,12 @@ export async function updateAnnouncement(
            dismissible = CASE WHEN $13 THEN $14 ELSE dismissible END,
            updated_at = NOW()
        WHERE id = $15
+         AND (
+           CASE WHEN $7 THEN $8::timestamptz ELSE starts_at END IS NULL
+           OR CASE WHEN $9 THEN $10::timestamptz ELSE ends_at END IS NULL
+           OR CASE WHEN $7 THEN $8::timestamptz ELSE starts_at END
+              < CASE WHEN $9 THEN $10::timestamptz ELSE ends_at END
+         )
        RETURNING id, title, content, notice_type, starts_at, ends_at, published,
                  dismissible, created_at, updated_at`,
       [
@@ -1053,7 +1101,17 @@ export async function updateAnnouncement(
       "'Updated website notice ' || changed.title || ' (' || CASE WHEN changed.published THEN 'published' ELSE 'draft' END || ').'",
     );
     const updated = updatedRows[0];
-    if (!updated) throw new DatabaseError("Announcement not found.", "NOT_FOUND", 404);
+    if (!updated) {
+      const existing = await exec("SELECT id FROM website_announcements WHERE id = $1", [id]);
+      if (existing.length > 0) {
+        throw new DatabaseError(
+          "End date/time must be after the start date/time.",
+          "INVALID_SCHEDULE_RANGE",
+          400,
+        );
+      }
+      throw new DatabaseError("Announcement not found.", "NOT_FOUND", 404);
+    }
     return mapAnnouncementRow(updated);
   } catch (err) {
     wrapDatabaseError(err);
@@ -1187,6 +1245,7 @@ export const dbErrorCodeSchema = z.enum([
   "DUPLICATE_TRAIN_NUMBER",
   "NOT_FOUND",
   "INVALID_ID",
+  "INVALID_SCHEDULE_RANGE",
   "CONFLICT",
   "DATABASE_ERROR",
 ]);
