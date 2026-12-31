@@ -1,6 +1,9 @@
 name: RailKural browser smoke
 
 on:
+  push:
+    branches:
+      - "integration/**"
   pull_request:
     branches:
       - phase-7-work
