@@ -236,7 +236,13 @@ export async function readAdminJsonBody(
     };
   } finally {
     if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
-    reader.releaseLock();
+    // A timed-out read may still be settling after cancellation. Do not let
+    // releaseLock throw and mask the intended 408 response.
+    try {
+      reader.releaseLock();
+    } catch {
+      // The stream reader remains locked only while its pending read settles.
+    }
   }
 
   const merged = new Uint8Array(total);
