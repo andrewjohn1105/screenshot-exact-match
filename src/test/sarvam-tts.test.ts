@@ -229,7 +229,7 @@ describe("Sarvam server TTS endpoint", () => {
       expect(response.status).toBe(502);
       expect(await response.json()).toMatchObject({
         code: "SARVAM_UPSTREAM_ERROR",
-        error: "Sarvam TTS returned invalid base64 audio.",
+        error: "Sarvam TTS returned an invalid or empty audio payload.",
       });
     }
   });
