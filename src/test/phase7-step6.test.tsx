@@ -23,7 +23,7 @@ import {
 import { RailKuralProvider, useRailKural } from "@/lib/railkural/store";
 import type { AnnouncementForm, AnnouncementType, HistoryEntry } from "@/lib/railkural/types";
 
-function makeFakeIdb(): IDBFactory {
+function makeFakeIdb(onReadTransactionComplete?: () => void): IDBFactory {
   const storeMap = new Map<string, unknown>();
   return {
     cmp: (a: unknown, b: unknown) => (a === b ? 0 : String(a) < String(b) ? -1 : 1),
@@ -34,6 +34,7 @@ function makeFakeIdb(): IDBFactory {
         objectStoreNames: { contains: () => true },
         close: vi.fn(),
         transaction: () => {
+          let hasRead = false;
           const tx = {
             oncomplete: null as (() => void) | null,
             objectStore: () => ({
@@ -48,6 +49,7 @@ function makeFakeIdb(): IDBFactory {
                 return req;
               },
               get: (k: string) => {
+                hasRead = true;
                 const req = {
                   result: undefined as unknown,
                   onsuccess: null as (() => void) | null,
@@ -76,7 +78,10 @@ function makeFakeIdb(): IDBFactory {
               },
             }),
           };
-          setTimeout(() => tx.oncomplete?.(), 5);
+          setTimeout(() => {
+            tx.oncomplete?.();
+            if (hasRead) onReadTransactionComplete?.();
+          }, 5);
           return tx as unknown as IDBTransaction;
         },
       };
@@ -650,7 +655,10 @@ describe("Phase 7 Step 6 – Indian Station Pronunciation Engine", () => {
   });
 
   it("9. Produces identical cache keys for equivalent aliases, reuses IndexedDB cache, and preserves shared cancellation", async () => {
-    (globalThis as { indexedDB?: IDBFactory }).indexedDB = makeFakeIdb();
+    let completedCacheReads = 0;
+    (globalThis as { indexedDB?: IDBFactory }).indexedDB = makeFakeIdb(() => {
+      completedCacheReads += 1;
+    });
     const networkMock = vi.fn(async () => makeFakeAudioResponse()) as unknown as typeof fetch;
 
     const first = await fetchSarvamSpeech({
@@ -689,7 +697,9 @@ describe("Phase 7 Step 6 – Indian Station Pronunciation Engine", () => {
     expect(central.cacheKey).not.toBe(first.cacheKey);
     expect(await getCachedAudio(central.cacheKey!)).not.toBeNull();
 
-    // Shared in-flight cancellation: aborting caller A does not fail caller B
+    // Shared in-flight cancellation: wait for both IndexedDB reads to finish so
+    // caller B has reached the in-flight request before caller A is aborted.
+    const cacheReadBaseline = completedCacheReads;
     const controllerA = new AbortController();
     let callCount = 0;
     let resolveSecond!: (res: Response) => void;
@@ -726,6 +736,7 @@ describe("Phase 7 Step 6 – Indian Station Pronunciation Engine", () => {
     });
 
     await waitFor(() => expect(slowFetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(completedCacheReads).toBe(cacheReadBaseline + 2));
     controllerA.abort();
     await expect(callA).rejects.toMatchObject({ name: "AbortError" });
 
