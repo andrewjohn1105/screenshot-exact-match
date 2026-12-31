@@ -581,33 +581,51 @@ export async function updateTrain(
   await ensureAdminSchema();
   const exec = getSqlExecutor();
   try {
-    // Read only to retain the established publish/unpublish audit action label.
-    const existingRows = await exec("SELECT status FROM trains WHERE id = $1", [id]);
-    if (!existingRows[0]) throw new DatabaseError("Train not found.", "NOT_FOUND", 404);
-    const action =
-      (patch.status === undefined ? null : patch.status) && patch.status !== existingRows[0].status
-        ? patch.status === "published"
-          ? "train.published"
-          : "train.unpublished"
-        : "train.updated";
+    // Lock and capture the previous status in the same statement as the update.
+    // This keeps the audit action accurate when two admins change status concurrently.
     // prettier-ignore
-    const updatedRows = await execWithActivityLog(
-      exec,
-      `UPDATE trains
-       SET train_number = CASE WHEN $1 THEN $2 ELSE train_number END,
-           name = CASE WHEN $3 THEN $4 ELSE name END,
-           origin = CASE WHEN $5 THEN $6 ELSE origin END,
-           destination = CASE WHEN $7 THEN $8 ELSE destination END,
-           via = CASE WHEN $9 THEN $10::jsonb ELSE via END,
-           departs = CASE WHEN $11 THEN $12 ELSE departs END,
-           arrives = CASE WHEN $13 THEN $14 ELSE arrives END,
-           platform = CASE WHEN $15 THEN $16 ELSE platform END,
-           coaches = CASE WHEN $17 THEN $18::jsonb ELSE coaches END,
-           status = CASE WHEN $19 THEN $20 ELSE status END,
-           updated_at = NOW()
-       WHERE id = $21
-       RETURNING id, train_number, name, origin, destination, via, departs, arrives,
-                 platform, coaches, status, created_at, updated_at`,
+    const updatedRows = await exec(
+      `WITH prior AS MATERIALIZED (
+         SELECT status FROM trains WHERE id = $21 FOR UPDATE
+       ),
+       changed AS (
+         UPDATE trains AS train
+         SET train_number = CASE WHEN $1 THEN $2 ELSE train.train_number END,
+             name = CASE WHEN $3 THEN $4 ELSE train.name END,
+             origin = CASE WHEN $5 THEN $6 ELSE train.origin END,
+             destination = CASE WHEN $7 THEN $8 ELSE train.destination END,
+             via = CASE WHEN $9 THEN $10::jsonb ELSE train.via END,
+             departs = CASE WHEN $11 THEN $12 ELSE train.departs END,
+             arrives = CASE WHEN $13 THEN $14 ELSE train.arrives END,
+             platform = CASE WHEN $15 THEN $16 ELSE train.platform END,
+             coaches = CASE WHEN $17 THEN $18::jsonb ELSE train.coaches END,
+             status = CASE WHEN $19 THEN $20 ELSE train.status END,
+             updated_at = NOW()
+         FROM prior
+         WHERE train.id = $21
+         RETURNING train.id, train.train_number, train.name, train.origin, train.destination,
+                   train.via, train.departs, train.arrives, train.platform, train.coaches,
+                   train.status, train.created_at, train.updated_at, prior.status AS previous_status
+       ),
+       logged AS (
+         INSERT INTO admin_activity_logs (actor_email, action, resource_type, resource_id, summary)
+         SELECT
+           $22,
+           CASE
+             WHEN $19 AND changed.previous_status IS DISTINCT FROM changed.status
+               THEN CASE WHEN changed.status = 'published' THEN 'train.published' ELSE 'train.unpublished' END
+             ELSE 'train.updated'
+           END,
+           'train',
+           changed.id::text,
+           'Updated train ' || changed.train_number || ' – ' || changed.name || ' (' || changed.status || ').'
+         FROM changed
+         RETURNING id
+       )
+       SELECT changed.id, changed.train_number, changed.name, changed.origin, changed.destination,
+              changed.via, changed.departs, changed.arrives, changed.platform, changed.coaches,
+              changed.status, changed.created_at, changed.updated_at
+       FROM changed CROSS JOIN logged`,
       [
         patch.number !== undefined, (patch.number === undefined ? null : patch.number),
         patch.name !== undefined, (patch.name === undefined ? null : patch.name),
@@ -620,12 +638,8 @@ export async function updateTrain(
         patch.coaches !== undefined, patch.coaches === undefined ? null : JSON.stringify(patch.coaches),
         patch.status !== undefined, (patch.status === undefined ? null : patch.status),
         id,
+        actorEmail.slice(0, 254),
       ],
-      actorEmail,
-      action,
-      "train",
-      "changed.id::text",
-      "'Updated train ' || changed.train_number || ' – ' || changed.name || ' (' || changed.status || ').'",
     );
     const updated = updatedRows[0];
     if (!updated) throw new DatabaseError("Train not found.", "NOT_FOUND", 404);
