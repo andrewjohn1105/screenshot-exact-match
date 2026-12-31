@@ -710,11 +710,21 @@ async function extractSafeUpstreamErrorInfo(
   }
 }
 
-function parseRetryAfterSeconds(headerValue: string | null): number {
+export function parseRetryAfterSeconds(headerValue: string | null, nowMs = Date.now()): number {
   if (!headerValue) return 5;
-  const parsed = Number(headerValue.trim());
-  if (!Number.isFinite(parsed) || parsed <= 0) return 5;
-  return Math.max(1, Math.min(120, Math.ceil(parsed)));
+  if (!headerValue.trim()) return 5;
+  const trimmed = headerValue.trim();
+  const parsedSeconds = Number(trimmed);
+  if (Number.isFinite(parsedSeconds) && parsedSeconds > 0) {
+    return Math.max(1, Math.min(120, Math.ceil(parsedSeconds)));
+  }
+
+  // HTTP also permits an absolute date in Retry-After.
+  const retryAtMs = Date.parse(trimmed);
+  if (!Number.isFinite(retryAtMs)) return 5;
+  const waitSeconds = Math.ceil((retryAtMs - nowMs) / 1000);
+  if (waitSeconds <= 0) return 1;
+  return Math.max(1, Math.min(120, waitSeconds));
 }
 
 function fingerprintSecret(secret: string): string {
