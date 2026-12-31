@@ -9,8 +9,17 @@ const { chromium } = await import(pathToFileURL(join(playwrightPackage, "index.m
 
 const baseUrl = process.env.RAILKURAL_BASE_URL ?? "http://127.0.0.1:3000";
 const routes = [
-  "/", "/about", "/contact", "/disclaimer", "/history", "/preferences",
-  "/queue", "/quick-picks", "/requests", "/templates", "/train-finder",
+  "/",
+  "/about",
+  "/contact",
+  "/disclaimer",
+  "/history",
+  "/preferences",
+  "/queue",
+  "/quick-picks",
+  "/requests",
+  "/templates",
+  "/train-finder",
 ];
 const failures = [];
 const diagnostics = [];
@@ -21,9 +30,13 @@ page.on("pageerror", (error) => failures.push(`Uncaught browser error: ${error.m
 
 try {
   for (const route of routes) {
-    const response = await page.goto(new URL(route, baseUrl).href, { waitUntil: "domcontentloaded" });
+    const response = await page.goto(new URL(route, baseUrl).href, {
+      waitUntil: "domcontentloaded",
+    });
     if (!response || response.status() < 200 || response.status() >= 300) {
-      failures.push(`${route}: expected HTTP 2xx, received ${response?.status() ?? "no response"}`);
+      failures.push(
+        `${route}: expected HTTP 2xx, received ${response?.status() ?? "no response"}`,
+      );
       continue;
     }
     await page.locator("body").waitFor({ state: "visible" });
@@ -34,13 +47,17 @@ try {
       document: document.documentElement.scrollWidth,
     }));
     if (dimensions.document > dimensions.viewport + 1) {
-      diagnostics.push(`${route}: horizontal overflow (${dimensions.document}px > ${dimensions.viewport}px)`);
+      diagnostics.push(
+        `${route}: horizontal overflow (${dimensions.document}px > ${dimensions.viewport}px)`,
+      );
     }
     console.log(`PASS route ${route} HTTP ${response.status()} body=${bodyText.length} chars`);
   }
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(new URL("/preferences", baseUrl).href, { waitUntil: "domcontentloaded" });
+  await page.goto(new URL("/preferences", baseUrl).href, {
+    waitUntil: "domcontentloaded",
+  });
   const introSwitch = page.locator("#pref-intro-sound");
   await introSwitch.waitFor({ state: "visible" });
   const initial = await introSwitch.getAttribute("aria-checked");
@@ -49,10 +66,14 @@ try {
   } else {
     await introSwitch.click();
     const toggled = await introSwitch.getAttribute("aria-checked");
-    if (toggled === initial) failures.push("Preferences: intro sound switch did not change state after click");
+    if (toggled === initial) {
+      failures.push("Preferences: intro sound switch did not change state after click");
+    }
     await page.reload({ waitUntil: "domcontentloaded" });
     const persisted = await page.locator("#pref-intro-sound").getAttribute("aria-checked");
-    if (persisted !== toggled) failures.push("Preferences: intro sound switch state did not persist after reload");
+    if (persisted !== toggled) {
+      failures.push("Preferences: intro sound switch state did not persist after reload");
+    }
     await page.locator("#pref-intro-sound").click();
     console.log("PASS preferences: intro sound toggle changes and persists after reload");
   }
