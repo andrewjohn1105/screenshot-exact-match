@@ -1,6 +1,6 @@
 # RailKural Release Browser QA Checklist
 
-**Status:** Partially executed. Automated CI and Chromium route/render/interaction checks have passed on the previous candidate. This branch adds a simulated WebGL-unavailable fallback check; its result is pending CI. Real audio output, real GPU/WebGL animation, PWA installation/update, admin workflows, and remaining manual checks are still outstanding. This checklist is not fully signed off.
+**Status:** Partially executed. The current branch's Chromium smoke run passed, including a simulated WebGL-unavailable fallback assertion. The overall CI run's build and all 296 tests passed; lint initially failed on two formatting-only issues in the new smoke script, which have been corrected and are being rechecked. Real audio output, real GPU/WebGL animation, PWA installation/update, admin workflows, and remaining manual checks are still outstanding. This checklist is not fully signed off.
 
 ## Completed automated browser evidence
 
@@ -63,7 +63,7 @@ Latest completed evidence is for release candidate commit `63f40b20455963ab86a50
 - [ ] Confirm the train animation starts and continues without freezing.
 - [ ] Exercise all five camera views and automatic camera cycling.
 - [ ] Confirm LED boards stay synchronized with the selected announcement and render Tamil, Hindi, and English legibly.
-- [ ] Test with WebGL deliberately lost in a real GPU-enabled browser; confirm fallback and page usability.\n- [ ] CI-only simulated capability check: block WebGL context creation before page load and assert the 2.5D fallback becomes visible. This verifies fallback selection, not real GPU rendering or context-loss recovery; result pending.
+- [ ] Test with WebGL deliberately lost in a real GPU-enabled browser; confirm fallback and page usability.\n- [x] CI-only simulated capability check: block WebGL context creation before page load and assert the 2.5D fallback becomes visible. Chromium run `52965858138` passed this assertion. This verifies fallback selection, not real GPU rendering or context-loss recovery.
 - [ ] Check browser console for WebGL, font-loading, and unhandled runtime errors.
 
 ## Queue, persistence, and scheduling
