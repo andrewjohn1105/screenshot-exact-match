@@ -1429,12 +1429,6 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
         current.trainNumber === cleanOriginal ? applySampleTrain(current, normalized) : current,
       );
 
-      if (!persistedOk) {
-        return {
-          ok: false,
-          error: "Browser storage is unavailable. Your changes may not persist after this visit.",
-        };
-      }
       return { ok: true };
     },
     [],
