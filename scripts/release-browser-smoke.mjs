@@ -278,11 +278,12 @@ try {
     viewport: { width: 1280, height: 800 },
   });
   const adminPage = await adminContext.newPage();
+  let simulatedAdminSession = null;
   await adminPage.route("**/api/auth/get-session", (route) =>
     route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: "null",
+      body: JSON.stringify(simulatedAdminSession),
     }),
   );
   const adminResponse = await adminPage.goto(new URL("/admin", baseUrl).href, {
@@ -322,6 +323,45 @@ try {
       "PASS admin boundary: simulated unauthenticated session reaches sign-in; private no-store/noindex headers are present",
     );
   }
+  // Verify authenticated-but-ineligible identities are denied without touching real accounts.
+  const deniedAdminCases = [
+    {
+      name: "unverified email",
+      user: { id: "qa-unverified", name: "QA User", email: "qa-unverified@example.invalid", emailVerified: false, role: "admin", banned: false },
+      expected: "Administrator email verification is required before accessing the dashboard.",
+    },
+    {
+      name: "non-admin role",
+      user: { id: "qa-member", name: "QA User", email: "qa-member@example.invalid", emailVerified: true, role: "user", banned: false },
+      expected: "Administrator role is required to access this control center.",
+    },
+    {
+      name: "banned account",
+      user: { id: "qa-banned", name: "QA User", email: "qa-banned@example.invalid", emailVerified: true, role: "admin", banned: true },
+      expected: "This account is not permitted to access the Admin Control Center.",
+    },
+  ];
+  for (const testCase of deniedAdminCases) {
+    simulatedAdminSession = {
+      user: testCase.user,
+      session: {
+        id: `qa-session-${testCase.user.id}`,
+        userId: testCase.user.id,
+        expiresAt: "2099-01-01T00:00:00.000Z",
+      },
+    };
+    await adminPage.goto(new URL("/admin", baseUrl).href, { waitUntil: "domcontentloaded" });
+    try {
+      await adminPage.getByText(testCase.expected, { exact: true }).waitFor({
+        state: "visible",
+        timeout: 5000,
+      });
+      console.log(`PASS admin boundary: denied ${testCase.name} session`);
+    } catch {
+      failures.push(`Admin boundary: ${testCase.name} session was not denied with the expected message`);
+    }
+  }
+  simulatedAdminSession = null;
   await adminContext.close();
 
   // Verify the accessible 2.5D fallback when WebGL contexts cannot be created.
