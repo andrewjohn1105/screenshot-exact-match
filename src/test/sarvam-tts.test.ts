@@ -214,11 +214,12 @@ describe("Sarvam server TTS endpoint", () => {
   });
   it("rejects malformed or non-canonical upstream base64 instead of returning silently corrupted audio", async () => {
     for (const malformedAudio of ["%%%not-base64%%%", "QUJD$", "QUJD=", "A", ""]) {
-      const fetchMock = vi.fn(async () =>
-        new Response(JSON.stringify({ audios: [malformedAudio] }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
+      const fetchMock = vi.fn(
+        async () =>
+          new Response(JSON.stringify({ audios: [malformedAudio] }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
       ) as unknown as typeof fetch;
 
       const response = await handleTtsPostRequest(
@@ -236,5 +237,4 @@ describe("Sarvam server TTS endpoint", () => {
       });
     }
   });
-
 });
