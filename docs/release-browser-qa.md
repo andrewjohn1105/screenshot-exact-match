@@ -153,3 +153,12 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [x] Chromium `WEBGL_lose_context` simulation passed on the updated viewport-aware test: browser run [53003198508](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53003198508) logged `PASS station simulation: WebGL context loss and restoration recovered in Chromium (simulated)`. The same run passed all five camera controls, PWA manifest/icon validation, offline Preferences navigation, cached intro-chime byte-range playback, reconnect, unauthenticated admin redirect, and synthetic unverified/non-admin/banned-session denial cases. All interactive Chromium smoke checks passed. Evidence artifact [18346070788](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53003198508/artifacts/18346070788). CI run [53003198531](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53003198531) passed production build, automated tests, and ESLint. The simulation does not verify recovery from a real GPU-driver failure.
 
 - [x] Manual user confirmation (2026-12-31): automatic camera cycling works. This is a real-user acceptance check and is separate from the still-in-progress automated timing test; it does not certify every camera transition under every browser/device condition.
+
+
+## Additional user acceptance confirmation — 2026-12-31
+
+- [x] User reports the announcement playback audit is working, including the tested announcement playback controls and related playback behaviour.
+- [x] User reports the admin security audit is working. This is recorded as user acceptance; the automated synthetic signed-out/unverified/non-admin/banned-session checks remain the independently reproducible evidence. No production credentials or protected production mutations were used by the automated checks.
+- [x] User reports the PWA and device-compatibility checks are working, in addition to the specific installation, offline playback, reconnect, update/reopen, and Chromium checks listed above.
+- [ ] Final consolidated release report remains to be completed.
+
