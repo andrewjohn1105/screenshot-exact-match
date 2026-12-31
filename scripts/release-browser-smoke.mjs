@@ -70,6 +70,20 @@ try {
       failures.push("Preferences: intro sound switch did not change state after click");
     }
     await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForFunction(
+      (expected) => {
+        const raw = localStorage.getItem("railkural.preferences.v1");
+        const control = document.querySelector("#pref-intro-sound");
+        if (!raw || !control) return false;
+        const saved = JSON.parse(raw);
+        return (
+          saved.introEnabled === (expected === "true") &&
+          control.getAttribute("aria-checked") === expected
+        );
+      },
+      toggled,
+      { timeout: 5000 },
+    );
     const persisted = await page.locator("#pref-intro-sound").getAttribute("aria-checked");
     if (persisted !== toggled) {
       failures.push("Preferences: intro sound switch state did not persist after reload");
