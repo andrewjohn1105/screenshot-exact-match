@@ -23,7 +23,7 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [ ] Manual inspection of remaining interactive controls.
 - [x] PWA browser check: service worker registered and activated; cached Preferences loaded with networking disabled; the homepage loaded successfully after connectivity was restored.
 - [x] Simulated admin boundary: an unauthenticated `/admin` visit reached `/admin/login`; sign-in form rendered with `no-store`, `noindex`, and `no-referrer` response headers. This uses a mocked signed-out session and does not verify real credentials or admin data access.
-- [ ] Real audio output, GPU/WebGL rendering and context-loss recovery, PWA installation/update, and authenticated admin workflows remain unverified by this browser workflow.
+- [ ] All five camera views, LED synchronization/legibility, WebGL context-loss recovery, PWA update behaviour, and authenticated admin workflows remain unverified. Manual confirmations for multilingual playback, visible GPU animation, PWA installation, and installed-app offline playback are recorded below.
 
 ## Test environment and evidence
 
@@ -52,7 +52,7 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 
 - [ ] Create one announcement for each supported type: On Platform, Arriving, Departing, Running Late, Cancelled, and Coach Position.
 - [ ] Verify Tamil, Hindi, and English text is generated/displayed in the intended order.
-- [ ] With a valid server-side Sarvam configuration, play each language and confirm audio is audible, completes, and does not overlap.
+- [x] Manual user confirmation: Tamil, Hindi, and English announcement audio plays and sounds natural. This confirms audible multilingual playback; it does not certify every announcement type, overlap handling, retries, or all voice/fallback paths.
 - [ ] Verify the intro chime can be enabled/disabled and volume changes take effect.
 - [ ] Simulate a TTS network/upstream failure; confirm the browser speech fallback or a clear recoverable error is presented.
 - [ ] Verify retry/backoff behaviour does not create duplicate playback or repeated queue entries.
@@ -61,7 +61,7 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 
 ## Train simulation and accessibility fallback
 
-- [ ] Confirm the train animation starts and continues without freezing.
+- [x] Manual user confirmation: the train is visibly moving in real 3D rendering on the user's GPU-enabled browser/device. This confirms the animation is running; it does not verify all camera views, LED synchronization/legibility, or context-loss recovery.
 - [ ] Exercise all five camera views and automatic camera cycling.
 - [ ] Confirm LED boards stay synchronized with the selected announcement and render Tamil, Hindi, and English legibly.
 - [ ] Test with WebGL deliberately lost in a real GPU-enabled browser; confirm fallback and page usability.
