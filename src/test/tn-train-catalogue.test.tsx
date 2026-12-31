@@ -354,11 +354,22 @@ describe("Stage 5 – Tamil Nadu Train Catalogue", () => {
       platform: null,
       coaches: [],
     };
+    const customOverlapBuiltIn = {
+      number: "12635",
+      name: "My Duplicate Vaigai",
+      origin: "Chennai",
+      destination: "Madurai",
+      via: [],
+      departs: "--:--",
+      arrives: "--:--",
+      platform: null,
+      coaches: [],
+    };
 
     const merged = mergeTrainCatalogue({
       builtInTrains: SAMPLE_TRAINS,
       publishedTrains: [publishedOverride12637, publishedNew22999],
-      customTrains: [custom09999, customOverlap12637],
+      customTrains: [custom09999, customOverlap12637, customOverlapBuiltIn],
     });
 
     // Built-in SAMPLE_TRAINS remains immutable with 19 trains
@@ -385,9 +396,11 @@ describe("Stage 5 – Tamil Nadu Train Catalogue", () => {
     // Unique custom entries remain available, but cannot override built-in or published records.
     expect(merged.allTrains).toContainEqual(custom09999);
     expect(merged.allTrains).not.toContain(customOverlap12637);
+    expect(merged.allTrains).not.toContain(customOverlapBuiltIn);
     expect(merged.trainByNumber.get("09999")?.name).toBe("My Local Special");
     expect(merged.trainByNumber.get("22999")?.name).toBe("Coastal Express");
     expect(merged.trainByNumber.get("12637")?.name).toBe("Pandian Superfast Updated");
+    expect(merged.trainByNumber.get("12635")?.name).toBe("Vaigai Express");
   });
 
   it("resolves overlapping published admin trains identically in Train Finder and Quick Train Access", async () => {
