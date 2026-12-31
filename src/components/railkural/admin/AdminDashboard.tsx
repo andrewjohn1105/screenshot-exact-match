@@ -75,6 +75,7 @@ const EMPTY_SETTINGS: WebsiteSettingsRecord = {
   ...DEFAULT_PUBLIC_SETTINGS,
   features: { ...DEFAULT_FEATURE_FLAGS },
   updatedBy: null,
+  version: 0,
 };
 
 interface AdminDashboardProps {
