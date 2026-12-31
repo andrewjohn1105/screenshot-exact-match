@@ -136,8 +136,9 @@ try {
       const finalAutoCamera = await autoCameraPage
         .locator('[data-testid="station-world-3d"]')
         .getAttribute("data-camera");
+      const autoCameraViewport = autoCameraPage.locator('[data-testid="station-world-3d"]');
       failures.push(
-        `Station simulation: automatic camera cycle did not advance within 12 seconds (initial=${initialAutoCamera}, final=${finalAutoCamera}, auto=${await autoCameraToggle.getAttribute("aria-pressed")})`,
+        `Station simulation: automatic camera cycle did not advance within 12 seconds (initial=${initialAutoCamera}, final=${finalAutoCamera}, auto=${await autoCameraToggle.getAttribute("aria-pressed")}, paused=${await autoCameraViewport.getAttribute("data-paused")}, reducedMotion=${await autoCameraPage.evaluate(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches)})`,
       );
     }
   }
