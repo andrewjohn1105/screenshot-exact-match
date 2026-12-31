@@ -70,7 +70,7 @@ function draftToRecord(draft: TrainDraft): SampleTrain {
       .filter(Boolean),
     departs: draft.departs.trim() || "--:--",
     arrives: draft.arrives.trim() || "--:--",
-    platform: draft.platform.trim() ? Math.max(1, Math.min(12, Number(draft.platform) || 1)) : null,
+    platform: draft.platform.trim() ? Number(draft.platform) : null,
     coaches: draft.coaches
       .split(",")
       .map((item) => item.trim())
