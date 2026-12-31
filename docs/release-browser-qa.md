@@ -1,10 +1,10 @@
 # RailKural Release Browser QA Checklist
 
-**Status:** Partially executed. Automated CI and the expanded Chromium route/render/interaction smoke checks passed on the candidate SHA below. The broader audio, WebGL, PWA/offline, admin, and manual visual release checks remain outstanding; this checklist is not fully signed off.
+**Status:** Partially executed. Automated CI and Chromium route/render/interaction checks have passed on the previous candidate. This branch adds a simulated WebGL-unavailable fallback check; its result is pending CI. Real audio output, real GPU/WebGL animation, PWA installation/update, admin workflows, and remaining manual checks are still outstanding. This checklist is not fully signed off.
 
 ## Completed automated browser evidence
 
-Latest recorded evidence is for commit `938bca26bdbda03facfc548bb4d2e4f5059d255f`. CI run `52964264522` passed (32 test files, 296 tests; ESLint 0 errors and 10 warnings). Chromium run `52964264521` passed all 11 route checks, the preference, five camera-selection, Train Finder search/clear interactions, and a service-worker/offline-navigation check.
+Latest completed evidence is for release candidate commit `63f40b20455963ab86a50a70c83e638b69bbf956`. CI run `52964494161` passed (32 test files, 296 tests; ESLint 0 errors and 10 warnings). Chromium run `52964494240` passed all 11 route checks, the preference, five camera-selection, Train Finder search/clear interactions, and a service-worker/offline-navigation check. The current PR branch adds a simulated WebGL-unavailable fallback assertion; record its run here after CI completes.
 
 - [x] Latest candidate commit tested: `938bca26bdbda03facfc548bb4d2e4f5059d255f`.
 - [x] Browser: Chromium installed by Playwright 1.58.2.
@@ -63,7 +63,7 @@ Latest recorded evidence is for commit `938bca26bdbda03facfc548bb4d2e4f5059d255f
 - [ ] Confirm the train animation starts and continues without freezing.
 - [ ] Exercise all five camera views and automatic camera cycling.
 - [ ] Confirm LED boards stay synchronized with the selected announcement and render Tamil, Hindi, and English legibly.
-- [ ] Test with WebGL unavailable or deliberately lost; confirm the 2.5D fallback appears and the rest of the page remains usable.
+- [ ] Test with WebGL deliberately lost in a real GPU-enabled browser; confirm fallback and page usability.\n- [ ] CI-only simulated capability check: block WebGL context creation before page load and assert the 2.5D fallback becomes visible. This verifies fallback selection, not real GPU rendering or context-loss recovery; result pending.
 - [ ] Check browser console for WebGL, font-loading, and unhandled runtime errors.
 
 ## Queue, persistence, and scheduling
