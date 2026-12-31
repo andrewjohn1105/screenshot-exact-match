@@ -18,13 +18,16 @@ import {
   DEFAULT_PUBLIC_SETTINGS,
   EMPTY_ANALYTICS_METRICS,
   adInputSchema,
+  adPatchSchema,
+  announcementInputSchema,
+  announcementPatchSchema,
   isAnnouncementActiveAt,
   isValidAdminTrainNumber,
   type ManagedTrainRecord,
   type WebsiteSettingsRecord,
 } from "@/lib/railkural/admin-types";
 import { requireAdminSession } from "@/lib/railkural/auth.server";
-import { DatabaseError, getPublicConfig } from "@/lib/railkural/db.server";
+import { DatabaseError, getPublicConfig, isValidScheduleRange } from "@/lib/railkural/db.server";
 
 const ADMIN_EMAIL = "railkural2027@gmail.com";
 const TEST_BASE = "https://railkural.example.test";
@@ -414,6 +417,27 @@ describe("Admin API handlers & public/private separation", () => {
     const pubText = await pubRes.text();
     expect(pubText).not.toContain("Future Promo");
     expect(JSON.parse(pubText).adsEnabled).toBe(false);
+  });
+
+  it("rejects advertisement and notice schedules whose end precedes their start", () => {
+    const startsAt = "2027-01-02T12:00:00.000Z";
+    const endsAt = "2027-01-01T12:00:00.000Z";
+
+    expect(adInputSchema.safeParse({ title: "Scheduled banner", format: "banner", startsAt, endsAt }).success).toBe(false);
+    expect(adPatchSchema.safeParse({ startsAt, endsAt }).success).toBe(false);
+    expect(
+      announcementInputSchema.safeParse({
+        title: "Scheduled notice",
+        content: "This notice has an invalid date range.",
+        startsAt,
+        endsAt,
+      }).success,
+    ).toBe(false);
+    expect(announcementPatchSchema.safeParse({ startsAt, endsAt }).success).toBe(false);
+
+    expect(isValidScheduleRange(startsAt, endsAt)).toBe(false);
+    expect(isValidScheduleRange(startsAt, null)).toBe(true);
+    expect(isValidScheduleRange(endsAt, startsAt)).toBe(true);
   });
 
   it("updates settings and validates announcement scheduling", async () => {
