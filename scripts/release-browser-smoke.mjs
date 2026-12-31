@@ -141,7 +141,11 @@ try {
         { src: "/pwa-512x512.png", size: 512 },
         { src: "/pwa-maskable-512x512.png", size: 512 },
       ];
-      if (manifest.display !== "standalone" || manifest.start_url !== "/" || manifest.scope !== "/") {
+      if (
+        manifest.display !== "standalone" ||
+        manifest.start_url !== "/" ||
+        manifest.scope !== "/"
+      ) {
         return { ok: false, reason: "manifest display/start_url/scope values are invalid" };
       }
       for (const expected of requiredIcons) {
@@ -168,7 +172,9 @@ try {
   if (!installability.ok) {
     failures.push(`PWA: installability manifest/icon check failed (${installability.reason})`);
   } else {
-    console.log(`PASS PWA: standalone manifest and ${installability.iconCount} correctly sized install icons validated`);
+    console.log(
+      `PASS PWA: standalone manifest and ${installability.iconCount} correctly sized install icons validated`,
+    );
   }
 
   const serviceWorkerState = await page
