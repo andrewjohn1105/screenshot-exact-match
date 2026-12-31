@@ -78,7 +78,7 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 
 ## PWA and offline behaviour
 
-- [x] Manual user confirmation: RailKural installs successfully through Chrome and opens as an installed app in its own window. This confirms the install/launch flow; it does not verify app updates or installed-app offline announcement playback.
+- [x] Manual user confirmation: RailKural installs successfully through Chrome and opens as an installed app in its own window. This confirms the install/launch flow; app update behaviour remains unverified.
 - [ ] Confirm the service worker installs and activates; verify an update is detected and applied without leaving stale UI indefinitely.
 - [x] After a successful online load, switch to offline mode and confirm the cached `/preferences` route renders from the service-worker shell cache.
 - [x] Restore browser connectivity and confirm the homepage returns HTTP 200 and renders.
