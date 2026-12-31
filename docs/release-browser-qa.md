@@ -1,6 +1,6 @@
 # RailKural Release Browser QA Checklist
 
-**Status:** Production deployment completed; real-world release acceptance remains partially executed and is not signed off. PR #35 was approved and squash-merged into `phase-7-work` as commit `2dfce58f9127da5fa7f20583cf3e03d772f4120f` on 2026-12-31. Post-merge CI run [52974040944](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52974040944) completed successfully, including production build/route generation, the test suite, and ESLint. Render deployment `dep-dcr5jrivcj2c73ddephg` for that exact commit is confirmed `live`. A recent Render error-level log query returned no entries. These checks do not establish authenticated admin workflows or every real-device behaviour. User-confirmed audible multilingual playback, visible GPU train animation, Chrome PWA installation, and installed-app offline playback are recorded in the PR #38 follow-up evidence below; PWA update behaviour remains outstanding.
+**Status:** Production deployment completed; real-world release acceptance remains partially executed and is not signed off. PR #35 was approved and squash-merged into `phase-7-work` as commit `2dfce58f9127da5fa7f20583cf3e03d772f4120f` on 2026-12-31. Post-merge CI run [52974040944](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52974040944) completed successfully, including production build/route generation, the test suite, and ESLint. Render deployment `dep-dcr5jrivcj2c73ddephg` for that exact commit is confirmed `live`. A recent Render error-level log query returned no entries. These checks do not establish authenticated admin workflows or every real-device behaviour. User-confirmed audible multilingual playback, visible GPU train animation, Chrome PWA installation, and installed-app offline playback are recorded in the PR #38 follow-up evidence below; the installed PWA update/reopen flow is now user-confirmed; exhaustive update and rollback scenarios remain unverified.
 
 ## Completed automated browser evidence
 
@@ -79,12 +79,12 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 ## PWA and offline behaviour
 
 - [x] Manual user confirmation: RailKural installs successfully through Chrome and opens as an installed app in its own window. This confirms the install/launch flow; app update behaviour remains unverified.
-- [ ] Confirm the service worker installs and activates; verify an update is detected and applied without leaving stale UI indefinitely.
+- [x] CI browser smoke confirms the service worker installs and activates; manual user confirmation: after refreshing RailKural in Chrome and reopening the installed app, refreshed content loaded normally. Exhaustive update and rollback scenarios remain unverified.
 - [x] After a successful online load, switch to offline mode and confirm the cached `/preferences` route renders from the service-worker shell cache.
 - [x] Restore browser connectivity and confirm the homepage returns HTTP 200 and renders.
 - [x] Manual user confirmation: the installed app played the intro chime and a previously generated announcement while offline. Other uncached assets and offline-only edge cases are not exhaustively verified.
 - [ ] Confirm uncached network-dependent features show a clear offline state rather than appearing to succeed.
-- [ ] Restore connectivity and verify normal network features recover.
+- [x] Manual user confirmation: normal operation recovered after reconnecting from the installed-app offline playback test.
 
 ## Admin and public notices
 
@@ -144,3 +144,6 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [x] Manual user confirmation: station LED boards update when switching announcement languages (Tamil, Hindi, and English); fine-grained text legibility and audio-timing synchronization remain separate checks.
 
 - [x] Manual user confirmation: PWA update/reopen check passed; refreshed content loaded normally in the installed app.
+
+- [x] Latest PR #38 CI run [53001175876](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53001175876) passed production build, automated tests, and ESLint.
+- [x] Latest PR #38 Chromium browser smoke run [53001176008](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53001176008) passed all workflow steps, including production-mode build, public-route responses, page rendering, Preferences interaction, and evidence upload.
