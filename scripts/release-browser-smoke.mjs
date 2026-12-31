@@ -127,6 +127,50 @@ try {
   console.log("PASS Train Finder: number search filters the catalogue and Clear restores it");
 
   await page.goto(new URL("/", baseUrl).href, { waitUntil: "domcontentloaded" });
+  const installability = await page.evaluate(async () => {
+    const manifestLink = document.querySelector('link[rel="manifest"]');
+    if (!manifestLink) return { ok: false, reason: "manifest link is missing" };
+    try {
+      const manifestResponse = await fetch(manifestLink.href);
+      if (!manifestResponse.ok) {
+        return { ok: false, reason: `manifest HTTP ${manifestResponse.status}` };
+      }
+      const manifest = await manifestResponse.json();
+      const requiredIcons = [
+        { src: "/pwa-192x192.png", size: 192 },
+        { src: "/pwa-512x512.png", size: 512 },
+        { src: "/pwa-maskable-512x512.png", size: 512 },
+      ];
+      if (manifest.display !== "standalone" || manifest.start_url !== "/" || manifest.scope !== "/") {
+        return { ok: false, reason: "manifest display/start_url/scope values are invalid" };
+      }
+      for (const expected of requiredIcons) {
+        const icon = manifest.icons?.find((entry) => entry.src === expected.src);
+        if (!icon || !icon.sizes?.split(/\\s+/).includes(`${expected.size}x${expected.size}`)) {
+          return { ok: false, reason: `manifest icon declaration missing: ${expected.src}` };
+        }
+        const response = await fetch(expected.src);
+        if (!response.ok || !response.headers.get("content-type")?.includes("image/png")) {
+          return { ok: false, reason: `icon unavailable or not PNG: ${expected.src}` };
+        }
+        const bitmap = await createImageBitmap(await response.blob());
+        const dimensionsMatch = bitmap.width === expected.size && bitmap.height === expected.size;
+        bitmap.close();
+        if (!dimensionsMatch) {
+          return { ok: false, reason: `icon dimensions incorrect: ${expected.src}` };
+        }
+      }
+      return { ok: true, display: manifest.display, iconCount: requiredIcons.length };
+    } catch (error) {
+      return { ok: false, reason: error instanceof Error ? error.message : String(error) };
+    }
+  });
+  if (!installability.ok) {
+    failures.push(`PWA: installability manifest/icon check failed (${installability.reason})`);
+  } else {
+    console.log(`PASS PWA: standalone manifest and ${installability.iconCount} correctly sized install icons validated`);
+  }
+
   const serviceWorkerState = await page
     .evaluate(async () => {
       if (!("serviceWorker" in navigator)) return { supported: false, active: false };
