@@ -744,7 +744,6 @@ export async function updateWebsiteSettings(
     if (!row) {
       throw new DatabaseError("Failed to save website settings.", "DATABASE_ERROR", 500);
     }
-    const counts = countFeatureFlags(input.features);
     return mapSettingsRow(row);
   } catch (err) {
     wrapDatabaseError(err);
