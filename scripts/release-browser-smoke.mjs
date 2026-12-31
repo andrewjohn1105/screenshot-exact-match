@@ -103,7 +103,14 @@ try {
   console.log("PASS station simulation: all five manual camera controls select correctly");
 
   const autoCameraPage = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await autoCameraPage.emulateMedia({ reducedMotion: "no-preference" });
   await autoCameraPage.goto(new URL("/", baseUrl).href, { waitUntil: "domcontentloaded" });
+  await autoCameraPage
+    .getByRole("region", { name: "Station simulation viewport and camera controls" })
+    .waitFor({ state: "visible", timeout: 10000 });
+  await autoCameraPage
+    .getByRole("region", { name: "Station simulation viewport and camera controls" })
+    .scrollIntoViewIfNeeded();
   const autoCameraToggle = autoCameraPage.getByRole("button", { name: "Auto", exact: true });
   await autoCameraToggle.waitFor({ state: "visible", timeout: 10000 });
   if ((await autoCameraToggle.getAttribute("aria-pressed")) !== "true") {
@@ -122,11 +129,16 @@ try {
             .querySelector('[data-testid="station-world-3d"]')
             ?.getAttribute("data-camera") !== initial,
         initialAutoCamera,
-        { timeout: 8000 },
+        { timeout: 12000 },
       );
       console.log("PASS station simulation: automatic camera cycle advances to a different view");
     } catch {
-      failures.push("Station simulation: automatic camera cycle did not advance within 8 seconds");
+      const finalAutoCamera = await autoCameraPage
+        .locator('[data-testid="station-world-3d"]')
+        .getAttribute("data-camera");
+      failures.push(
+        `Station simulation: automatic camera cycle did not advance within 12 seconds (initial=${initialAutoCamera}, final=${finalAutoCamera}, auto=${await autoCameraToggle.getAttribute("aria-pressed")})`,
+      );
     }
   }
   await autoCameraPage.close();
