@@ -184,9 +184,94 @@ try {
         console.log("PASS PWA: service worker activated, cached Preferences route loaded offline");
       }
       await page.context().setOffline(false);
-      await page.goto(new URL("/", baseUrl).href, { waitUntil: "domcontentloaded" });
+      const reconnectedResponse = await page.goto(new URL("/", baseUrl).href, {
+        waitUntil: "domcontentloaded",
+      });
+      if (!reconnectedResponse || reconnectedResponse.status() !== 200) {
+        failures.push("PWA: homepage did not load after the browser returned online");
+      } else {
+        console.log("PASS PWA: homepage loaded after returning online");
+      }
     }
   }
+
+  // Verify the unauthenticated admin boundary without using real credentials or account data.
+  const adminContext = await browser.newContext({
+    serviceWorkers: "block",
+    viewport: { width: 1280, height: 800 },
+  });
+  const adminPage = await adminContext.newPage();
+  await adminPage.route("**/api/auth/get-session", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: "null",
+    }),
+  );
+  const adminResponse = await adminPage.goto(new URL("/admin", baseUrl).href, {
+    waitUntil: "domcontentloaded",
+  });
+  if (!adminResponse || adminResponse.status() !== 200) {
+    failures.push("Admin boundary: /admin did not return a successful page response");
+  }
+  try {
+    await adminPage.waitForURL((url) => url.pathname === "/admin/login", { timeout: 10000 });
+  } catch {
+    failures.push("Admin boundary: an unauthenticated session did not redirect to /admin/login");
+  }
+  const loginResponse = await adminPage.goto(new URL("/admin/login", baseUrl).href, {
+    waitUntil: "domcontentloaded",
+  });
+  const adminHeaders = loginResponse?.headers() ?? {};
+  if (!/no-store/i.test(adminHeaders["cache-control"] ?? "")) {
+    failures.push("Admin boundary: /admin/login is missing its no-store response header");
+  }
+  if (!/noindex, nofollow/i.test(adminHeaders["x-robots-tag"] ?? "")) {
+    failures.push("Admin boundary: /admin/login is missing its noindex response header");
+  }
+  if (adminHeaders["referrer-policy"] !== "no-referrer") {
+    failures.push("Admin boundary: /admin/login is missing its no-referrer response header");
+  }
+  try {
+    await adminPage.getByRole("button", { name: "Sign In" }).waitFor({
+      state: "visible",
+      timeout: 5000,
+    });
+  } catch {
+    failures.push("Admin boundary: the unauthenticated sign-in form did not render");
+  }
+  if (failures.length === 0) {
+    console.log(
+      "PASS admin boundary: simulated unauthenticated session reaches sign-in; private no-store/noindex headers are present",
+    );
+  }
+  await adminContext.close();
+
+  // Verify the accessible 2.5D fallback when WebGL contexts cannot be created.
+  // This is a deliberate capability-failure simulation, not a test of real GPU rendering.
+  const fallbackPage = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await fallbackPage.addInitScript(() => {
+    const originalGetContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+      if (typeof type === "string" && /^webgl2?$|^experimental-webgl$/i.test(type)) {
+        return null;
+      }
+      return originalGetContext.call(this, type, ...args);
+    };
+  });
+  await fallbackPage.goto(new URL("/", baseUrl).href, { waitUntil: "domcontentloaded" });
+  const fallbackViewport = fallbackPage.getByTestId("station-scene-2d-fallback");
+  try {
+    await fallbackViewport.waitFor({ state: "visible", timeout: 10000 });
+    console.log(
+      "PASS station simulation: 2.5D fallback rendered when WebGL context creation was blocked (simulated)",
+    );
+  } catch {
+    failures.push(
+      "Station simulation: 2.5D fallback did not render when WebGL context creation was blocked",
+    );
+  }
+  await fallbackPage.close();
 
   if (diagnostics.length) {
     console.log("LAYOUT DIAGNOSTICS (review; not automatically treated as failures):");
