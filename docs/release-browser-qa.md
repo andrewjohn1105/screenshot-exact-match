@@ -1,12 +1,12 @@
 # RailKural Release Browser QA Checklist
 
-**Status:** Partially executed. Browser smoke script commit `b82d0b703a74f020874f29daca2576c17e90a3ca` passed Chromium run `52968680044`, including PWA offline-to-online recovery and a simulated unauthenticated admin boundary. CI run `52968680030` passed (32 test files, 296 tests; production build and lint successful). The WebGL-unavailable fallback remains a simulated capability check, not real GPU rendering. Real audible output, GPU animation/context-loss recovery, PWA install/update, authenticated admin workflows, and remaining manual checks are still outstanding. This checklist is not fully signed off.
+**Status:** Partially executed; not signed off. Latest PR-head commit `60be10d2386b67f2c862f698256480287faa3b35` passed CI run `52968891838` (32 test files, 296 tests; production build passed; ESLint 0 errors and 10 warnings) and Chromium run `52968891932`. The browser workflow includes PWA offline-to-online recovery, a simulated unauthenticated admin boundary, and a simulated WebGL-unavailable fallback. These checks do not establish real GPU rendering or real-world device behaviour. Real audible output, GPU animation/context-loss recovery, PWA installation/update, authenticated admin workflows, and remaining manual checks are still outstanding.
 
 ## Completed automated browser evidence
 
-Latest browser smoke evidence is for script commit `b82d0b703a74f020874f29daca2576c17e90a3ca`. CI run `52968680030` passed (32 test files, 296 tests; production build and lint successful); Chromium run `52968680044` passed all public-route, preference, camera, Train Finder, PWA offline-and-reconnect, simulated unauthenticated admin-boundary, and simulated WebGL-fallback checks.
+Latest browser smoke evidence is for PR-head commit `60be10d2386b67f2c862f698256480287faa3b35`. CI run `52968891838` passed (32 test files, 296 tests; production build passed; ESLint reported 0 errors and 10 warnings). Chromium run `52968891932` passed the public-route, preference, camera, Train Finder, PWA offline-and-reconnect, simulated unauthenticated admin-boundary, and simulated WebGL-fallback checks.
 
-- [x] Latest browser smoke script commit tested: `b82d0b703a74f020874f29daca2576c17e90a3ca`.
+- [x] Latest browser smoke script commit tested: `60be10d2386b67f2c862f698256480287faa3b35`.
 - [x] Browser: Chromium installed by Playwright 1.58.2.
 - [x] Runner: GitHub Actions Ubuntu 24.04 (Linux).
 - [x] Production-mode bundle built and local production server started successfully in CI.
@@ -18,7 +18,7 @@ Latest browser smoke evidence is for script commit `b82d0b703a74f020874f29daca25
 - [x] Preferences interaction: the Announcement Intro Sound switch changed state and retained the selected value after a reload (verified against browser storage after React hydration).
 - [x] Station simulation controls: all five manual camera buttons selected their corresponding UI state.
 - [x] Train Finder interaction: searching for sample train 12631 isolated the matching record; clearing the search restored the catalogue.
-- [x] Five screenshots and the interactive smoke log uploaded as artifact: [Latest Chromium smoke run and evidence](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52968680044/artifacts/18331895465) (available for 7 days from 2026-12-31).
+- [x] Five screenshots and the interactive smoke log uploaded as artifact: [Latest Chromium smoke run and evidence](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52968891932/artifacts/18331895465) (available for 7 days from 2026-12-31).
 - [x] Manual visual inspection of all five screenshot captures (homepage desktop/mobile, Contact mobile, Train Finder mobile, and Preferences mobile); no obvious clipping or overlapping layout issue was observed in these captures.
 - [ ] Manual inspection of remaining interactive controls.
 - [x] PWA browser check: service worker registered and activated; cached Preferences loaded with networking disabled; the homepage loaded successfully after connectivity was restored.
@@ -27,7 +27,7 @@ Latest browser smoke evidence is for script commit `b82d0b703a74f020874f29daca25
 
 ## Test environment and evidence
 
-- [x] Record the exact browser smoke script SHA tested (above); latest CI run: [52968680030](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52968680030), latest browser smoke run: [52968680044](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52968680044).
+- [x] Record the exact browser smoke script SHA tested (above); latest CI run: [52968891838](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52968680030), latest browser smoke run: [52968680044](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52968680044).
 - [x] Record browser version family, operating system, and viewport (above; exact Chromium build is in the workflow logs).
 - [x] Record test environment: isolated GitHub Actions runner; production-mode server built from candidate, not the live production site.
 - [x] Attach five screenshots plus the interactive smoke log as the workflow artifact linked above.
@@ -65,7 +65,7 @@ Latest browser smoke evidence is for script commit `b82d0b703a74f020874f29daca25
 - [ ] Exercise all five camera views and automatic camera cycling.
 - [ ] Confirm LED boards stay synchronized with the selected announcement and render Tamil, Hindi, and English legibly.
 - [ ] Test with WebGL deliberately lost in a real GPU-enabled browser; confirm fallback and page usability.
-- [x] CI-only simulated capability check: block WebGL context creation before page load and assert the 2.5D fallback becomes visible. Chromium run `52968680044` passed this assertion. This verifies fallback selection, not real GPU rendering or context-loss recovery.
+- [x] CI-only simulated capability check: block WebGL context creation before page load and assert the 2.5D fallback becomes visible. Chromium run `52968891932` passed this assertion. This verifies fallback selection, not real GPU rendering or context-loss recovery.
 - [ ] Check browser console for WebGL, font-loading, and unhandled runtime errors.
 
 ## Queue, persistence, and scheduling
