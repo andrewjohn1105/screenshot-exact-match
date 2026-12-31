@@ -36,6 +36,7 @@ export type DatabaseErrorCode =
   | "DUPLICATE_TRAIN_NUMBER"
   | "NOT_FOUND"
   | "INVALID_ID"
+  | "INVALID_SCHEDULE_RANGE"
   | "DATABASE_ERROR";
 
 export class DatabaseError extends Error {
@@ -77,6 +78,29 @@ export function isDatabaseConfigured(): boolean {
 
 export function isValidUuid(id: string): boolean {
   return UUID_RE.test(id.trim());
+}
+
+export function isValidScheduleRange(
+  startsAt: string | null | undefined,
+  endsAt: string | null | undefined,
+): boolean {
+  if (!startsAt || !endsAt) return true;
+  const startMs = Date.parse(startsAt);
+  const endMs = Date.parse(endsAt);
+  return Number.isFinite(startMs) && Number.isFinite(endMs) && startMs <= endMs;
+}
+
+function assertValidScheduleRange(
+  startsAt: string | null | undefined,
+  endsAt: string | null | undefined,
+): void {
+  if (!isValidScheduleRange(startsAt, endsAt)) {
+    throw new DatabaseError(
+      "End date/time must be after the start date/time.",
+      "INVALID_SCHEDULE_RANGE",
+      400,
+    );
+  }
 }
 
 function getSqlExecutor(): SqlExecutor {
@@ -752,6 +776,7 @@ export async function createAdvertisement(
   input: AdvertisementInput,
   actorEmail: string,
 ): Promise<AdvertisementRecord> {
+  assertValidScheduleRange(input.startsAt, input.endsAt);
   await ensureAdminSchema();
   const exec = getSqlExecutor();
   try {
@@ -840,6 +865,7 @@ export async function updateAdvertisement(
       endsAt: patch.endsAt !== undefined ? patch.endsAt : current.endsAt,
       enabled: patch.enabled ?? current.enabled,
     };
+    assertValidScheduleRange(next.startsAt, next.endsAt);
     const updatedRows = await exec(
       `UPDATE advertisements
        SET title = $1, format = $2, status = $3, content_text = $4, image_url = $5,
@@ -963,6 +989,7 @@ export async function createAnnouncement(
   input: WebsiteAnnouncementInput,
   actorEmail: string,
 ): Promise<WebsiteAnnouncementRecord> {
+  assertValidScheduleRange(input.startsAt, input.endsAt);
   await ensureAdminSchema();
   const exec = getSqlExecutor();
   try {
@@ -1028,6 +1055,7 @@ export async function updateAnnouncement(
       published: patch.published ?? current.published,
       dismissible: patch.dismissible ?? current.dismissible,
     };
+    assertValidScheduleRange(next.startsAt, next.endsAt);
     const updatedRows = await exec(
       `UPDATE website_announcements
        SET title = $1, content = $2, notice_type = $3, starts_at = $4, ends_at = $5,
@@ -1190,5 +1218,6 @@ export const dbErrorCodeSchema = z.enum([
   "DUPLICATE_TRAIN_NUMBER",
   "NOT_FOUND",
   "INVALID_ID",
+  "INVALID_SCHEDULE_RANGE",
   "DATABASE_ERROR",
 ]);
