@@ -190,7 +190,6 @@ try {
     }
   }
 
-
   if (diagnostics.length) {
     console.log("LAYOUT DIAGNOSTICS (review; not automatically treated as failures):");
     for (const item of diagnostics) console.log(`WARN ${item}`);
