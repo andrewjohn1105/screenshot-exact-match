@@ -388,7 +388,7 @@ export function sanitizeCustomTrains(raw: unknown): SampleTrain[] | undefined {
           ? "--:--"
           : null;
     const validTime = (value: string | null) =>
-      value !== null && (value === "--:--" || /^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(value));
+      value !== null && (value === "--:--" || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value));
     const platform =
       item["platform"] === null
         ? null
