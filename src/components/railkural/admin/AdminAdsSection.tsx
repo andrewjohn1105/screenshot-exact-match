@@ -14,6 +14,7 @@ import {
 } from "@/lib/railkural/admin-client";
 import {
   adInputSchema,
+  toDateTimeLocalInputValue,
   type AdFormat,
   type AdPlacement,
   type AdStatus,
@@ -77,8 +78,8 @@ function adToForm(ad: AdvertisementRecord): AdFormState {
     displayFrequency: ad.displayFrequency,
     displayDurationSec: String(ad.displayDurationSec),
     priority: String(ad.priority),
-    startsAt: ad.startsAt ? ad.startsAt.slice(0, 16) : "",
-    endsAt: ad.endsAt ? ad.endsAt.slice(0, 16) : "",
+    startsAt: toDateTimeLocalInputValue(ad.startsAt),
+    endsAt: toDateTimeLocalInputValue(ad.endsAt),
     enabled: ad.enabled,
   };
 }
