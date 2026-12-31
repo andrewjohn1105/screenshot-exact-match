@@ -207,6 +207,29 @@ describe("Stage 5 – Tamil Nadu Train Catalogue", () => {
     expect(screen.getByTestId("add-train-error")).toHaveTextContent(/reserved/i);
   });
 
+  it("rejects invalid custom train times and platform values instead of silently changing them", () => {
+    render(
+      <RailKuralProvider>
+        <TrainDatabase />
+      </RailKuralProvider>,
+    );
+
+    fireEvent.change(screen.getByLabelText("Train number"), { target: { value: "09998" } });
+    fireEvent.change(screen.getByLabelText("Train name"), { target: { value: "Local Test" } });
+    fireEvent.change(screen.getByLabelText("Origin station"), { target: { value: "Chennai" } });
+    fireEvent.change(screen.getByLabelText("Destination station"), { target: { value: "Salem" } });
+    fireEvent.change(screen.getByLabelText("Departure time"), { target: { value: "25:90" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save train/i }));
+    expect(screen.getByTestId("add-train-error")).toHaveTextContent(/HH:MM times/i);
+    expect(window.localStorage.getItem(STORAGE_KEYS.customTrains)).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Departure time"), { target: { value: "09:30" } });
+    fireEvent.change(screen.getByLabelText("Platform number"), { target: { value: "13" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save train/i }));
+    expect(screen.getByTestId("add-train-error")).toHaveTextContent(/platform from 1 to 12/i);
+    expect(window.localStorage.getItem(STORAGE_KEYS.customTrains)).toBeNull();
+  });
+
   it("renders Quick Picks and ControlPanel for all 19 built-in catalogue trains without PF null", () => {
     const { container } = render(
       <RailKuralProvider>
