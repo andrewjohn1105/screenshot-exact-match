@@ -1,0 +1,74 @@
+import { execFileSync } from "node:child_process";
+import { realpathSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const playwrightBin = execFileSync("which", ["playwright"], { encoding: "utf8" }).trim();
+const playwrightPackage = dirname(realpathSync(playwrightBin));
+const { chromium } = await import(pathToFileURL(join(playwrightPackage, "index.mjs")).href);
+
+const baseUrl = process.env.RAILKURAL_BASE_URL ?? "http://127.0.0.1:3000";
+const routes = [
+  "/", "/about", "/contact", "/disclaimer", "/history", "/preferences",
+  "/queue", "/quick-picks", "/requests", "/templates", "/train-finder",
+];
+const failures = [];
+const diagnostics = [];
+const browser = await chromium.launch({ headless: true });
+const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+
+page.on("pageerror", (error) => failures.push(`Uncaught browser error: ${error.message}));
+
+try {
+  for (const route of routes) {
+    const response = await page.goto(new URL(route, baseUrl).href, { waitUntil: "domcontentloaded" });
+    if (!response || response.status() < 200 || response.status() >= 300) {
+      failures.push(`${route}: expected HTTP 2xx, received ${response?.status() ?? "no response"}`);
+      continue;
+    }
+    await page.locator("body").waitFor({ state: "visible" });
+    const bodyText = (await page.locator("body").innerText()).trim();
+    if (!bodyText) failures.push(`${route}: rendered an empty page`);
+    const dimensions = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      document: document.documentElement.scrollWidth,
+    }));
+    if (dimensions.document > dimensions.viewport + 1) {
+      diagnostics.push(`${route}: horizontal overflow (${dimensions.document}px > ${dimensions.viewport}px)`);
+    }
+    console.log(`PASS route ${route} HTTP ${response.status()} body=${bodyText.length} chars`);
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(new URL("/preferences", baseUrl).href, { waitUntil: "domcontentloaded" });
+  const introSwitch = page.locator("#pref-intro-sound");
+  await introSwitch.waitFor({ state: "visible" });
+  const initial = await introSwitch.getAttribute("aria-checked");
+  if (initial !== "true" && initial !== "false") {
+    failures.push("Preferences: intro sound switch did not expose an accessible checked state");
+  } else {
+    await introSwitch.click();
+    const toggled = await introSwitch.getAttribute("aria-checked");
+    if (toggled === initial) failures.push("Preferences: intro sound switch did not change state after click");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    const persisted = await page.locator("#pref-intro-sound").getAttribute("aria-checked");
+    if (persisted !== toggled) failures.push("Preferences: intro sound switch state did not persist after reload");
+    await page.locator("#pref-intro-sound").click();
+    console.log("PASS preferences: intro sound toggle changes and persists after reload");
+  }
+
+  if (diagnostics.length) {
+    console.log("LAYOUT DIAGNOSTICS (review; not automatically treated as failures):");
+    for (const item of diagnostics) console.log(`WARN ${item}`);
+  }
+} finally {
+  await browser.close();
+}
+
+if (failures.length) {
+  console.error("BROWSER CHECK FAILURES:");
+  for (const failure of failures) console.error(`FAIL ${failure}`);
+  process.exitCode = 1;
+} else {
+  console.log("All interactive Chromium smoke checks passed.");
+}
