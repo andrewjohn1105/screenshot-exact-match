@@ -15,7 +15,8 @@ vi.mock("@/lib/railkural/admin-client", () => ({
 
 function NoticeProbe() {
   const config = useOptionalPublicConfig();
-  return <div data-testid="active-notices">{config?.announcements.map((notice) => notice.id).join(",") ?? ""}</div>;
+  const noticeIds = config?.announcements.map((notice) => notice.id).join(",") ?? "";
+  return <div data-testid="active-notices">{noticeIds}</div>;
 }
 
 afterEach(() => {
