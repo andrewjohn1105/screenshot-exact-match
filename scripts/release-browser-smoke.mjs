@@ -327,17 +327,38 @@ try {
   const deniedAdminCases = [
     {
       name: "unverified email",
-      user: { id: "qa-unverified", name: "QA User", email: "qa-unverified@example.invalid", emailVerified: false, role: "admin", banned: false },
+      user: {
+        id: "qa-unverified",
+        name: "QA User",
+        email: "qa-unverified@example.invalid",
+        emailVerified: false,
+        role: "admin",
+        banned: false,
+      },
       expected: "Administrator email verification is required before accessing the dashboard.",
     },
     {
       name: "non-admin role",
-      user: { id: "qa-member", name: "QA User", email: "qa-member@example.invalid", emailVerified: true, role: "user", banned: false },
+      user: {
+        id: "qa-member",
+        name: "QA User",
+        email: "qa-member@example.invalid",
+        emailVerified: true,
+        role: "user",
+        banned: false,
+      },
       expected: "Administrator role is required to access this control center.",
     },
     {
       name: "banned account",
-      user: { id: "qa-banned", name: "QA User", email: "qa-banned@example.invalid", emailVerified: true, role: "admin", banned: true },
+      user: {
+        id: "qa-banned",
+        name: "QA User",
+        email: "qa-banned@example.invalid",
+        emailVerified: true,
+        role: "admin",
+        banned: true,
+      },
       expected: "This account is not permitted to access the Admin Control Center.",
     },
   ];
@@ -358,7 +379,9 @@ try {
       });
       console.log(`PASS admin boundary: denied ${testCase.name} session`);
     } catch {
-      failures.push(`Admin boundary: ${testCase.name} session was not denied with the expected message`);
+      failures.push(
+        `Admin boundary: ${testCase.name} session was not denied with the expected message`,
+      );
     }
   }
   simulatedAdminSession = null;
