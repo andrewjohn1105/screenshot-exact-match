@@ -288,6 +288,7 @@ function StoreHarness({ onReady }: { onReady: (store: ReturnType<typeof useRailK
 describe("Phase 6 Step 6 — Announcement Queue, Scheduling, Repeats & Workflows", () => {
   beforeEach(() => {
     window.localStorage.clear();
+    mockToastError.mockClear();
     mockNavigate.mockClear();
     MockHtmlAudio.reset();
     vi.stubGlobal("Audio", MockHtmlAudio);
@@ -326,6 +327,7 @@ describe("Phase 6 Step 6 — Announcement Queue, Scheduling, Repeats & Workflows
       "Queue changes are available for this visit, but browser storage could not save them. They may be lost after a refresh.",
       { duration: 8000 },
     );
+    expect(mockToastError).toHaveBeenCalledTimes(1);
     expect(storeApi.queue).toHaveLength(1);
     expect(window.localStorage.getItem(STORAGE_KEYS.queue)).toBeNull();
   });
