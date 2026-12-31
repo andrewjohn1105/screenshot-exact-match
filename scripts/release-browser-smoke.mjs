@@ -183,6 +183,33 @@ try {
       } else {
         console.log("PASS PWA: service worker activated, cached Preferences route loaded offline");
       }
+      const offlineChime = await page.evaluate(async () => {
+        try {
+          const response = await fetch("/audio/TRAN.mp3", {
+            headers: { Range: "bytes=0-31" },
+          });
+          const bytes = await response.arrayBuffer();
+          return {
+            status: response.status,
+            contentRange: response.headers.get("content-range"),
+            contentType: response.headers.get("content-type"),
+            byteLength: bytes.byteLength,
+          };
+        } catch (error) {
+          return { error: error instanceof Error ? error.message : String(error) };
+        }
+      });
+      if (
+        offlineChime.status !== 206 ||
+        offlineChime.byteLength !== 32 ||
+        !/^bytes 0-31\\//.test(offlineChime.contentRange ?? "")
+      ) {
+        failures.push(
+          `PWA: cached intro chime did not support offline byte-range playback (${JSON.stringify(offlineChime)})`,
+        );
+      } else {
+        console.log("PASS PWA: cached intro chime supports offline HTTP byte-range playback");
+      }
       await page.context().setOffline(false);
       const reconnectedResponse = await page.goto(new URL("/", baseUrl).href, {
         waitUntil: "domcontentloaded",
