@@ -162,3 +162,8 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [x] User reports the PWA and device-compatibility checks are working, in addition to the specific installation, offline playback, reconnect, update/reopen, and Chromium checks listed above.
 - [x] Final consolidated release report completed: [`docs/release-final-report.md`](release-final-report.md).
 
+- [x] Final PR #38 verification on commit `7e33a8c94d0217a3675fd7e5cc84c36415ee8980`: CI run [53007912514](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53007912514) passed production build, automated tests, and ESLint.
+- [x] Final PR #38 Chromium run [53007912596](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53007912596) passed all interactive checks. Evidence artifact: [18347381938](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53007902884/artifacts/18347381938).
+- [x] Final browser log confirms all 11 public routes returned HTTP 200; Preferences persistence; all five manual camera controls; Auto mode enabled with the 3D renderer mounted; Train Finder filtering; standalone PWA manifest and all three correctly sized icons; offline Preferences and cached intro-chime byte-range response; reconnect; unauthenticated, unverified-email, non-admin, and banned-session admin denials; simulated WebGL context restoration; and simulated 2.5D fallback. All interactive Chromium smoke checks passed.
+- [x] Automatic camera sequence solver is covered by Vitest for repeated five-view cycles and resuming from manually selected angles. The headless Chromium check intentionally does not claim a real-time transition measurement; the user separately confirmed automatic camera cycling works on the actual app.
+
