@@ -194,7 +194,7 @@ function addScheduleRangeIssue(
   endsAt: string | null | undefined,
   ctx: z.RefinementCtx,
 ): void {
-  if (startsAt && endsAt && Date.parse(startsAt) > Date.parse(endsAt)) {
+  if (startsAt && endsAt && Date.parse(startsAt) >= Date.parse(endsAt)) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ["endsAt"],
