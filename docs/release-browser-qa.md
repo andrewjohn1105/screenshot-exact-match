@@ -137,8 +137,10 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [x] Latest PR #38 CI run [53000567728](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53000567728) passed production build, tests, and ESLint on commit `c043bbe1aceee131bd2bb4c563a74b26dd84b5e0`.
 - [x] Latest PR #38 Chromium browser smoke run [53000567716](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53000567716) passed all workflow steps; [screenshots and diagnostics artifact 18345235624](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53000567716/artifacts/18345235624).
 - [x] Manual user confirmation: station LED boards update when switching between Tamil, Hindi, and English. Fine-grained text legibility and exact timing against spoken audio remain unverified.
-- [ ] PWA update behaviour still requires a supported physical device/browser check.
+- [x] Manual user confirmation: after refreshing RailKural in Chrome and reopening the installed app, it loaded normally with the latest content. This confirms the tested PWA update/reopen flow; it does not exhaustively verify every future service-worker update or rollback scenario.
 - [ ] Authenticated admin workflows remain unverified; no production credentials or admin data were accessed.
 - [ ] PR #38 remains a draft targeting `phase-7-work`; its changes are test/documentation-only and have not been merged or deployed.
 
 - [x] Manual user confirmation: station LED boards update when switching announcement languages (Tamil, Hindi, and English); fine-grained text legibility and audio-timing synchronization remain separate checks.
+
+- [x] Manual user confirmation: PWA update/reopen check passed; refreshed content loaded normally in the installed app.
