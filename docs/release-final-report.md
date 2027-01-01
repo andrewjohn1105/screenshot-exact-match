@@ -1,6 +1,6 @@
 # RailKural — Final Release Acceptance Report
 
-**Report date:** 2027-01-01  
+**Report date:** 2027-01-02  
 **Project:** RailKural — The Voice of Every Station  
 **Production URL:** https://railkural.onrender.com  
 **Repository:** andrewjohn1105/screenshot-exact-match  
@@ -8,7 +8,7 @@
 
 ## Executive summary
 
-RailKural's tested core workflows have received positive manual acceptance from the user. The automated build, test, and browser-smoke evidence recorded in the release QA checklist is passing. The user has confirmed natural-sounding Tamil, Hindi, and English announcement playback; real 3D train movement; all five camera views and automatic camera cycling; multilingual LED-board switching; Chrome PWA installation; installed-app offline playback; reconnection; and refreshed content after reopening the installed app.
+RailKural's tested core workflows have received positive manual acceptance from the user, including a final confirmation after the latest dependency release that everything works fine. The automated build, test, production-server smoke test, and CodeQL evidence for the latest production commit all passed. The user has confirmed natural-sounding Tamil, Hindi, and English announcement playback; real 3D train movement; all five camera views and automatic camera cycling; multilingual LED-board switching; Chrome PWA installation; installed-app offline playback; reconnection; and refreshed content after reopening the installed app.
 
 **Release status: core workflows accepted by the user and the latest production deployment verified live.** This is not a claim of exhaustive certification across every browser, device, GPU driver, or authenticated production-admin workflow.
 
@@ -41,11 +41,12 @@ The following distinctions remain important:
 ## Production and change control
 
 - Production is configured to auto-deploy from `phase-7-work`.
-- Latest production commit: `c29c7cc8848c29c0a9f2d90f657fc8997643c36a` (PR #39).
-- Latest Render deployment: `dep-dcrccsijnfac73990b00`; Render reports terminal status **live**, completed 2026-12-31T21:18:39Z.
-- PR #39 was approved and squash-merged. It updated release documentation only; it did not change application runtime code, production configuration, secrets, database records, or billing settings.
-- GitHub Actions production-commit CI run [53039792233](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53039792233) completed successfully. Its Build, test and lint job passed dependency installation, production build/route generation, tests, and ESLint.
-- A recent Render error/fatal application-log query returned no entries. A separate recent request-log query returned no entries, so that query does not independently prove public HTTP reachability.
+- Latest production commit: `14d495499ebebcb8652d8b7a228c863048236be2` (PR #50).
+- Latest Render deployment: `dep-dcrvgn67bikc73f5hnm0`; Render reports terminal status **live**, completed 2027-01-01T19:03:59Z (2027-01-02 00:33:59 IST).
+- PR #50 was approved and squash-merged after its CI, Chromium browser-smoke, and CodeQL checks passed. It promoted validated dependency updates (Radix Switch 1.4.8, Radix Tooltip 1.5.3, Recharts 3.11.3, ESLint 10.17.0, Nitro 3.0.26122300) and added a production-server smoke test to CI. No application feature source, production secrets, database records, Render environment variables, or billing settings were changed.
+- GitHub Actions post-merge CI run [53184825852](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53184825852) completed successfully. Production build/route generation, production-server/service-worker/audio-range smoke test, full test suite, and ESLint all passed.
+- GitHub Actions CodeQL run [53184825583](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53184825583) completed successfully.
+- Render service remains on `phase-7-work`, auto-deploy enabled, Free plan, and not suspended. The application startup log confirms it is listening on port 10000. A post-deployment error/fatal application-log query returned no entries; an empty request-log query is not treated as independent proof of public reachability. The user subsequently confirmed the live application works fine.
 - No Sarvam provider requests were made during the recorded QA work; no provider usage was incurred.
 
 ## Release decision
