@@ -1,6 +1,6 @@
 # RailKural — Final Release Acceptance Report
 
-**Report date:** 2026-12-31  
+**Report date:** 2027-01-01  
 **Project:** RailKural — The Voice of Every Station  
 **Production URL:** https://railkural.onrender.com  
 **Repository:** andrewjohn1105/screenshot-exact-match  
@@ -8,16 +8,15 @@
 
 ## Executive summary
 
-RailKural's core user-facing experience has received positive manual acceptance from the user, and the automated build, test, and browser-smoke evidence recorded in the release QA checklist is passing. The user has confirmed that multilingual announcement playback sounds natural, the train animation and camera controls work, automatic camera cycling works, LED language switching works, and the PWA installation/offline playback/update-reopen flows work. The user has also confirmed that the announcement playback, admin security, and PWA/device-compatibility audit areas are working.
+RailKural's tested core workflows have received positive manual acceptance from the user. The automated build, test, and browser-smoke evidence recorded in the release QA checklist is passing. The user has confirmed natural-sounding Tamil, Hindi, and English announcement playback; real 3D train movement; all five camera views and automatic camera cycling; multilingual LED-board switching; Chrome PWA installation; installed-app offline playback; reconnection; and refreshed content after reopening the installed app.
 
-**Release status: functionally accepted by the user for the tested workflows; final deployment sign-off remains subject to the explicitly listed residual checks and merge approval.**
+**Release status: core workflows accepted by the user and the latest production deployment verified live.** This is not a claim of exhaustive certification across every browser, device, GPU driver, or authenticated production-admin workflow.
 
 ## Confirmed working
 
-- Tamil, Hindi, and English announcement playback; natural-sounding voice.
+- Tamil, Hindi, and English announcement playback; user reports that the voice sounds natural.
 - Train visibly animates in real 3D on the user's device.
-- All five manual camera views.
-- Automatic camera cycling (manual user confirmation).
+- All five manual camera views and automatic camera cycling.
 - LED boards change language with Tamil, Hindi, and English selection.
 - Chrome PWA installation and standalone launch.
 - Installed-app offline playback of the intro chime and a previously generated announcement.
@@ -25,32 +24,33 @@ RailKural's core user-facing experience has received positive manual acceptance 
 - Installed-app update/reopen with refreshed content.
 - User-reported acceptance of the announcement playback audit, admin security audit, and PWA/device-compatibility checks.
 - Automated Chromium checks recorded in the QA checklist: public routes, preferences persistence, offline cached route/audio range response, PWA manifest/icons, synthetic authorization-denial cases, simulated WebGL context restoration, and 2.5D fallback.
-- Automated CI evidence recorded in the QA checklist: production build, test suite, and ESLint passed on the cited candidate revisions.
+- Automated CI evidence: production build, test suite, and ESLint passed on the cited candidate revisions and latest production commit.
 
 ## Evidence and limitations
 
 See [release-browser-qa.md](release-browser-qa.md) for the detailed test history, workflow links, browser evidence artifact, and user confirmations.
 
 The following distinctions remain important:
+
 - Synthetic WebGL context-loss/restoration in Chromium passed; this is not the same as proving recovery from a real GPU-driver failure.
-- Automated admin denial tests use synthetic sessions. The report records the user's acceptance of the admin security audit, but no real production credentials or protected production mutations were used in the automated checks.
+- Automated admin denial tests use synthetic sessions. The user has reported acceptance of the admin security audit, but automated checks did not use real production credentials or perform protected production mutations.
 - Fine-grained LED text legibility and exact synchronization with spoken audio have not been independently measured.
 - Exhaustive PWA update/rollback permutations and every browser/device combination have not been exhaustively tested.
-- The automatic camera-cycle manual confirmation is recorded; the automated timing test is not represented as passed unless a successful run is linked in the QA checklist.
+- Automatic camera cycling is user-confirmed; the automated timing test is not represented as a passed wall-clock browser assertion.
 
 ## Production and change control
 
 - Production is configured to auto-deploy from `phase-7-work`.
-- The latest confirmed production deployment is commit `dabb46a7a75b323a2bec5d32575a41d3dd0c6a5c` (PR #38), deployed by Render as `dep-dcra476c6qcc73ef5e60`; Render reports the deployment `live`.
-- PR #38 was approved, squash-merged into `phase-7-work`, and automatically deployed. Its changes are QA tests and documentation only; no application runtime code was changed.
-- Post-deployment read-only checks confirm the service is not suspended and the latest error-level application-log query returned no entries.
-- No production secrets, configuration, database records, or billing settings were changed. No Sarvam provider requests were made during the recorded QA work; no provider usage was incurred.
+- Latest production commit: `c29c7cc8848c29c0a9f2d90f657fc8997643c36a` (PR #39).
+- Latest Render deployment: `dep-dcrccsijnfac73990b00`; Render reports terminal status **live**, completed 2026-12-31T21:18:39Z.
+- PR #39 was approved and squash-merged. It updated release documentation only; it did not change application runtime code, production configuration, secrets, database records, or billing settings.
+- GitHub Actions production-commit CI run [53039792233](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53039792233) completed successfully. Its Build, test and lint job passed dependency installation, production build/route generation, tests, and ESLint.
+- A recent Render error/fatal application-log query returned no entries. A separate recent request-log query returned no entries, so that query does not independently prove public HTTP reachability.
+- No Sarvam provider requests were made during the recorded QA work; no provider usage was incurred.
 
 ## Release decision
 
-RailKural's tested core workflows are accepted by the user. PR #38 has now been explicitly approved, merged, and deployed. Further production changes still require the user's explicit approval because `phase-7-work` auto-deploys to production.
-
-This report does not claim exhaustive certification across all browsers, devices, GPU drivers, or authenticated production-admin operations. Any future production change should follow the same approval boundary and receive a post-deployment health check.
+The user has accepted the tested core workflows, and the latest production deployment is live with successful CI. Remaining real-world checks are explicitly documented above and in the browser QA checklist. Any future production change still requires the user's explicit approval because `phase-7-work` auto-deploys to production.
 
 ---
-*Prepared from the repository's release QA record and the user's explicit confirmations dated 2026-12-31.*
+*Prepared from the repository's release QA record, GitHub Actions evidence, read-only Render deployment checks, and the user's explicit confirmations.*
