@@ -43,6 +43,45 @@ jobs:
       - name: Build production bundle and generate routes
         run: bun run build
 
+      - name: Smoke-test production server, service worker, and audio range
+        shell: bash
+        run: |
+          set -euo pipefail
+          PORT=4173 HOST=127.0.0.1 NODE_ENV=production bun run start > /tmp/railkural-server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+
+          ready=0
+          for attempt in $(seq 1 30); do
+            if curl --silent --show-error --fail http://127.0.0.1:4173/ -o /tmp/railkural-home.html; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat /tmp/railkural-server.log
+            echo "Production server did not become ready"
+            exit 1
+          fi
+
+          for route in / /preferences /train-finder; do
+            status=$(curl --silent --show-error -o /dev/null -w '%{http_code}' "http://127.0.0.1:4173$route")
+            test "$status" = "200"
+            echo "$route -> $status"
+          done
+
+          curl --silent --show-error --fail -D /tmp/railkural-sw.headers -o /tmp/railkural-sw.js http://127.0.0.1:4173/sw.js
+          test -s /tmp/railkural-sw.js
+          grep -qi 'no-cache' /tmp/railkural-sw.headers
+          echo "/sw.js -> 200; service-worker response and cache headers verified"
+
+          status=$(curl --silent --show-error -D /tmp/railkural-audio.headers -o /tmp/railkural-audio.range -w '%{http_code}' -H 'Range: bytes=0-31' http://127.0.0.1:4173/audio/TRAN.mp3)
+          test "$status" = "206"
+          grep -qi 'content-range: bytes 0-31/' /tmp/railkural-audio.headers
+          test "$(wc -c < /tmp/railkural-audio.range | tr -d ' ')" = "32"
+          echo "/audio/TRAN.mp3 range -> 206; 32-byte partial response verified"
+
       - name: Run test suite
         run: bun run test
 
