@@ -2,7 +2,7 @@
 
 RailKural is an independent Indian railway-style station announcement simulator. It lets you compose, preview, queue, export, and play multilingual station announcements alongside a synchronized 3D station simulation and LED information board.
 
-> **Project Status:** Phase 7 completed; release preparation in progress.
+> **Project Status:** Phase 7 is complete. Core workflows have been user-accepted, and the latest production deployment is live. See [`docs/release-final-report.md`](docs/release-final-report.md) for acceptance evidence and remaining limitations.
 
 ## Features
 
