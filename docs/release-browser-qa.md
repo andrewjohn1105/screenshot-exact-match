@@ -1,6 +1,6 @@
 # RailKural Release Browser QA Checklist
 
-**Status:** PR #38 has been approved, merged, and deployed; real-world release acceptance remains partially executed and is not signed off. PR #35 was approved and squash-merged into `phase-7-work` as commit `2dfce58f9127da5fa7f20583cf3e03d772f4120f` on 2026-12-31. Post-merge CI run [52974040944](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52974040944) completed successfully, including production build/route generation, the test suite, and ESLint. Render deployment `dep-dcr5jrivcj2c73ddephg` for that exact commit is confirmed `live`. A recent Render error-level log query returned no entries. These checks do not establish authenticated admin workflows or every real-device behaviour. User-confirmed audible multilingual playback, visible GPU train animation, Chrome PWA installation, and installed-app offline playback are recorded in the PR #38 follow-up evidence below; the installed PWA update/reopen flow is now user-confirmed; exhaustive update and rollback scenarios remain unverified.
+**Status:** Core release workflows are user-accepted and the latest dependency release (PR #50) is merged and deployed. The user confirmed after the latest production deployment: “all works fine.” Earlier unchecked items below identify exhaustive or separately instrumented edge cases that were not independently certified; they do not override the user's acceptance of the working application. Historical deployment entries are retained as a chronological audit trail. PR #35 was approved and squash-merged into `phase-7-work` as commit `2dfce58f9127da5fa7f20583cf3e03d772f4120f` on 2026-12-31. Post-merge CI run [52974040944](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/52974040944) completed successfully, including production build/route generation, the test suite, and ESLint. Render deployment `dep-dcr5jrivcj2c73ddephg` for that exact commit is confirmed `live`. A recent Render error-level log query returned no entries. These checks do not establish authenticated admin workflows or every real-device behaviour. User-confirmed audible multilingual playback, visible GPU train animation, Chrome PWA installation, and installed-app offline playback are recorded in the PR #38 follow-up evidence below; the installed PWA update/reopen flow is now user-confirmed; exhaustive update and rollback scenarios remain unverified.
 
 ## Completed automated browser evidence
 
@@ -178,3 +178,17 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [ ] A recent request-log query returned no entries; it did not independently establish successful public HTTP reachability.
 - [x] PR #39 changed release documentation only. No application runtime code, production configuration, secrets, database records, or billing settings were changed.
 - [x] The final release report now identifies PR #39 and its actual live deployment as the latest production record. Earlier PR #35, #37, and #38 evidence remains in the historical sections above.
+
+
+## Latest production acceptance and deployment — PR #50 (2027-01-02)
+
+- [x] PR #50 was approved and squash-merged into `phase-7-work` as commit `14d495499ebebcb8652d8b7a228c863048236be2`.
+- [x] PR checks passed before merge: CI [53184403342](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53184403342), Chromium browser smoke [53184403260](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53184403260), and CodeQL [53184403283](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53184403283).
+- [x] Post-merge production-branch CI [53184825852](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53184825852) passed dependency installation, production build/route generation, production-server/service-worker/audio-range smoke test, test suite, and ESLint.
+- [x] Post-merge CodeQL [53184825583](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53184825583) completed successfully.
+- [x] Render deployment `dep-dcrvgn67bikc73f5hnm0` for commit `14d495499ebebcb8652d8b7a228c863048236be2` reached terminal status **live** at 2027-01-01T19:03:59Z.
+- [x] Render application startup log confirmed the Node server listening on port 10000. Post-deployment error/fatal application-log query returned no entries.
+- [x] User manually opened the updated production app and confirmed: “all works fine.”
+- [x] Dependency promotion included Radix Switch 1.4.8, Radix Tooltip 1.5.3, Recharts 3.11.3, ESLint 10.17.0, and Nitro 3.0.26122300. No application feature source, production secrets, database records, Render environment variables, or billing settings were changed.
+- [x] CI now includes a production-mode server smoke test covering public routes, service-worker response/cache headers, and intro-audio byte-range response.
+- [ ] Exhaustive browser/device/GPU-driver combinations, every PWA rollback scenario, and all possible authenticated admin mutations remain outside the scope of the automated certification; see the limitations in the final report.
