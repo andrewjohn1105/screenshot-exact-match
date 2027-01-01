@@ -7,9 +7,6 @@ on:
   pull_request:
     branches:
       - phase-7-work
-  schedule:
-    - cron: "23 4 * * 1"
-  workflow_dispatch:
 
 permissions:
   actions: read
