@@ -167,3 +167,14 @@ Latest detailed automated browser evidence is from PR #35 head commit `8483f8d01
 - [x] Final browser log confirms all 11 public routes returned HTTP 200; Preferences persistence; all five manual camera controls; Auto mode enabled with the 3D renderer mounted; Train Finder filtering; standalone PWA manifest and all three correctly sized icons; offline Preferences and cached intro-chime byte-range response; reconnect; unauthenticated, unverified-email, non-admin, and banned-session admin denials; simulated WebGL context restoration; and simulated 2.5D fallback. All interactive Chromium smoke checks passed.
 - [x] Automatic camera sequence solver is covered by Vitest for repeated five-view cycles and resuming from manually selected angles. The headless Chromium check intentionally does not claim a real-time transition measurement; the user separately confirmed automatic camera cycling works on the actual app.
 
+
+
+## Latest production deployment verification — PR #39 (2027-01-01)
+
+- [x] PR #39 (documentation-only release-record correction) was approved and squash-merged into `phase-7-work` as commit `c29c7cc8848c29c0a9f2d90f657fc8997643c36a`.
+- [x] Render deployment `dep-dcrccsijnfac73990b00` for commit `c29c7cc8848c29c0a9f2d90f657fc8997643c36a` reached terminal status `live` at 2026-12-31T21:18:39Z.
+- [x] GitHub Actions production-commit CI run [53039792233](https://github.com/andrewjohn1105/screenshot-exact-match/actions/runs/53039792233) completed successfully. The Build, test and lint job passed dependency installation, production build/route generation, test suite, and ESLint.
+- [x] Read-only Render error/fatal application-log query returned no entries.
+- [ ] A recent request-log query returned no entries; it did not independently establish successful public HTTP reachability.
+- [x] PR #39 changed release documentation only. No application runtime code, production configuration, secrets, database records, or billing settings were changed.
+- [x] The final release report now identifies PR #39 and its actual live deployment as the latest production record. Earlier PR #35, #37, and #38 evidence remains in the historical sections above.
