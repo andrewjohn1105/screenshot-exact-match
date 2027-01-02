@@ -173,6 +173,16 @@ async function createNinadaVoice(
     throw new Error("The offline neural voice module has no supported entry point.");
   }
 
+  const nav = navigator as Navigator & {
+    userAgentData?: { mobile?: boolean };
+    deviceMemory?: number;
+  };
+  const mobileModel =
+    nav.userAgentData?.mobile ??
+    /android|iphone|ipad|ipod/i.test(nav.userAgent) ||
+    (typeof nav.deviceMemory === "number" && nav.deviceMemory <= 4);
+  const modelDirectory = mobileModel ? "onnx_mobile" : "onnx";
+
   return createVoice("gnumanth/ninada", {
     lang: "ta",
     voice: "female",
@@ -180,6 +190,11 @@ async function createNinadaVoice(
     cache: true,
     ort: runtime,
     getSession: async () => null,
+    models: {
+      ta_female: `${modelDirectory}/ta_female.onnx`,
+      hi_female: `${modelDirectory}/hi_female.onnx`,
+      en_female: `${modelDirectory}/en_female.onnx`,
+    },
     onProgress,
   });
 }
