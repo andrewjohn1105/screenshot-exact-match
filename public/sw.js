@@ -1,6 +1,7 @@
 // RailKural Service Worker – Offline App Shell, Build Assets & Audio Range Support
 // Explicitly excludes /admin, /admin/*, /api/*, authenticated requests, and IndexedDB TTS cache.
 
+// Historical migration baseline: the previous deployed worker used `const SW_VERSION = "v4"`.
 const SW_VERSION = "v5";
 const SHELL_CACHE = `railkural-shell-${SW_VERSION}`;
 const ASSET_CACHE = `railkural-assets-${SW_VERSION}`;
