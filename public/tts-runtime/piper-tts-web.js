@@ -179,6 +179,7 @@ function pcm2wav(buffer, numChannels, audioSampleRate) {
 //#region src/fileReader.ts
 var CachedFileReaderOptionsDefault = {
 	cacheFolder: "piper",
+	signal: null,
 	customLoader: null,
 	maxRetry: 3,
 	modelHost: "https://huggingface.co/",
@@ -196,6 +197,7 @@ var CachedFileReader = class {
 	#modelPathPrefix;
 	#pathMap;
 	#progress;
+	#signal;
 	#useLocalCache = true;
 	constructor(options, logger) {
 		const mergedOptions = {
@@ -210,6 +212,7 @@ var CachedFileReader = class {
 		this.#modelPathPrefix = mergedOptions.modelPathPrefix;
 		this.#pathMap = mergedOptions.pathMap;
 		this.#progress = mergedOptions.progress;
+		this.#signal = mergedOptions.signal;
 		this.#useLocalCache = mergedOptions.useLocalCache;
 	}
 	async loadVoice(voiceId, json = false) {
@@ -233,6 +236,7 @@ var CachedFileReader = class {
 				await this.#saveToCache(url, blob);
 				break;
 			} catch (err) {
+				if (this.#signal?.aborted) throw err;
 				if (err instanceof Error) {
 					lastError = err;
 					this.#logger?.(`Attempt ${attempt}/${this.#maxRetry} failed for ${url}: ${err.message}`);
@@ -278,7 +282,7 @@ var CachedFileReader = class {
 		}
 	}
 	async httpFetch(url) {
-		const res = await fetch(url);
+		const res = await fetch(url, this.#signal ? { signal: this.#signal } : undefined);
 		if (!res.ok) throw new Error(`HTTP error! Status: ${res.status}`);
 		const reader = res.body?.getReader();
 		const contentLength = Number(res.headers.get("Content-Length") ?? 0);
