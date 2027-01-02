@@ -14,11 +14,7 @@ import type { Language, Voice } from "./types";
 import { synthesizeOfflineNeuralSpeech } from "./offline-neural-tts";
 
 export type VoiceEngineMode =
-  | "idle"
-  | "sarvam"
-  | "offline-neural"
-  | "offline-basic"
-  | "browser-fallback";
+  "idle" | "sarvam" | "offline-neural" | "offline-basic" | "browser-fallback";
 export type SarvamModelId = "bulbul:v4-flash" | "bulbul:v3";
 
 export interface FemaleAuditionOption {
