@@ -9,6 +9,8 @@
 
 The intro chime, Web Audio PA effects, ambience, volume, pause/resume, stop, and route-independent playback controller remain shared by the existing playback flow.
 
+The existing IndexedDB cache stores generated audio clips that RailKural receives as audio data (currently Sarvam output). The browser SpeechSynthesis API does not expose its rendered speech as an audio buffer, so those device-voice utterances cannot be added to that cache by this fallback. A future neural model adapter that returns WAV/PCM can be cached under its own provider/model version key.
+
 ## Offline neural model status
 
 The application now has a safe on-device fallback path, but it does **not yet bundle a dedicated offline neural model**. Browser `localService` voices are local operating-system voices; browsers do not expose a reliable flag proving that a given installed voice is neural. Their quality and language availability depend on the user's OS/browser voice packs.
