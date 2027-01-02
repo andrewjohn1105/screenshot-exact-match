@@ -1465,7 +1465,7 @@ describe("Phase 6 Step 7 – Full Offline PWA & Bounded TTS Audio Cache", () => 
     expect(cacheStore.get("railkural-assets-v4")?.has("/assets/styles-test123.css")).toBe(true);
     expect(cacheStore.get("railkural-assets-v4")?.has("/favicon.png")).toBe(true);
 
-    // Activate deletes obsolete shell-v4 but retains railkural-assets-v4 while 2 windows are open
+    // Activate deletes obsolete shell-v3 but retains railkural-assets-v3 while 2 windows are open
     let activateP: Promise<void> = Promise.resolve();
     swListeners.get("activate")?.({
       waitUntil: (p: Promise<void>) => {
@@ -1492,7 +1492,7 @@ describe("Phase 6 Step 7 – Full Offline PWA & Bounded TTS Audio Cache", () => 
     });
     expect(await (await legacyAssetP!).text()).toBe("legacy-ok");
 
-    // CLEANUP_LEGACY_CACHES removes railkural-assets-v4 safely when requested
+    // CLEANUP_LEGACY_CACHES removes railkural-assets-v3 safely when requested
     let cleanupP: Promise<void> = Promise.resolve();
     swListeners.get("message")?.({
       data: { type: "CLEANUP_LEGACY_CACHES" },
