@@ -13,13 +13,20 @@ const { cache, neuralSynthesis } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/railkural/audio-cache", () => ({
-  computeTtsCacheKey: vi.fn(async ({ text, settings }: { text: string; settings: { model: string } }) =>
-    `${settings.model}:${text}`,
+  computeTtsCacheKey: vi.fn(
+    async ({ text, settings }: { text: string; settings: { model: string } }) =>
+      `${settings.model}:${text}`,
   ),
   getCachedAudio: vi.fn(async (key: string) => {
     const item = cache.get(key);
     return item
-      ? { key, audioData: item.audioData, speaker: item.speaker, provider: item.provider, entry: {} }
+      ? {
+          key,
+          audioData: item.audioData,
+          speaker: item.speaker,
+          provider: item.provider,
+          entry: {},
+        }
       : null;
   }),
   isTtsCacheSupported: vi.fn(() => true),
@@ -33,19 +40,16 @@ vi.mock("@/lib/railkural/audio-cache", () => ({
     outputAudioCodec: "wav",
     enablePreprocessing: true,
   },
-  putCachedAudio: vi.fn(async (params: {
-    key: string;
-    audioData: ArrayBuffer;
-    speaker: string;
-    provider: string;
-  }) => {
-    cache.set(params.key, {
-      audioData: params.audioData,
-      speaker: params.speaker,
-      provider: params.provider,
-    });
-    return { cached: true, evictedCount: 0 };
-  }),
+  putCachedAudio: vi.fn(
+    async (params: { key: string; audioData: ArrayBuffer; speaker: string; provider: string }) => {
+      cache.set(params.key, {
+        audioData: params.audioData,
+        speaker: params.speaker,
+        provider: params.provider,
+      });
+      return { cached: true, evictedCount: 0 };
+    },
+  ),
   resolveCanonicalTtsSettings: vi.fn((input: Record<string, unknown>) => ({
     languageCode: input.languageCode,
     voice: input.voice ?? "female",
@@ -81,7 +85,6 @@ describe("RailKural local speech audio cache", () => {
     cache.clear();
     neuralSynthesis.mockClear();
   });
-
 
   it("preserves the Ninada model cache and caches the pinned runtime assets across PWA updates", () => {
     const serviceWorker = readFileSync("public/sw.js", "utf8");
