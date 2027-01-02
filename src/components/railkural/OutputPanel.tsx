@@ -315,9 +315,9 @@ export function OutputPanel() {
             data-testid="offline-audio-notice"
             className="mt-3 rounded-md border border-warning/60 bg-secondary p-3 text-xs text-foreground"
           >
-            <strong className="font-semibold text-warning">Offline mode:</strong> Cached audio, TRAN
-            chime, station ambience, and <code className="font-mono">.txt</code> script export work
-            offline. Generating new uncached announcements requires internet access.
+            <strong className="font-semibold text-warning">Offline mode:</strong> Cached audio,
+            the TRAN chime, station ambience, and <code className="font-mono">.txt</code> export work
+            offline. New speech can also use local device voices when the selected language is installed.
           </div>
         ) : null}
 
