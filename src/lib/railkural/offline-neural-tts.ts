@@ -138,6 +138,7 @@ function loadOnnxRuntime(): Promise<OrtRuntime> {
     if (!existing) {
       script.src = ONNX_RUNTIME_SCRIPT_URL;
       script.async = true;
+      script.crossOrigin = "anonymous";
       script.dataset.railkuralOnnxRuntime = "true";
       script.addEventListener(
         "load",
