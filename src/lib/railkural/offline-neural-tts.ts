@@ -179,8 +179,8 @@ async function createNinadaVoice(
   };
   const mobileModel =
     nav.userAgentData?.mobile ??
-    /android|iphone|ipad|ipod/i.test(nav.userAgent) ||
-    (typeof nav.deviceMemory === "number" && nav.deviceMemory <= 4);
+    (/android|iphone|ipad|ipod/i.test(nav.userAgent) ||
+      (typeof nav.deviceMemory === "number" && nav.deviceMemory <= 4));
   const modelDirectory = mobileModel ? "onnx_mobile" : "onnx";
 
   return createVoice("gnumanth/ninada", {
