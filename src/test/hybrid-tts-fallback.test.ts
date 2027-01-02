@@ -13,23 +13,19 @@ describe("RailKural offline neural voice adapter", () => {
 
   it("uses one cached Ninada runtime for Tamil, Hindi, and English female synthesis", async () => {
     const calls: Array<{ text: string; options: { lang: string; voice: string } }> = [];
-    const factory = vi.fn(
-      async () => ({
-        synthesize: vi.fn(
-          async (text: string, options: { lang: "ta" | "hi" | "en"; voice: "female" }) => {
-            calls.push({ text, options });
-            return {
-              wav: Uint8Array.from([
-                82, 73, 70, 70, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
-                19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38,
-                39, 40, 41, 42, 43, 44,
-              ]).buffer,
-              meta: { tier: "neural_onnx", sampleRate: 24000 },
-            };
-          },
-        ),
+    const factory = vi.fn(async () => ({
+      synthesize: vi.fn(async (text: string, options: { lang: "ta" | "hi" | "en"; voice: "female" }) => {
+        calls.push({ text, options });
+        return {
+          wav: Uint8Array.from([
+            82, 73, 70, 70, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+            21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42,
+            43, 44,
+          ]).buffer,
+          meta: { tier: "neural_onnx", sampleRate: 24000 },
+        };
       }),
-    );
+    }));
     __setOfflineNeuralFactoryForTests(factory);
 
     const tamil = await synthesizeOfflineNeuralSpeech({
