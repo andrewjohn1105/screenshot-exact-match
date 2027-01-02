@@ -64,7 +64,7 @@ export function chooseVoice(
   return (
     matches.find((voice) => matchesGenderPreference(voice.name, preferred)) ??
     matches[0] ??
-    voices.find((voice) => voice.default)
+    candidates.find((voice) => voice.default)
   );
 }
 
