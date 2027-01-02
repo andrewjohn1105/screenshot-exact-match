@@ -759,7 +759,7 @@ describe("Sarvam + Web Audio PA & ambience synchronization", () => {
     await waitFor(() => expect(spoken).toHaveLength(1));
     expect(spoken[0]?.lang).toBe("ta-IN");
     expect(spoken[0]?.voice?.localService).toBe(true);
-    expect(screen.getByTestId("speech-error")).toBeEmptyDOMElement();
+    expect(screen.queryByTestId("speech-error")).not.toBeInTheDocument();
 
     act(() => spoken[0]?.onend?.({} as SpeechSynthesisEvent));
     await waitFor(() => expect(spoken).toHaveLength(2));
