@@ -125,7 +125,7 @@ export class SarvamClientError extends Error {
 }
 
 export const OFFLINE_CACHE_MISS_MESSAGE =
-  "You are offline and this announcement audio is not cached locally yet. Live Sarvam TTS requires an internet connection — previously cached announcements, the TRAN intro chime, and .txt script export still work offline. Connect to the internet and retry.";
+  "This announcement is not cached and Sarvam needs an internet connection. RailKural will try an installed on-device language voice; cached audio and the TRAN intro chime remain available offline.";
 
 const inFlightRequests = new Map<string, Promise<SarvamFetchSuccess>>();
 
