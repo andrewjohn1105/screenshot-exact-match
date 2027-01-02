@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const cache = new Map<string, { audioData: ArrayBuffer; speaker: string; provider: string }>();
-const neuralSynthesis = vi.fn(async () => ({
-  audioData: new Uint8Array(64).buffer,
-  provider: "ninada:onnx" as const,
-  speaker: "ninada-female" as const,
-  sampleRate: 24000 as const,
-  modelTier: "neural_onnx",
+const { cache, neuralSynthesis } = vi.hoisted(() => ({
+  cache: new Map<string, { audioData: ArrayBuffer; speaker: string; provider: string }>(),
+  neuralSynthesis: vi.fn(async () => ({
+    audioData: new Uint8Array(64).buffer,
+    provider: "ninada:onnx" as const,
+    speaker: "ninada-female" as const,
+    sampleRate: 24000 as const,
+    modelTier: "neural_onnx",
+  })),
 }));
 
 vi.mock("@/lib/railkural/audio-cache", () => ({
@@ -59,6 +61,10 @@ vi.mock("@/lib/railkural/audio-cache", () => ({
 
 vi.mock("@/lib/railkural/offline-neural-tts", () => ({
   synthesizeOfflineNeuralSpeech: neuralSynthesis,
+}));
+
+vi.mock("@/lib/railkural/pronunciation", () => ({
+  prepareSpeechTextForTts: (text: string) => text,
 }));
 
 vi.mock("@/lib/railkural/pwa", () => ({
