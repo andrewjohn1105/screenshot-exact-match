@@ -11,7 +11,13 @@ const PREVIOUS_ASSET_CACHE = "railkural-assets-v3";
 const ASSET_CACHE_PREFIX = "railkural-assets-";
 const MAX_FONT_ENTRIES = 24;
 const NAV_NETWORK_TIMEOUT_MS = 4500;
-const EXPECTED_CACHES = new Set([SHELL_CACHE, ASSET_CACHE, FONT_CACHE, NEURAL_RUNTIME_CACHE, NINADA_MODEL_CACHE]);
+const EXPECTED_CACHES = new Set([
+  SHELL_CACHE,
+  ASSET_CACHE,
+  FONT_CACHE,
+  NEURAL_RUNTIME_CACHE,
+  NINADA_MODEL_CACHE,
+]);
 
 /* __RAILKURAL_BUILD_MANIFEST_START__ */
 const BUILD_ID = "dev";
@@ -585,7 +591,11 @@ async function handleNeuralRuntimeRequest(request) {
 
   try {
     const response = await fetch(request);
-    if (response && response.status === 200 && (response.type === "cors" || response.type === "basic")) {
+    if (
+      response &&
+      response.status === 200 &&
+      (response.type === "cors" || response.type === "basic")
+    ) {
       await cache.put(request, response.clone());
     }
     return response;
