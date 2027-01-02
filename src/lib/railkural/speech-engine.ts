@@ -13,7 +13,12 @@ import { isNavigatorOffline, reportNetworkFailure, reportNetworkSuccess } from "
 import type { Language, Voice } from "./types";
 import { synthesizeOfflineNeuralSpeech } from "./offline-neural-tts";
 
-export type VoiceEngineMode = "idle" | "sarvam" | "offline-neural" | "offline-basic" | "browser-fallback";
+export type VoiceEngineMode =
+  | "idle"
+  | "sarvam"
+  | "offline-neural"
+  | "offline-basic"
+  | "browser-fallback";
 export type SarvamModelId = "bulbul:v4-flash" | "bulbul:v3";
 
 export interface FemaleAuditionOption {
@@ -149,9 +154,10 @@ function getSarvamCircuitBreakerError(): SarvamClientError | null {
   }
 
   const code = sarvamDisabledCode ?? "SARVAM_UNAVAILABLE";
-  const message = code === "SARVAM_QUOTA_EXCEEDED"
-    ? "Sarvam credits are exhausted. RailKural is using local voice fallbacks until the service is re-enabled."
-    : "Sarvam is not configured or its credentials need attention. RailKural is using local voice fallbacks.";
+  const message =
+    code === "SARVAM_QUOTA_EXCEEDED"
+      ? "Sarvam credits are exhausted. RailKural is using local voice fallbacks until the service is re-enabled."
+      : "Sarvam is not configured or its credentials need attention. RailKural is using local voice fallbacks.";
   return new SarvamClientError(message, 503, code);
 }
 
@@ -415,13 +421,18 @@ export async function fetchSarvamSpeech({
   };
 }
 
-
 export interface OfflineNeuralFetchParams {
   text: string;
   languageCode: string;
   signal?: AbortSignal;
   useCache?: boolean;
-  onProgress?: (progress: { percent?: number; loaded?: number; total?: number; file?: string; status?: string }) => void;
+  onProgress?: (progress: {
+    percent?: number;
+    loaded?: number;
+    total?: number;
+    file?: string;
+    status?: string;
+  }) => void;
 }
 
 export interface OfflineNeuralFetchSuccess {
