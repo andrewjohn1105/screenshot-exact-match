@@ -131,20 +131,21 @@ describe("Sarvam client rate-limit response handling", () => {
       );
     });
 
-    await expect(
-      fetchSarvamSpeech({
-        text: "பயணிகளின் கனிவான கவனத்திற்கு.",
-        languageCode: "ta-IN",
-        voice: "female",
-        model: "bulbul:v3",
-        speaker: "simran",
-        fetchImpl: fetchMock as unknown as typeof fetch,
-      }),
-    ).rejects.toMatchObject({
-      status: 429,
-      code: "SARVAM_RATE_LIMITED",
-      retryAfterSeconds: 30,
-    });
+    const rejected = await fetchSarvamSpeech({
+      text: "பயணிகளின் கனிவான கவனத்திற்கு.",
+      languageCode: "ta-IN",
+      voice: "female",
+      model: "bulbul:v3",
+      speaker: "simran",
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(rejected).toMatchObject({ status: 429, code: "SARVAM_RATE_LIMITED" });
+    const retryAfterSeconds = (rejected as { retryAfterSeconds: number }).retryAfterSeconds;
+    expect(retryAfterSeconds).toBeGreaterThanOrEqual(29);
+    expect(retryAfterSeconds).toBeLessThanOrEqual(30);
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });

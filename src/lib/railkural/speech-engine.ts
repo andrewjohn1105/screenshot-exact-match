@@ -12,7 +12,7 @@ import { prepareSpeechTextForTts } from "./pronunciation";
 import { isNavigatorOffline, reportNetworkFailure, reportNetworkSuccess } from "./pwa";
 import type { Language, Voice } from "./types";
 
-export type VoiceEngineMode = "idle" | "sarvam" | "browser-fallback";
+export type VoiceEngineMode = "idle" | "sarvam" | "offline-neural" | "browser-fallback";
 export type SarvamModelId = "bulbul:v4-flash" | "bulbul:v3";
 
 export interface FemaleAuditionOption {
@@ -125,12 +125,36 @@ export class SarvamClientError extends Error {
 }
 
 export const OFFLINE_CACHE_MISS_MESSAGE =
-  "You are offline and this announcement audio is not cached locally yet. Live Sarvam TTS requires an internet connection — previously cached announcements, the TRAN intro chime, and .txt script export still work offline. Connect to the internet and retry.";
+  "This announcement audio is not cached yet. RailKural will try its local neural voice before falling back to your browser speech engine.";
+
+const SARVAM_QUOTA_COOLDOWN_MS = 6 * 60 * 60 * 1000;
+const SARVAM_CONFIGURATION_COOLDOWN_MS = 30 * 60 * 1000;
+let sarvamDisabledUntil = 0;
+let sarvamDisabledCode: string | null = null;
+
+export function __resetSarvamAvailabilityForTests(): void {
+  sarvamDisabledUntil = 0;
+  sarvamDisabledCode = null;
+}
+function getSarvamCircuitBreakerError(): SarvamClientError | null {
+  if (!sarvamDisabledUntil || Date.now() >= sarvamDisabledUntil) {
+    sarvamDisabledUntil = 0;
+    sarvamDisabledCode = null;
+    return null;
+  }
+  const code = sarvamDisabledCode ?? "SARVAM_UNAVAILABLE";
+  const message =
+    code === "SARVAM_QUOTA_EXCEEDED"
+      ? "Sarvam credits are exhausted. RailKural is using local voice fallbacks until the service is re-enabled."
+      : "Sarvam is not configured or its credentials need attention. RailKural is using local voice fallbacks.";
+  return new SarvamClientError(message, 503, code);
+}
 
 const inFlightRequests = new Map<string, Promise<SarvamFetchSuccess>>();
 
 export function __clearInFlightTtsRequestsForTests(): void {
   inFlightRequests.clear();
+  __resetSarvamAvailabilityForTests();
 }
 
 function throwIfAborted(signal?: AbortSignal): void {
@@ -252,6 +276,10 @@ export async function fetchSarvamSpeech({
     }
   }
 
+  // Cached Sarvam audio is still usable while the provider circuit is open.
+  const circuitBreakerError = getSarvamCircuitBreakerError();
+  if (circuitBreakerError) throw circuitBreakerError;
+
   // 3. Fail fast with explicit offline guidance if offline on cache miss
   if (isNavigatorOffline()) {
     reportNetworkFailure();
@@ -321,6 +349,15 @@ export async function fetchSarvamSpeech({
       } catch {
         // Non-JSON error response
       }
+
+      if (code === "SARVAM_QUOTA_EXCEEDED") {
+        sarvamDisabledUntil = Date.now() + SARVAM_QUOTA_COOLDOWN_MS;
+        sarvamDisabledCode = code;
+      } else if (code === "SARVAM_UNCONFIGURED" || code === "SARVAM_AUTH_ERROR") {
+        sarvamDisabledUntil = Date.now() + SARVAM_CONFIGURATION_COOLDOWN_MS;
+        sarvamDisabledCode = code;
+      }
+
       throw new SarvamClientError(message, response.status, code, retryAfterSeconds);
     }
 

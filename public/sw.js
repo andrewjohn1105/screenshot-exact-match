@@ -1,15 +1,16 @@
 // RailKural Service Worker – Offline App Shell, Build Assets & Audio Range Support
 // Explicitly excludes /admin, /admin/*, /api/*, authenticated requests, and IndexedDB TTS cache.
 
-const SW_VERSION = "v4";
+const SW_VERSION = "v5";
 const SHELL_CACHE = `railkural-shell-${SW_VERSION}`;
 const ASSET_CACHE = `railkural-assets-${SW_VERSION}`;
 const FONT_CACHE = `railkural-fonts-${SW_VERSION}`;
-const PREVIOUS_ASSET_CACHE = "railkural-assets-v3";
+const TTS_RUNTIME_CACHE = "railkural-tts-runtime-v1";
+const PREVIOUS_ASSET_CACHE = "railkural-assets-v4";
 const ASSET_CACHE_PREFIX = "railkural-assets-";
 const MAX_FONT_ENTRIES = 24;
 const NAV_NETWORK_TIMEOUT_MS = 4500;
-const EXPECTED_CACHES = new Set([SHELL_CACHE, ASSET_CACHE, FONT_CACHE]);
+const EXPECTED_CACHES = new Set([SHELL_CACHE, ASSET_CACHE, FONT_CACHE, TTS_RUNTIME_CACHE]);
 
 /* __RAILKURAL_BUILD_MANIFEST_START__ */
 const BUILD_ID = "dev";
@@ -122,6 +123,14 @@ function isCacheableStaticAsset(url) {
     url.pathname.startsWith("/fonts/") ||
     url.pathname.startsWith("/audio/") ||
     STATIC_EXTENSIONS.test(url.pathname)
+  );
+}
+
+function isTtsRuntimeRequest(url) {
+  if (url.origin !== "https://cdn.jsdelivr.net") return false;
+  return (
+    url.pathname.startsWith("/npm/onnxruntime-web@1.22.0/dist/") ||
+    url.pathname.startsWith("/npm/@diffusionstudio/piper-wasm@1.0.0/build/")
   );
 }
 
@@ -567,6 +576,24 @@ async function handleFontCdnRequest(request) {
   }
 }
 
+async function handleTtsRuntimeRequest(request) {
+  const cache = await caches.open(TTS_RUNTIME_CACHE);
+  const cached = await cache.match(request);
+  if (cached) return cached;
+  try {
+    const response = await fetch(request);
+    if (
+      response &&
+      response.status === 200 &&
+      (response.type === "cors" || response.type === "basic")
+    )
+      await cache.put(request, response.clone());
+    return response;
+  } catch {
+    return Response.error();
+  }
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
@@ -593,6 +620,11 @@ self.addEventListener("fetch", (event) => {
       event.respondWith(handleUnhashedStaticAssetRequest(request, url, event));
       return;
     }
+    return;
+  }
+
+  if (isTtsRuntimeRequest(url)) {
+    event.respondWith(handleTtsRuntimeRequest(request));
     return;
   }
 

@@ -17,10 +17,12 @@ export const SARVAM_V4_PACE = 0.94;
 export const SARVAM_SAMPLE_RATE = 24000;
 export const SARVAM_AUDIO_CODEC = "wav";
 
+export type TtsModelId = SarvamModelId | "piper:vits";
+
 export interface TtsSynthesisSettings {
   languageCode: string;
   voice: Voice;
-  model: SarvamModelId;
+  model: TtsModelId;
   speaker: string;
   pace: number;
   temperature: number | null;
@@ -218,19 +220,33 @@ export const LOCKED_TTS_CONFIG = {
 export function resolveCanonicalTtsSettings(input: {
   languageCode: string;
   voice?: Voice | undefined;
-  model?: SarvamModelId | undefined;
+  model?: TtsModelId | undefined;
   speaker?: string | undefined;
+  pace?: number | undefined;
+  temperature?: number | null | undefined;
+  speechSampleRate?: number | undefined;
+  outputAudioCodec?: string | undefined;
+  enablePreprocessing?: boolean | undefined;
 }): TtsSynthesisSettings {
+  const isPiper = input.model === "piper:vits";
   return {
     languageCode: input.languageCode,
-    voice: LOCKED_TTS_CONFIG.voice,
-    model: LOCKED_TTS_CONFIG.model,
-    speaker: LOCKED_TTS_CONFIG.speaker,
-    pace: LOCKED_TTS_CONFIG.pace,
-    temperature: LOCKED_TTS_CONFIG.temperature,
-    speechSampleRate: LOCKED_TTS_CONFIG.speechSampleRate,
-    outputAudioCodec: LOCKED_TTS_CONFIG.outputAudioCodec,
-    enablePreprocessing: LOCKED_TTS_CONFIG.enablePreprocessing,
+    voice: isPiper ? (input.voice ?? LOCKED_TTS_CONFIG.voice) : LOCKED_TTS_CONFIG.voice,
+    model: isPiper ? "piper:vits" : LOCKED_TTS_CONFIG.model,
+    speaker: isPiper ? (input.speaker ?? LOCKED_TTS_CONFIG.speaker) : LOCKED_TTS_CONFIG.speaker,
+    pace: isPiper ? (input.pace ?? 1) : LOCKED_TTS_CONFIG.pace,
+    temperature: isPiper
+      ? input.temperature !== undefined
+        ? input.temperature
+        : null
+      : LOCKED_TTS_CONFIG.temperature,
+    speechSampleRate: isPiper
+      ? (input.speechSampleRate ?? 22050)
+      : LOCKED_TTS_CONFIG.speechSampleRate,
+    outputAudioCodec: isPiper
+      ? (input.outputAudioCodec ?? "wav")
+      : LOCKED_TTS_CONFIG.outputAudioCodec,
+    enablePreprocessing: input.enablePreprocessing ?? LOCKED_TTS_CONFIG.enablePreprocessing,
   };
 }
 

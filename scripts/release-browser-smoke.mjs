@@ -37,6 +37,33 @@ try {
       failures.push(`${route}: expected HTTP 2xx, received ${response?.status() ?? "no response"}`);
       continue;
     }
+    if (route === "/") {
+      const offlineTtsRuntime = await page
+        .evaluate(async () => {
+          const runtime = await import("/tts-runtime/piper-tts-web.js");
+          return {
+            hasTtsSession: typeof runtime.TtsSession === "function",
+            hasCachedFileReader: typeof runtime.CachedFileReader === "function",
+            hasDispose: typeof runtime.TtsSession?.prototype?.dispose === "function",
+          };
+        })
+        .catch((error) => ({ error: error instanceof Error ? error.message : String(error) }));
+      if (
+        !offlineTtsRuntime.hasTtsSession ||
+        !offlineTtsRuntime.hasCachedFileReader ||
+        !offlineTtsRuntime.hasDispose
+      ) {
+        failures.push(
+          "Offline neural TTS: browser runtime failed to load (" +
+            (offlineTtsRuntime.error ?? JSON.stringify(offlineTtsRuntime)) +
+            ")",
+        );
+      } else {
+        console.log(
+          "PASS offline neural TTS: local Piper runtime module and ONNX session cleanup API load in Chromium",
+        );
+      }
+    }
     await page.locator("body").waitFor({ state: "visible" });
     const bodyText = (await page.locator("body").innerText()).trim();
     if (!bodyText) failures.push(`${route}: rendered an empty page`);

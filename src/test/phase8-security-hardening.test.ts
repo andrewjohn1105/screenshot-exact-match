@@ -352,6 +352,9 @@ describe("Phase 8 – Final Security Hardening", () => {
     expect(prodPublic["Content-Security-Policy"]).not.toContain("'unsafe-eval'");
     expect(prodPublic["Content-Security-Policy"]).toContain("https://fonts.googleapis.com");
     expect(prodPublic["Content-Security-Policy"]).toContain("https://fonts.gstatic.com");
+    expect(prodPublic["Content-Security-Policy"]).toContain("https://cdn.jsdelivr.net");
+    expect(prodPublic["Content-Security-Policy"]).toContain("https://huggingface.co");
+    expect(prodPublic["Content-Security-Policy"]).toContain("'wasm-unsafe-eval'");
     expect(prodPublic["Content-Security-Policy"]).toContain("media-src 'self' blob: data:");
     expect(prodPublic["Content-Security-Policy"]).toContain("worker-src 'self' blob:");
     expect(prodPublic["Content-Security-Policy"]).toContain("frame-ancestors 'self'");
