@@ -374,7 +374,7 @@ var TtsSession = class TtsSession {
 			const ortModule = await import("https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.min.mjs");
 			this.#ort = ortModule.default || ortModule;
 			this.#ort.env.allowLocalModels = allowLocalModels ?? true;
-			this.#ort.env.wasm.numThreads = Math.max(1, Math.min(2, navigator.hardwareConcurrency || 1));
+			this.#ort.env.wasm.numThreads = globalThis.crossOriginIsolated ? Math.max(1, Math.min(2, navigator.hardwareConcurrency || 1)) : 1;
 			await this.#setupWasmPaths(fallbackStrategy);
 			this.#logger?.(`Loading model config for voice: ${this.voiceId}`);
 			const modelConfigBlob = await this.#fileReader.loadVoice(this.voiceId, true);

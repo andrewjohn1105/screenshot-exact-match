@@ -8,7 +8,7 @@ describe("offline neural TTS", () => {
   it("generates a local WAV and disposes the ONNX session", async () => {
     Object.defineProperty(navigator, "storage", { configurable: true, value: { getDirectory: vi.fn(async () => ({})), persist: vi.fn(async () => true) } });
     let seen: Record<string, unknown> | undefined;
-    class Reader { constructor(options: Record<string, unknown>) { seen = options; } loadVoice = vi.fn(async () => new Blob([wav.buffer])); list = vi.fn(async () => ["ta_IN-google-medium"]); remove = vi.fn(async () => undefined); }
+    class Reader { constructor(options: Record<string, unknown>) { seen = options; } loadVoice = vi.fn(async (_id: string, json?: boolean) => ({ size: json ? 7036 : OFFLINE_NEURAL_VOICES.ta.modelBytes }) as Blob); list = vi.fn(async () => ["ta_IN-google-medium"]); remove = vi.fn(async () => undefined); }
     const session = { predict: vi.fn(async () => new Blob([wav.buffer], { type: "audio/x-wav" })), dispose: vi.fn(async () => undefined) };
     const tts = { _instance: null as unknown, create: vi.fn(async () => session) };
     __setOfflineNeuralRuntimeForTests({ CachedFileReader: Reader as never, TtsSession: tts, ONNX_BASE: "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/", WASM_BASE: "https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize" });

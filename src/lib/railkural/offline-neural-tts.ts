@@ -43,6 +43,10 @@ export async function fetchOfflineNeuralSpeech(options: { text: string; language
   const reader = createReader(runtime, (p) => { throwIfAborted(options.signal); options.onProgress?.(p); }, language);
   const cachedBefore = await reader.list().catch(() => []);
   if (!cachedBefore.includes(voice.id)) options.onProgress?.({ language, voiceId: voice.id, loaded: 0, total: voice.modelBytes, percent: 0 });
+  await reader.loadVoice(voice.id, true);
+  const modelBlob = await reader.loadVoice(voice.id, false);
+  if (modelBlob.size !== voice.modelBytes) throw new Error(`Offline ${language.toUpperCase()} voice model failed its integrity size check.`);
+  throwIfAborted(options.signal);
   runtime.TtsSession._instance = null; let session: PiperSession | null = null;
   try {
     session = await runtime.TtsSession.create({ voiceId: voice.id, fileReader: reader, wasmPaths: { onnxWasm: runtime.ONNX_BASE, piperData: `${runtime.WASM_BASE}.data`, piperWasm: `${runtime.WASM_BASE}.wasm` }, allowLocalModels: true, fallbackStrategy: "cdn" });
