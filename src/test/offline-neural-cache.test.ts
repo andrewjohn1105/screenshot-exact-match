@@ -84,7 +84,7 @@ describe("RailKural local speech audio cache", () => {
 
 
   it("preserves the Ninada model cache and caches the pinned runtime assets across PWA updates", () => {
-    const serviceWorker = readFileSync(new URL("../../public/sw.js", import.meta.url), "utf8");
+    const serviceWorker = readFileSync("public/sw.js", "utf8");
     expect(serviceWorker).toContain('const NINADA_MODEL_CACHE = "ninada-onnx-v5.1.2"');
     expect(serviceWorker).toContain("NEURAL_RUNTIME_CACHE");
     expect(serviceWorker).toContain("isNeuralRuntimeRequest(url)");
