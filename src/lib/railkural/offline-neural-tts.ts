@@ -1,7 +1,7 @@
 const NINADA_MODULE_URL = "https://cdn.jsdelivr.net/npm/ninada@5.1.2/dist/index.mjs";
-const ONNX_RUNTIME_SCRIPT_URL = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.web.min.js";
-const ONNX_RUNTIME_WASM_PATH =
-  "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
+const ONNX_RUNTIME_SCRIPT_URL =
+  "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.web.min.js";
+const ONNX_RUNTIME_WASM_PATH = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
 
 type NeuralLanguage = "ta" | "hi" | "en";
 
