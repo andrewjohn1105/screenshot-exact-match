@@ -666,7 +666,7 @@ describe("Phase 6 Step 7 – Full Offline PWA & Bounded TTS Audio Cache", () => 
   it("precaches /contact for offline use, preserves private/API exclusions, and uses pitch-black offline fallback HTML", async () => {
     const swSource = fs.readFileSync(path.resolve(process.cwd(), "public/sw.js"), "utf8");
 
-    expect(swSource).toContain('const SW_VERSION = "v4"');
+    expect(swSource).toContain('const SW_VERSION = "v5"');
     const precacheMatch = swSource.match(/const PRECACHE_ROUTES = \[([\s\S]*?)\];/);
     expect(precacheMatch).not.toBeNull();
     expect(precacheMatch![1]).toContain('"/contact"');
@@ -750,7 +750,7 @@ describe("Phase 6 Step 7 – Full Offline PWA & Bounded TTS Audio Cache", () => 
       expect(intercepted).toBe(false);
     }
 
-    // Install precaches /contact into railkural-shell-v4
+    // Install precaches /contact into railkural-shell-v5
     let installPromise: Promise<void> = Promise.resolve();
     swListeners.get("install")?.({
       waitUntil: (p: Promise<void>) => {
@@ -1336,7 +1336,7 @@ describe("Phase 6 Step 7 – Full Offline PWA & Bounded TTS Audio Cache", () => 
     }
   });
 
-  it("Phase 8 – handles safe v4 updates, visible precache/registration errors, trailing slashes, 5xx fallback, and TRAN.mp3 byte-range synthesis", async () => {
+  it("Phase 8 – handles safe v5 updates, visible precache/registration errors, trailing slashes, 5xx fallback, and TRAN.mp3 byte-range synthesis", async () => {
     const templateSw = fs.readFileSync(path.resolve(process.cwd(), "public/sw.js"), "utf8");
     const builtSw = injectPrecacheManifestIntoSwSource(templateSw, {
       buildId: "test12345678",
@@ -1370,14 +1370,14 @@ describe("Phase 6 Step 7 – Full Offline PWA & Bounded TTS Audio Cache", () => 
     expect(warnSpy).toHaveBeenCalled();
     expect(getOfflineRuntimeDiagnostics().lastRegistrationError).toContain("SecurityError");
 
-    // 2. Build simulated SW v4 environment with previous v3 asset cache and 2 open windows
+    // 2. Build simulated SW v5 environment with previous v4 asset cache and 2 open windows
     const mp3Bytes = new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
     const cacheStore = new Map<string, Map<string, Response>>([
       [
-        "railkural-assets-v3",
+        "railkural-assets-v4",
         new Map([["/assets/legacy-prev.js", new Response("legacy-ok", { status: 200 })]]),
       ],
-      ["railkural-shell-v3", new Map([["/", new Response("old-shell", { status: 200 })]])],
+      ["railkural-shell-v4", new Map([["/", new Response("old-shell", { status: 200 })]])],
     ]);
     const mockCaches = {
       open: vi.fn(async (name: string) => {
@@ -1459,7 +1459,7 @@ describe("Phase 6 Step 7 – Full Offline PWA & Bounded TTS Audio Cache", () => 
     });
     await installP;
     expect(skipWaiting).toHaveBeenCalledTimes(1);
-    expect(cacheStore.get("railkural-assets-v4")?.has("/assets/index-test123.js")).toBe(true);
+    expect(cacheStore.get("railkural-assets-v5")?.has("/assets/index-test123.js")).toBe(true);
     expect(cacheStore.get("railkural-assets-v4")?.has("/assets/styles-test123.css")).toBe(true);
     expect(cacheStore.get("railkural-assets-v4")?.has("/favicon.png")).toBe(true);
 
@@ -1472,10 +1472,10 @@ describe("Phase 6 Step 7 – Full Offline PWA & Bounded TTS Audio Cache", () => 
     });
     await activateP;
     expect(claim).toHaveBeenCalledTimes(1);
-    expect(cacheStore.has("railkural-shell-v3")).toBe(false);
-    expect(cacheStore.has("railkural-assets-v3")).toBe(true);
+    expect(cacheStore.has("railkural-shell-v4")).toBe(false);
+    expect(cacheStore.has("railkural-assets-v4")).toBe(true);
 
-    // Legacy hashed asset from v3 remains readable during transition
+    // Legacy hashed asset from v4 remains readable during transition
     let legacyAssetP: Promise<Response> | null = null;
     swListeners.get("fetch")?.({
       request: {
@@ -1490,7 +1490,7 @@ describe("Phase 6 Step 7 – Full Offline PWA & Bounded TTS Audio Cache", () => 
     });
     expect(await (await legacyAssetP!).text()).toBe("legacy-ok");
 
-    // CLEANUP_LEGACY_CACHES removes railkural-assets-v3 safely when requested
+    // CLEANUP_LEGACY_CACHES removes railkural-assets-v4 safely when requested
     let cleanupP: Promise<void> = Promise.resolve();
     swListeners.get("message")?.({
       data: { type: "CLEANUP_LEGACY_CACHES" },
