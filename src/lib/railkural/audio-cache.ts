@@ -231,13 +231,21 @@ export function resolveCanonicalTtsSettings(input: {
   const isPiper = input.model === "piper:vits";
   return {
     languageCode: input.languageCode,
-    voice: isPiper ? input.voice ?? LOCKED_TTS_CONFIG.voice : LOCKED_TTS_CONFIG.voice,
+    voice: isPiper ? (input.voice ?? LOCKED_TTS_CONFIG.voice) : LOCKED_TTS_CONFIG.voice,
     model: isPiper ? "piper:vits" : LOCKED_TTS_CONFIG.model,
-    speaker: isPiper ? input.speaker ?? LOCKED_TTS_CONFIG.speaker : LOCKED_TTS_CONFIG.speaker,
-    pace: isPiper ? input.pace ?? 1 : LOCKED_TTS_CONFIG.pace,
-    temperature: isPiper ? (input.temperature !== undefined ? input.temperature : null) : LOCKED_TTS_CONFIG.temperature,
-    speechSampleRate: isPiper ? input.speechSampleRate ?? 22050 : LOCKED_TTS_CONFIG.speechSampleRate,
-    outputAudioCodec: isPiper ? input.outputAudioCodec ?? "wav" : LOCKED_TTS_CONFIG.outputAudioCodec,
+    speaker: isPiper ? (input.speaker ?? LOCKED_TTS_CONFIG.speaker) : LOCKED_TTS_CONFIG.speaker,
+    pace: isPiper ? (input.pace ?? 1) : LOCKED_TTS_CONFIG.pace,
+    temperature: isPiper
+      ? input.temperature !== undefined
+        ? input.temperature
+        : null
+      : LOCKED_TTS_CONFIG.temperature,
+    speechSampleRate: isPiper
+      ? (input.speechSampleRate ?? 22050)
+      : LOCKED_TTS_CONFIG.speechSampleRate,
+    outputAudioCodec: isPiper
+      ? (input.outputAudioCodec ?? "wav")
+      : LOCKED_TTS_CONFIG.outputAudioCodec,
     enablePreprocessing: input.enablePreprocessing ?? LOCKED_TTS_CONFIG.enablePreprocessing,
   };
 }

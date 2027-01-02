@@ -3103,20 +3103,32 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       try {
         const hybridResult = await fetchHybridSpeech({
           signal: abortController.signal,
-          primary: () => fetchSarvamSpeech({
-            text: section.text, languageCode: languageTag(section.id), voice: "female",
-            model: "bulbul:v3", speaker: "simran", signal: abortController.signal,
-          }),
-          fallback: () => fetchOfflineNeuralSpeech({
-            text: section.text, languageCode: languageTag(section.id), voice: "female", signal: abortController.signal,
-            onProgress: (progress) => {
-              if (audioSessionIdRef.current !== sessionId || abortController.signal.aborted) return;
-              setAudioSession((prev) => ({
-                ...prev, engineMode: "offline-neural", activeProvider: "piper:vits",
-                engineDetail: `Downloading ${progress.language.toUpperCase()} offline voice · ${progress.percent}%`,
-              }));
-            },
-          }),
+          primary: () =>
+            fetchSarvamSpeech({
+              text: section.text,
+              languageCode: languageTag(section.id),
+              voice: "female",
+              model: "bulbul:v3",
+              speaker: "simran",
+              signal: abortController.signal,
+            }),
+          fallback: () =>
+            fetchOfflineNeuralSpeech({
+              text: section.text,
+              languageCode: languageTag(section.id),
+              voice: "female",
+              signal: abortController.signal,
+              onProgress: (progress) => {
+                if (audioSessionIdRef.current !== sessionId || abortController.signal.aborted)
+                  return;
+                setAudioSession((prev) => ({
+                  ...prev,
+                  engineMode: "offline-neural",
+                  activeProvider: "piper:vits",
+                  engineDetail: `Downloading ${progress.language.toUpperCase()} offline voice · ${progress.percent}%`,
+                }));
+              },
+            }),
         });
         if (audioSessionIdRef.current !== sessionId || abortController.signal.aborted) {
           return { ok: false, kind: "fallback", message: "Playback aborted", aborted: true };
@@ -3128,13 +3140,23 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
           return { ok: false, kind: "fallback", message: "Playback aborted", aborted: true };
         }
         const engineMode = hybridResult.provider;
-        const providerModel = hybridResult.provider === "sarvam"
-          ? (speechResult.provider === "bulbul:v3" ? "bulbul:v3" : "bulbul:v4-flash")
-          : "piper:vits";
+        const providerModel =
+          hybridResult.provider === "sarvam"
+            ? speechResult.provider === "bulbul:v3"
+              ? "bulbul:v3"
+              : "bulbul:v4-flash"
+            : "piper:vits";
         return {
-          ok: true, audioBuffer, speaker: speechResult.speaker, providerModel, engineMode,
-          languageCode: languageTag(section.id), cacheStatus: speechResult.cacheStatus,
-          ...(hybridResult.provider === "offline-neural" ? { modelCached: hybridResult.result.modelCached } : {}),
+          ok: true,
+          audioBuffer,
+          speaker: speechResult.speaker,
+          providerModel,
+          engineMode,
+          languageCode: languageTag(section.id),
+          cacheStatus: speechResult.cacheStatus,
+          ...(hybridResult.provider === "offline-neural"
+            ? { modelCached: hybridResult.result.modelCached }
+            : {}),
         };
       } catch (error) {
         if (isAbortError(error) || audioSessionIdRef.current !== sessionId) {
@@ -3142,10 +3164,13 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
         }
         const primaryError = error instanceof HybridTtsFallbackError ? error.primaryError : error;
         const neuralError = error instanceof HybridTtsFallbackError ? error.fallbackError : error;
-        const primaryMessage = primaryError instanceof Error ? primaryError.message : String(primaryError);
-        const neuralMessage = neuralError instanceof Error ? neuralError.message : String(neuralError);
+        const primaryMessage =
+          primaryError instanceof Error ? primaryError.message : String(primaryError);
+        const neuralMessage =
+          neuralError instanceof Error ? neuralError.message : String(neuralError);
         return {
-          ok: false, kind: "fallback",
+          ok: false,
+          kind: "fallback",
           message: `Sarvam unavailable: ${primaryMessage}. Offline neural voice unavailable: ${neuralMessage}.`,
         };
       }
@@ -3247,12 +3272,14 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
         const audioChainLabel = paEffectsEnabledRef.current
           ? "Classic Railway PA"
           : "Clean Studio Audio";
-        const providerLabel = prepared.engineMode === "sarvam" ? "Sarvam TTS" : "Offline Neural TTS";
-        const cacheTag = prepared.cacheStatus === "hit"
-          ? " · Cached audio"
-          : prepared.modelCached
-            ? " · Model stored offline"
-            : "";
+        const providerLabel =
+          prepared.engineMode === "sarvam" ? "Sarvam TTS" : "Offline Neural TTS";
+        const cacheTag =
+          prepared.cacheStatus === "hit"
+            ? " · Cached audio"
+            : prepared.modelCached
+              ? " · Model stored offline"
+              : "";
         const nextEngineDetail = `${providerLabel} · ${audioChainLabel}${cacheTag}`;
 
         isPlayingIntroRef.current = false;

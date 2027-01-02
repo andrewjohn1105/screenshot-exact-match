@@ -138,7 +138,10 @@ describe("Sarvam client rate-limit response handling", () => {
       model: "bulbul:v3",
       speaker: "simran",
       fetchImpl: fetchMock as unknown as typeof fetch,
-    }).then(() => null, (error: unknown) => error);
+    }).then(
+      () => null,
+      (error: unknown) => error,
+    );
     expect(rejected).toMatchObject({ status: 429, code: "SARVAM_RATE_LIMITED" });
     const retryAfterSeconds = (rejected as { retryAfterSeconds: number }).retryAfterSeconds;
     expect(retryAfterSeconds).toBeGreaterThanOrEqual(29);

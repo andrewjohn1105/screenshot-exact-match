@@ -132,11 +132,21 @@ const SARVAM_CONFIGURATION_COOLDOWN_MS = 30 * 60 * 1000;
 let sarvamDisabledUntil = 0;
 let sarvamDisabledCode: string | null = null;
 
-export function __resetSarvamAvailabilityForTests(): void { sarvamDisabledUntil = 0; sarvamDisabledCode = null; }
+export function __resetSarvamAvailabilityForTests(): void {
+  sarvamDisabledUntil = 0;
+  sarvamDisabledCode = null;
+}
 function getSarvamCircuitBreakerError(): SarvamClientError | null {
-  if (!sarvamDisabledUntil || Date.now() >= sarvamDisabledUntil) { sarvamDisabledUntil = 0; sarvamDisabledCode = null; return null; }
+  if (!sarvamDisabledUntil || Date.now() >= sarvamDisabledUntil) {
+    sarvamDisabledUntil = 0;
+    sarvamDisabledCode = null;
+    return null;
+  }
   const code = sarvamDisabledCode ?? "SARVAM_UNAVAILABLE";
-  const message = code === "SARVAM_QUOTA_EXCEEDED" ? "Sarvam credits are exhausted. RailKural is using local voice fallbacks until the service is re-enabled." : "Sarvam is not configured or its credentials need attention. RailKural is using local voice fallbacks."; 
+  const message =
+    code === "SARVAM_QUOTA_EXCEEDED"
+      ? "Sarvam credits are exhausted. RailKural is using local voice fallbacks until the service is re-enabled."
+      : "Sarvam is not configured or its credentials need attention. RailKural is using local voice fallbacks.";
   return new SarvamClientError(message, 503, code);
 }
 
