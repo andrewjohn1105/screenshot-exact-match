@@ -20,6 +20,16 @@ interface PiperRuntime { CachedFileReader: new (options?: Record<string, unknown
 let runtimeOverride: PiperRuntime | null = null;
 export function __setOfflineNeuralRuntimeForTests(runtime: PiperRuntime | null): void { runtimeOverride = runtime; }
 export function __resetOfflineNeuralTtsForTests(): void { runtimeOverride = null; }
+async function readBlobAsArrayBuffer(blob: Blob): Promise<ArrayBuffer> {
+  if (typeof blob.arrayBuffer === "function") return blob.arrayBuffer();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => reader.result instanceof ArrayBuffer ? resolve(reader.result) : reject(new Error("Unable to read offline neural WAV audio."));
+    reader.onerror = () => reject(reader.error ?? new Error("Unable to read offline neural WAV audio."));
+    reader.readAsArrayBuffer(blob);
+  });
+}
+
 function throwIfAborted(signal?: AbortSignal): void { if (signal?.aborted) throw new DOMException("Request aborted", "AbortError"); }
 function languageFromCode(code: string): Language { const language = code.slice(0, 2).toLowerCase(); if (language === "ta" || language === "hi" || language === "en") return language; throw new Error(`Offline neural TTS does not support language code ${code}.`); }
 function hasOpfs(): boolean { if (typeof navigator === "undefined" || !navigator.storage) return false; const storage = navigator.storage as StorageManager & { getDirectory?: () => Promise<unknown> }; return typeof storage.getDirectory === "function"; }
@@ -52,7 +62,7 @@ async function synthesizeOfflineNeuralSpeech(options: { text: string; languageCo
     session = await runtime.TtsSession.create({ voiceId: voice.id, fileReader: reader, wasmPaths: { onnxWasm: runtime.ONNX_BASE, piperData: `${runtime.WASM_BASE}.data`, piperWasm: `${runtime.WASM_BASE}.wasm` }, allowLocalModels: true, fallbackStrategy: "cdn" });
     throwIfAborted(options.signal); const audioBlob = await session.predict(spokenText); throwIfAborted(options.signal);
     if (!(audioBlob instanceof Blob) || audioBlob.size < 44) throw new Error("Offline neural TTS returned an invalid WAV audio file.");
-    const audioData = await audioBlob.arrayBuffer();
+    const audioData = await readBlobAsArrayBuffer(audioBlob);
     const header = new Uint8Array(audioData, 0, 4);
     if (header[0] !== 82 || header[1] !== 73 || header[2] !== 70 || header[3] !== 70) throw new Error("Offline neural TTS returned audio in an unsupported format."); const modelCached = (await reader.list().catch(() => [])).includes(voice.id);
     let cacheWriteResult: TtsCacheWriteResult | undefined;
