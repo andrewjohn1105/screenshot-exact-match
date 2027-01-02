@@ -168,6 +168,10 @@ async function createNinadaVoice(
     });
   }
 
+  if (import.meta.env.MODE === "test") {
+    throw new Error("Offline neural network runtime is disabled in unit tests.");
+  }
+
   const [runtime, module] = await Promise.all([
     loadOnnxRuntime(),
     import(/* @vite-ignore */ NINADA_MODULE_URL) as Promise<NinadaModule>,
