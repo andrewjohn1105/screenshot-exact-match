@@ -11,8 +11,10 @@ import {
 import { prepareSpeechTextForTts } from "./pronunciation";
 import { isNavigatorOffline, reportNetworkFailure, reportNetworkSuccess } from "./pwa";
 import type { Language, Voice } from "./types";
+import { synthesizeOfflineNeuralSpeech } from "./offline-neural-tts";
 
-export type VoiceEngineMode = "idle" | "sarvam" | "browser-fallback";
+export type VoiceEngineMode =
+  "idle" | "sarvam" | "offline-neural" | "offline-basic" | "browser-fallback";
 export type SarvamModelId = "bulbul:v4-flash" | "bulbul:v3";
 
 export interface FemaleAuditionOption {
@@ -125,12 +127,39 @@ export class SarvamClientError extends Error {
 }
 
 export const OFFLINE_CACHE_MISS_MESSAGE =
-  "You are offline and this announcement audio is not cached locally yet. Live Sarvam TTS requires an internet connection — previously cached announcements, the TRAN intro chime, and .txt script export still work offline. Connect to the internet and retry.";
+  "Sarvam is unavailable and this announcement is not cached yet. RailKural will try its local neural voice, then browser speech.";
 
 const inFlightRequests = new Map<string, Promise<SarvamFetchSuccess>>();
+const offlineInFlightRequests = new Map<string, Promise<OfflineNeuralFetchSuccess>>();
+
+const SARVAM_QUOTA_COOLDOWN_MS = 6 * 60 * 60 * 1000;
+const SARVAM_CONFIGURATION_COOLDOWN_MS = 30 * 60 * 1000;
+let sarvamDisabledUntil = 0;
+let sarvamDisabledCode: string | null = null;
+
+export function __resetSarvamAvailabilityForTests(): void {
+  sarvamDisabledUntil = 0;
+  sarvamDisabledCode = null;
+}
+
+function getSarvamCircuitBreakerError(): SarvamClientError | null {
+  if (!sarvamDisabledUntil || Date.now() >= sarvamDisabledUntil) {
+    sarvamDisabledUntil = 0;
+    sarvamDisabledCode = null;
+    return null;
+  }
+
+  const code = sarvamDisabledCode ?? "SARVAM_UNAVAILABLE";
+  const message =
+    code === "SARVAM_QUOTA_EXCEEDED"
+      ? "Sarvam credits are exhausted. RailKural is using local voice fallbacks until the service is re-enabled."
+      : "Sarvam is not configured or its credentials need attention. RailKural is using local voice fallbacks.";
+  return new SarvamClientError(message, 503, code);
+}
 
 export function __clearInFlightTtsRequestsForTests(): void {
   inFlightRequests.clear();
+  offlineInFlightRequests.clear();
 }
 
 function throwIfAborted(signal?: AbortSignal): void {
@@ -252,6 +281,10 @@ export async function fetchSarvamSpeech({
     }
   }
 
+  // Cached Sarvam audio is checked above even while the provider circuit is open.
+  const circuitBreakerError = getSarvamCircuitBreakerError();
+  if (circuitBreakerError) throw circuitBreakerError;
+
   // 3. Fail fast with explicit offline guidance if offline on cache miss
   if (isNavigatorOffline()) {
     reportNetworkFailure();
@@ -321,6 +354,15 @@ export async function fetchSarvamSpeech({
       } catch {
         // Non-JSON error response
       }
+
+      if (code === "SARVAM_QUOTA_EXCEEDED") {
+        sarvamDisabledUntil = Date.now() + SARVAM_QUOTA_COOLDOWN_MS;
+        sarvamDisabledCode = code;
+      } else if (code === "SARVAM_AUTH_ERROR") {
+        sarvamDisabledUntil = Date.now() + SARVAM_CONFIGURATION_COOLDOWN_MS;
+        sarvamDisabledCode = code;
+      }
+
       throw new SarvamClientError(message, response.status, code, retryAfterSeconds);
     }
 
@@ -373,4 +415,149 @@ export async function fetchSarvamSpeech({
     ...resolved,
     audioData: resolved.audioData.slice(0),
   };
+}
+
+export interface OfflineNeuralFetchParams {
+  text: string;
+  languageCode: string;
+  signal?: AbortSignal;
+  useCache?: boolean;
+  onProgress?: (progress: {
+    percent?: number;
+    loaded?: number;
+    total?: number;
+    file?: string;
+    status?: string;
+  }) => void;
+}
+
+export interface OfflineNeuralFetchSuccess {
+  audioData: ArrayBuffer;
+  speaker: string;
+  provider: "ninada:onnx" | "ninada:klatt";
+  cacheStatus: "hit" | "miss";
+  cacheKey?: string;
+  cacheWriteResult?: TtsCacheWriteResult;
+}
+
+function localVoiceSettings(languageCode: string, model: "ninada:onnx" | "ninada:klatt") {
+  return resolveCanonicalTtsSettings({
+    languageCode,
+    voice: "female",
+    model,
+    speaker: "ninada-female",
+    pace: 1,
+    temperature: null,
+    speechSampleRate: 24000,
+    outputAudioCodec: "wav",
+    enablePreprocessing: true,
+  });
+}
+
+/**
+ * Uses the on-device Ninada ONNX voice first. Its own zero-dependency Klatt
+ * synthesizer is retained as a last local option if model loading is unavailable.
+ */
+export async function fetchOfflineNeuralSpeech({
+  text,
+  languageCode,
+  signal,
+  useCache = true,
+  onProgress,
+}: OfflineNeuralFetchParams): Promise<OfflineNeuralFetchSuccess> {
+  throwIfAborted(signal);
+  const spokenText = prepareSpeechTextForTts(text, languageCode) || text.trim();
+  const cacheActive = useCache && isTtsCacheSupported();
+  const neuralSettings = localVoiceSettings(languageCode, "ninada:onnx");
+  const neuralCacheKey = cacheActive
+    ? await computeTtsCacheKey({ text: spokenText, settings: neuralSettings })
+    : undefined;
+  throwIfAborted(signal);
+
+  if (cacheActive && neuralCacheKey) {
+    const cachedNeural = await getCachedAudio(neuralCacheKey);
+    throwIfAborted(signal);
+    if (cachedNeural) {
+      return {
+        audioData: cachedNeural.audioData.slice(0),
+        speaker: cachedNeural.speaker,
+        provider: "ninada:onnx",
+        cacheStatus: "hit",
+        cacheKey: neuralCacheKey,
+      };
+    }
+
+    if (isNavigatorOffline()) {
+      const basicSettings = localVoiceSettings(languageCode, "ninada:klatt");
+      const basicCacheKey = await computeTtsCacheKey({
+        text: spokenText,
+        settings: basicSettings,
+      });
+      const cachedBasic = await getCachedAudio(basicCacheKey);
+      throwIfAborted(signal);
+      if (cachedBasic) {
+        return {
+          audioData: cachedBasic.audioData.slice(0),
+          speaker: cachedBasic.speaker,
+          provider: "ninada:klatt",
+          cacheStatus: "hit",
+          cacheKey: basicCacheKey,
+        };
+      }
+    }
+
+    const existingFlight = offlineInFlightRequests.get(neuralCacheKey);
+    if (existingFlight) {
+      const shared = await raceWithAbort(existingFlight, signal);
+      return { ...shared, audioData: shared.audioData.slice(0) };
+    }
+  }
+
+  const synthesize = async (): Promise<OfflineNeuralFetchSuccess> => {
+    const generated = await synthesizeOfflineNeuralSpeech({
+      text: spokenText,
+      languageCode,
+      signal,
+      onProgress,
+    });
+    throwIfAborted(signal);
+
+    const settings = localVoiceSettings(languageCode, generated.provider);
+    const cacheKey = cacheActive
+      ? await computeTtsCacheKey({ text: spokenText, settings })
+      : undefined;
+    let cacheWriteResult: TtsCacheWriteResult | undefined;
+
+    if (cacheActive && cacheKey) {
+      cacheWriteResult = await putCachedAudio({
+        key: cacheKey,
+        language: shortLanguageFromCode(languageCode),
+        voicePersona: generated.speaker,
+        audioData: generated.audioData,
+        speaker: generated.speaker,
+        provider: generated.provider,
+        settings,
+      });
+    }
+
+    return {
+      audioData: generated.audioData,
+      speaker: generated.speaker,
+      provider: generated.provider,
+      cacheStatus: "miss",
+      ...(cacheKey ? { cacheKey } : {}),
+      ...(cacheWriteResult ? { cacheWriteResult } : {}),
+    };
+  };
+
+  if (!cacheActive || !neuralCacheKey) return synthesize();
+
+  const flightPromise = synthesize().finally(() => {
+    if (offlineInFlightRequests.get(neuralCacheKey) === flightPromise) {
+      offlineInFlightRequests.delete(neuralCacheKey);
+    }
+  });
+  offlineInFlightRequests.set(neuralCacheKey, flightPromise);
+  const resolved = await raceWithAbort(flightPromise, signal);
+  return { ...resolved, audioData: resolved.audioData.slice(0) };
 }

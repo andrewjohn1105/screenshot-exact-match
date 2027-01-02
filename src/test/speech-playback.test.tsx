@@ -13,6 +13,7 @@ import {
   TAMIL_UNAVAILABLE_MESSAGE,
 } from "@/lib/railkural/speech";
 import { RailKuralProvider, useRailKural } from "@/lib/railkural/store";
+import { __resetSarvamAvailabilityForTests } from "@/lib/railkural/speech-engine";
 import type { AnnouncementForm, Language, Voice } from "@/lib/railkural/types";
 
 function makeVoice(
@@ -400,6 +401,7 @@ describe("OutputPanel speech playback (browser fallback & Tamil checks)", () => 
   });
 
   afterEach(() => {
+    __resetSarvamAvailabilityForTests();
     cleanup();
     vi.restoreAllMocks();
     globalThis.fetch = originalFetch;
@@ -615,6 +617,7 @@ describe("Sarvam + Web Audio PA & ambience synchronization", () => {
   });
 
   afterEach(() => {
+    __resetSarvamAvailabilityForTests();
     cleanup();
     vi.restoreAllMocks();
     globalThis.fetch = originalFetch;
@@ -1215,6 +1218,7 @@ describe("Announcement Intro Sound (TRAN.mp3)", () => {
   });
 
   afterEach(() => {
+    __resetSarvamAvailabilityForTests();
     cleanup();
     vi.restoreAllMocks();
     globalThis.Audio = originalAudio;

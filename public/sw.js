@@ -5,11 +5,19 @@ const SW_VERSION = "v4";
 const SHELL_CACHE = `railkural-shell-${SW_VERSION}`;
 const ASSET_CACHE = `railkural-assets-${SW_VERSION}`;
 const FONT_CACHE = `railkural-fonts-${SW_VERSION}`;
+const NEURAL_RUNTIME_CACHE = "railkural-neural-runtime-v1";
+const NINADA_MODEL_CACHE = "ninada-onnx-v5.1.2";
 const PREVIOUS_ASSET_CACHE = "railkural-assets-v3";
 const ASSET_CACHE_PREFIX = "railkural-assets-";
 const MAX_FONT_ENTRIES = 24;
 const NAV_NETWORK_TIMEOUT_MS = 4500;
-const EXPECTED_CACHES = new Set([SHELL_CACHE, ASSET_CACHE, FONT_CACHE]);
+const EXPECTED_CACHES = new Set([
+  SHELL_CACHE,
+  ASSET_CACHE,
+  FONT_CACHE,
+  NEURAL_RUNTIME_CACHE,
+  NINADA_MODEL_CACHE,
+]);
 
 /* __RAILKURAL_BUILD_MANIFEST_START__ */
 const BUILD_ID = "dev";
@@ -567,6 +575,35 @@ async function handleFontCdnRequest(request) {
   }
 }
 
+function isNeuralRuntimeRequest(url) {
+  if (url.origin !== "https://cdn.jsdelivr.net") return false;
+  return (
+    url.pathname === "/npm/ninada@5.1.2/dist/index.mjs" ||
+    url.pathname === "/npm/onnxruntime-web@1.31.1/dist/ort.web.min.js" ||
+    url.pathname.startsWith("/npm/onnxruntime-web@1.31.1/dist/ort-wasm")
+  );
+}
+
+async function handleNeuralRuntimeRequest(request) {
+  const cache = await caches.open(NEURAL_RUNTIME_CACHE);
+  const cached = await cache.match(request);
+  if (cached) return cached;
+
+  try {
+    const response = await fetch(request);
+    if (
+      response &&
+      response.status === 200 &&
+      (response.type === "cors" || response.type === "basic")
+    ) {
+      await cache.put(request, response.clone());
+    }
+    return response;
+  } catch {
+    return Response.error();
+  }
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
@@ -593,6 +630,11 @@ self.addEventListener("fetch", (event) => {
       event.respondWith(handleUnhashedStaticAssetRequest(request, url, event));
       return;
     }
+    return;
+  }
+
+  if (isNeuralRuntimeRequest(url)) {
+    event.respondWith(handleNeuralRuntimeRequest(request));
     return;
   }
 

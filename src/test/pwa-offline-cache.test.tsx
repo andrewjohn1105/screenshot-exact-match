@@ -51,6 +51,7 @@ import {
 import { DEFAULT_FORM } from "@/lib/railkural/sample-data";
 import {
   __clearInFlightTtsRequestsForTests,
+  __resetSarvamAvailabilityForTests,
   fetchSarvamSpeech,
   SarvamClientError,
 } from "@/lib/railkural/speech-engine";
@@ -437,6 +438,7 @@ describe("Phase 6 Step 7 – Full Offline PWA & Bounded TTS Audio Cache", () => 
     window.localStorage.clear();
     setOnlineState(true);
     __clearInFlightTtsRequestsForTests();
+    __resetSarvamAvailabilityForTests();
     __resetPwaForTests();
     setConfiguredAudioCacheMaxMb(100);
   });
