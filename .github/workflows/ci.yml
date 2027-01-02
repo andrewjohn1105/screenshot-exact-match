@@ -81,6 +81,16 @@ jobs:
           test "$(wc -c < /tmp/railkural-audio.range | tr -d ' ')" = "32"
           echo "/audio/TRAN.mp3 range -> 206; 32-byte partial response verified"
 
+          for asset in /tts-runtime/piper-tts-web.js /tts-runtime/piper-CLXk3wTk.js; do
+            status=$(curl --silent --show-error -o /dev/null -w '%{http_code}' "http://127.0.0.1:4173$asset")
+            test "$status" = "200"
+            echo "$asset -> $status"
+          done
+          curl --silent --show-error -D /tmp/railkural-tts.headers -o /dev/null http://127.0.0.1:4173/preferences
+          grep -qi 'wasm-unsafe-eval' /tmp/railkural-tts.headers
+          grep -qi 'https://cdn.jsdelivr.net' /tmp/railkural-tts.headers
+          echo "Piper runtime assets and required TTS CSP permissions verified"
+
       - name: Run test suite
         run: bun run test
 
