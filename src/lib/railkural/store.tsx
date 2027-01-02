@@ -3158,9 +3158,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
             onProgress: (progress) => {
               if (audioSessionIdRef.current !== sessionId) return;
               const percent =
-                typeof progress.percent === "number"
-                  ? ` · ${Math.round(progress.percent)}%`
-                  : "";
+                typeof progress.percent === "number" ? ` · ${Math.round(progress.percent)}%` : "";
               setAudioSession((prev) => ({
                 ...prev,
                 engineDetail: `Preparing offline neural voice${percent}`,
@@ -3180,8 +3178,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
             audioBuffer,
             speaker: localResult.speaker,
             providerModel: localResult.provider,
-            engineMode:
-              localResult.provider === "ninada:onnx" ? "offline-neural" : "offline-basic",
+            engineMode: localResult.provider === "ninada:onnx" ? "offline-neural" : "offline-basic",
             languageCode: languageTag(section.id),
             cacheStatus: localResult.cacheStatus,
           };
