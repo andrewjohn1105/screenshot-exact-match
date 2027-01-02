@@ -3157,9 +3157,8 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
             signal: abortController.signal,
             onProgress: (progress) => {
               if (audioSessionIdRef.current !== sessionId) return;
-              const percent = typeof progress.percent === "number"
-                ? ` · ${Math.round(progress.percent)}%`
-                : "";
+              const percent =
+                typeof progress.percent === "number" ? ` · ${Math.round(progress.percent)}%` : "";
               setAudioSession((prev) => ({
                 ...prev,
                 engineDetail: `Preparing offline neural voice${percent}`,
@@ -3187,7 +3186,8 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
           if (isAbortError(localError) || audioSessionIdRef.current !== sessionId) {
             return { ok: false, kind: "fallback", message: "Playback aborted", aborted: true };
           }
-          const localReason = localError instanceof Error ? localError.message : "Local voice unavailable";
+          const localReason =
+            localError instanceof Error ? localError.message : "Local voice unavailable";
           return {
             ok: false,
             kind: "fallback",
@@ -3314,7 +3314,9 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
         engineModeRef.current = prepared.engineMode;
         const engineLabel =
           prepared.engineMode === "sarvam"
-            ? paEffectsEnabledRef.current ? "Classic Railway PA" : "Clean Studio Audio"
+            ? paEffectsEnabledRef.current
+              ? "Classic Railway PA"
+              : "Clean Studio Audio"
             : prepared.engineMode === "offline-neural"
               ? "Offline neural voice"
               : "Offline basic voice";
