@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
 
 const { cache, neuralSynthesis } = vi.hoisted(() => ({
   cache: new Map<string, { audioData: ArrayBuffer; speaker: string; provider: string }>(),
@@ -79,6 +80,16 @@ describe("RailKural local speech audio cache", () => {
   beforeEach(() => {
     cache.clear();
     neuralSynthesis.mockClear();
+  });
+
+
+  it("preserves the Ninada model cache and caches the pinned runtime assets across PWA updates", () => {
+    const serviceWorker = readFileSync(new URL("../../public/sw.js", import.meta.url), "utf8");
+    expect(serviceWorker).toContain('const NINADA_MODEL_CACHE = "ninada-onnx-v5.1.2"');
+    expect(serviceWorker).toContain("NEURAL_RUNTIME_CACHE");
+    expect(serviceWorker).toContain("isNeuralRuntimeRequest(url)");
+    expect(serviceWorker).toContain("/npm/ninada@5.1.2/dist/index.mjs");
+    expect(serviceWorker).toContain("/npm/onnxruntime-web@1.31.1/dist/ort.web.min.js");
   });
 
   it("stores generated neural WAV clips under a provider-specific IndexedDB cache key", async () => {
