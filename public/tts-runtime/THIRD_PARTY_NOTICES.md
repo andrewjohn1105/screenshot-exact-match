@@ -10,3 +10,5 @@ Runtime components loaded on demand:
 - **Piper phonemizer WebAssembly 1.0.0**, MIT: https://github.com/diffusionstudio/piper-wasm
 
 Runtime WASM assets are cached by the RailKural service worker after first use. Voice models are fetched from Hugging Face and stored in browser OPFS; announcement text is not sent to those hosts.
+- **eSpeak-NG** is included inside the Piper phonemizer WASM bundle. Its upstream `COPYING` declares **GNU GPL-3.0**: https://github.com/espeak-ng/espeak-ng. A copy is provided at `public/tts-runtime/licenses/ESPEAK-NG-COPYING`. This is a project-licensing blocker until the owner approves GPL-compatible distribution or a permissive replacement is used.
+- **piper-phonemize** source declares MIT: https://github.com/rhasspy/piper-phonemize; that does not override the separate GPL obligations of its bundled eSpeak-NG dependency.
