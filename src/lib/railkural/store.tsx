@@ -3256,14 +3256,17 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
           finishActiveAudioEntry("failed", prepared.message);
           return;
         }
-        const isRecoverableQuota = prepared.errorCode === "SARVAM_QUOTA_EXCEEDED";
-        if (!prepared.isUnconfigured && !isRecoverableQuota) {
+        const isRecoverableLocalFallback =
+          prepared.errorCode === "SARVAM_QUOTA_EXCEEDED" ||
+          prepared.errorCode === "OFFLINE_CACHE_MISS" ||
+          prepared.isUnconfigured === true;
+        if (!isRecoverableLocalFallback) {
           toast.error(prepared.message);
         }
         setAudioSession((prev) => ({
           ...prev,
           activeProvider: null,
-          ...(prepared.isUnconfigured || isRecoverableQuota
+          ...(isRecoverableLocalFallback
             ? { speechError: null }
             : { speechError: prepared.message }),
         }));
