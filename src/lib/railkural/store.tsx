@@ -3155,6 +3155,16 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
             text: section.text,
             languageCode: languageTag(section.id),
             signal: abortController.signal,
+            onProgress: (progress) => {
+              if (audioSessionIdRef.current !== sessionId) return;
+              const percent = typeof progress.percent === "number"
+                ? ` · ${Math.round(progress.percent)}%`
+                : "";
+              setAudioSession((prev) => ({
+                ...prev,
+                engineDetail: `Preparing offline neural voice${percent}`,
+              }));
+            },
           });
           if (audioSessionIdRef.current !== sessionId || abortController.signal.aborted) {
             return { ok: false, kind: "fallback", message: "Playback aborted", aborted: true };
