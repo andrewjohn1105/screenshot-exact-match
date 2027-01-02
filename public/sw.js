@@ -128,7 +128,10 @@ function isCacheableStaticAsset(url) {
 
 function isTtsRuntimeRequest(url) {
   if (url.origin !== "https://cdn.jsdelivr.net") return false;
-  return url.pathname.startsWith("/npm/onnxruntime-web@1.22.0/dist/") || url.pathname.startsWith("/npm/@diffusionstudio/piper-wasm@1.0.0/build/");
+  return (
+    url.pathname.startsWith("/npm/onnxruntime-web@1.22.0/dist/") ||
+    url.pathname.startsWith("/npm/@diffusionstudio/piper-wasm@1.0.0/build/")
+  );
 }
 
 function isOfflineNow() {
@@ -579,9 +582,16 @@ async function handleTtsRuntimeRequest(request) {
   if (cached) return cached;
   try {
     const response = await fetch(request);
-    if (response && response.status === 200 && (response.type === "cors" || response.type === "basic")) await cache.put(request, response.clone());
+    if (
+      response &&
+      response.status === 200 &&
+      (response.type === "cors" || response.type === "basic")
+    )
+      await cache.put(request, response.clone());
     return response;
-  } catch { return Response.error(); }
+  } catch {
+    return Response.error();
+  }
 }
 
 self.addEventListener("fetch", (event) => {

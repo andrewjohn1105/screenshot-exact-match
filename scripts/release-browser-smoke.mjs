@@ -29,8 +29,6 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
 page.on("pageerror", (error) => failures.push(`Uncaught browser error: ${error.message}`));
 
 try {
-
-
   for (const route of routes) {
     const response = await page.goto(new URL(route, baseUrl).href, {
       waitUntil: "domcontentloaded",
@@ -40,14 +38,30 @@ try {
       continue;
     }
     if (route === "/") {
-      const offlineTtsRuntime = await page.evaluate(async () => {
-        const runtime = await import("/tts-runtime/piper-tts-web.js");
-        return { hasTtsSession: typeof runtime.TtsSession === "function", hasCachedFileReader: typeof runtime.CachedFileReader === "function", hasDispose: typeof runtime.TtsSession?.prototype?.dispose === "function" };
-      }).catch((error) => ({ error: error instanceof Error ? error.message : String(error) }));
-      if (!offlineTtsRuntime.hasTtsSession || !offlineTtsRuntime.hasCachedFileReader || !offlineTtsRuntime.hasDispose) {
-        failures.push("Offline neural TTS: browser runtime failed to load (" + (offlineTtsRuntime.error ?? JSON.stringify(offlineTtsRuntime)) + ")");
+      const offlineTtsRuntime = await page
+        .evaluate(async () => {
+          const runtime = await import("/tts-runtime/piper-tts-web.js");
+          return {
+            hasTtsSession: typeof runtime.TtsSession === "function",
+            hasCachedFileReader: typeof runtime.CachedFileReader === "function",
+            hasDispose: typeof runtime.TtsSession?.prototype?.dispose === "function",
+          };
+        })
+        .catch((error) => ({ error: error instanceof Error ? error.message : String(error) }));
+      if (
+        !offlineTtsRuntime.hasTtsSession ||
+        !offlineTtsRuntime.hasCachedFileReader ||
+        !offlineTtsRuntime.hasDispose
+      ) {
+        failures.push(
+          "Offline neural TTS: browser runtime failed to load (" +
+            (offlineTtsRuntime.error ?? JSON.stringify(offlineTtsRuntime)) +
+            ")",
+        );
       } else {
-        console.log("PASS offline neural TTS: local Piper runtime module and ONNX session cleanup API load in Chromium");
+        console.log(
+          "PASS offline neural TTS: local Piper runtime module and ONNX session cleanup API load in Chromium",
+        );
       }
     }
     await page.locator("body").waitFor({ state: "visible" });
