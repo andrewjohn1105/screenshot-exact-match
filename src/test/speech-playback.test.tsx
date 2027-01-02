@@ -368,12 +368,16 @@ describe("speech helpers", () => {
   });
 
   it("can restrict fallback selection to on-device voices only", () => {
-    const remoteDefault = makeVoice("Cloud English", "en-IN", { default: true, localService: false });
+    const remoteDefault = makeVoice("Cloud English", "en-IN", {
+      default: true,
+      localService: false,
+    });
     const localVoice = makeVoice("Local English", "en-IN", { localService: true });
 
     expect(chooseVoice([remoteDefault], "en-IN", "female", { localOnly: true })).toBeUndefined();
-    expect(chooseVoice([remoteDefault, localVoice], "en-IN", "female", { localOnly: true })?.name)
-      .toBe("Local English");
+    expect(
+      chooseVoice([remoteDefault, localVoice], "en-IN", "female", { localOnly: true })?.name,
+    ).toBe("Local English");
   });
 
   it("refreshes empty voices by listening for voiceschanged before playback", async () => {
@@ -775,14 +779,15 @@ describe("Sarvam + Web Audio PA & ambience synchronization", () => {
       writable: true,
       value: synthesis,
     });
-    globalThis.fetch = vi.fn(async () =>
-      new Response(
-        JSON.stringify({
-          error: "Voice service quota or credits are exhausted.",
-          code: "SARVAM_QUOTA_EXCEEDED",
-        }),
-        { status: 402, headers: { "Content-Type": "application/json" } },
-      ),
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            error: "Voice service quota or credits are exhausted.",
+            code: "SARVAM_QUOTA_EXCEEDED",
+          }),
+          { status: 402, headers: { "Content-Type": "application/json" } },
+        ),
     ) as unknown as typeof fetch;
 
     renderOutput(formWith(["en", "hi", "ta"], "female"));
