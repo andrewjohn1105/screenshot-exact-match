@@ -2910,7 +2910,9 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       setAudioSession((prev) => ({
         ...prev,
         engineMode: "browser-fallback",
-        engineDetail: fallbackReason ? `Browser speech fallback` : "Browser speech fallback",
+        engineDetail: fallbackReason
+          ? `On-device speech fallback · ${fallbackReason.slice(0, 72)}`
+          : "On-device speech fallback",
       }));
 
       const synthesis = getSpeechSynthesis();
@@ -2947,7 +2949,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
         const section = entry.script.sections[i];
         if (!section) continue;
         const lang = languageTag(section.id);
-        const voice = chooseVoice(availableVoices, lang, "female");
+        const voice = chooseVoice(availableVoices, lang, "female", { localOnly: true });
 
         if (section.id === "ta" && !voice) {
           missingTamilVoice = true;
@@ -3088,7 +3090,8 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
         }
       | {
           ok: false;
-          kind: "speaker-error" | "offline-miss" | "fallback";
+          kind: "speaker-error" | "fallback";
+          errorCode?: string;
           message: string;
           isUnconfigured?: boolean;
           aborted?: boolean;
@@ -3139,9 +3142,6 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
         if (isAbortError(error) || audioSessionIdRef.current !== sessionId) {
           return { ok: false, kind: "fallback", message: "Playback aborted", aborted: true };
         }
-        if (error instanceof SarvamClientError && error.code === "OFFLINE_CACHE_MISS") {
-          return { ok: false, kind: "offline-miss", message: error.message };
-        }
         if (
           error instanceof SarvamClientError &&
           (error.code === "UNSUPPORTED_SPEAKER" || error.status === 400)
@@ -3158,6 +3158,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
           ok: false,
           kind: "fallback",
           message: reason,
+          ...(error instanceof SarvamClientError ? { errorCode: error.code } : {}),
           isUnconfigured:
             error instanceof SarvamClientError && error.code === "SARVAM_UNCONFIGURED",
         };
@@ -3240,7 +3241,7 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
         if (prepared.aborted) {
           return;
         }
-        if (prepared.kind === "speaker-error" || prepared.kind === "offline-miss") {
+        if (prepared.kind === "speaker-error") {
           toast.error(prepared.message);
           engine.stopAll();
           isPlayingIntroRef.current = false;
@@ -3255,13 +3256,16 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
           finishActiveAudioEntry("failed", prepared.message);
           return;
         }
-        if (!prepared.isUnconfigured) {
+        const isRecoverableQuota = prepared.errorCode === "SARVAM_QUOTA_EXCEEDED";
+        if (!prepared.isUnconfigured && !isRecoverableQuota) {
           toast.error(prepared.message);
         }
         setAudioSession((prev) => ({
           ...prev,
           activeProvider: null,
-          ...(prepared.isUnconfigured ? {} : { speechError: prepared.message }),
+          ...(prepared.isUnconfigured || isRecoverableQuota
+            ? { speechError: null }
+            : { speechError: prepared.message }),
         }));
         await startBrowserFallback(
           entry,
