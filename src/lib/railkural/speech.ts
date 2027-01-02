@@ -35,9 +35,13 @@ export function chooseVoice(
   voices: readonly SpeechSynthesisVoice[],
   lang: string,
   preferred: Voice,
+  options: { localOnly?: boolean } = {},
 ): SpeechSynthesisVoice | undefined {
+  // Hybrid playback must never silently switch to a network-backed browser voice.
+  // localService voices are supplied by the operating system/browser on the device.
+  const candidates = options.localOnly ? voices.filter((voice) => voice.localService) : voices;
   if (isTamilLanguageCode(lang)) {
-    const tamilVoices = getTamilVoices(voices);
+    const tamilVoices = getTamilVoices(candidates);
     if (tamilVoices.length === 0) return undefined;
 
     const exactLocaleVoices = tamilVoices.filter(
