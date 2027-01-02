@@ -237,12 +237,12 @@ export function buildSecurityHeaders(options: SecurityHeaderOptions): Record<str
 
     headers["Content-Security-Policy"] = [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline'",
+      "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' https://fonts.gstatic.com data:",
       "img-src 'self' data: blob:",
       "media-src 'self' blob: data:",
-      "connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com",
+      "connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com https://cdn.jsdelivr.net https://huggingface.co",
       "worker-src 'self' blob:",
       "manifest-src 'self'",
       "object-src 'none'",
