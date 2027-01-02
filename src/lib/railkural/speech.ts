@@ -56,7 +56,7 @@ export function chooseVoice(
   }
 
   const baseLang = normalizeLanguageTag(lang).slice(0, 2);
-  const matches = voices.filter((voice) => {
+  const matches = candidates.filter((voice) => {
     const normalized = normalizeLanguageTag(voice.lang);
     return normalized === baseLang || normalized.startsWith(`${baseLang}-`);
   });
