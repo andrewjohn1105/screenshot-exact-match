@@ -232,16 +232,24 @@ export function resolveCanonicalTtsSettings(input: {
   const isLocalVoice = requestedModel?.startsWith("ninada:") ?? false;
   return {
     languageCode: input.languageCode,
-    voice: isLocalVoice ? input.voice ?? "female" : LOCKED_TTS_CONFIG.voice,
+    voice: isLocalVoice ? (input.voice ?? "female") : LOCKED_TTS_CONFIG.voice,
     model: isLocalVoice ? requestedModel! : LOCKED_TTS_CONFIG.model,
-    speaker: isLocalVoice ? input.speaker ?? "ninada-female" : LOCKED_TTS_CONFIG.speaker,
-    pace: isLocalVoice ? input.pace ?? 1 : LOCKED_TTS_CONFIG.pace,
+    speaker: isLocalVoice ? (input.speaker ?? "ninada-female") : LOCKED_TTS_CONFIG.speaker,
+    pace: isLocalVoice ? (input.pace ?? 1) : LOCKED_TTS_CONFIG.pace,
     temperature: isLocalVoice
-      ? input.temperature !== undefined ? input.temperature : null
+      ? input.temperature !== undefined
+        ? input.temperature
+        : null
       : LOCKED_TTS_CONFIG.temperature,
-    speechSampleRate: isLocalVoice ? input.speechSampleRate ?? 24000 : LOCKED_TTS_CONFIG.speechSampleRate,
-    outputAudioCodec: isLocalVoice ? input.outputAudioCodec ?? "wav" : LOCKED_TTS_CONFIG.outputAudioCodec,
-    enablePreprocessing: isLocalVoice ? input.enablePreprocessing ?? true : LOCKED_TTS_CONFIG.enablePreprocessing,
+    speechSampleRate: isLocalVoice
+      ? (input.speechSampleRate ?? 24000)
+      : LOCKED_TTS_CONFIG.speechSampleRate,
+    outputAudioCodec: isLocalVoice
+      ? (input.outputAudioCodec ?? "wav")
+      : LOCKED_TTS_CONFIG.outputAudioCodec,
+    enablePreprocessing: isLocalVoice
+      ? (input.enablePreprocessing ?? true)
+      : LOCKED_TTS_CONFIG.enablePreprocessing,
   };
 }
 
