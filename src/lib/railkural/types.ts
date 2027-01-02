@@ -93,7 +93,12 @@ export type AudioSessionPhase =
   | "failed"
   | "cancelled";
 
-export type VoiceEngineMode = "idle" | "sarvam" | "offline-neural" | "offline-basic" | "browser-fallback";
+export type VoiceEngineMode =
+  | "idle"
+  | "sarvam"
+  | "offline-neural"
+  | "offline-basic"
+  | "browser-fallback";
 
 export interface PlaybackSyncState {
   status: AudioSyncStatus;
