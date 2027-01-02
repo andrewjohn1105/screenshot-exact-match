@@ -12,6 +12,7 @@ import {
   refreshBrowserVoices,
   TAMIL_UNAVAILABLE_MESSAGE,
 } from "@/lib/railkural/speech";
+import { __resetSarvamAvailabilityForTests } from "@/lib/railkural/speech-engine";
 import { RailKuralProvider, useRailKural } from "@/lib/railkural/store";
 import type { AnnouncementForm, Language, Voice } from "@/lib/railkural/types";
 
@@ -383,6 +384,7 @@ describe("OutputPanel speech playback (browser fallback & Tamil checks)", () => 
   const originalFetch = globalThis.fetch;
 
   beforeEach(() => {
+    __resetSarvamAvailabilityForTests();
     vi.spyOn(toast, "error").mockImplementation(() => "");
     vi.spyOn(toast, "success").mockImplementation(() => "");
     Object.defineProperty(window, "SpeechSynthesisUtterance", {
@@ -400,6 +402,7 @@ describe("OutputPanel speech playback (browser fallback & Tamil checks)", () => 
   });
 
   afterEach(() => {
+    __resetSarvamAvailabilityForTests();
     cleanup();
     vi.restoreAllMocks();
     globalThis.fetch = originalFetch;
