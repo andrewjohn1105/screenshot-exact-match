@@ -1,14 +1,13 @@
 // RailKural Service Worker – Offline App Shell, Build Assets & Audio Range Support
 // Explicitly excludes /admin, /admin/*, /api/*, authenticated requests, and IndexedDB TTS cache.
 
-// Historical migration baseline: the previous deployed worker used `const SW_VERSION = "v4"`.
-const SW_VERSION = "v5";
+const SW_VERSION = "v4";
 const SHELL_CACHE = `railkural-shell-${SW_VERSION}`;
 const ASSET_CACHE = `railkural-assets-${SW_VERSION}`;
 const FONT_CACHE = `railkural-fonts-${SW_VERSION}`;
 const NEURAL_RUNTIME_CACHE = "railkural-neural-runtime-v1";
 const NINADA_MODEL_CACHE = "ninada-onnx-v5.1.2";
-const PREVIOUS_ASSET_CACHE = "railkural-assets-v4";
+const PREVIOUS_ASSET_CACHE = "railkural-assets-v3";
 const ASSET_CACHE_PREFIX = "railkural-assets-";
 const MAX_FONT_ENTRIES = 24;
 const NAV_NETWORK_TIMEOUT_MS = 4500;
