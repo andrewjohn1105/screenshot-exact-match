@@ -119,7 +119,12 @@ export interface AudioSessionState {
   totalSections: number;
   isPlayingIntro: boolean;
   engineMode: VoiceEngineMode;
-  activeProvider: "bulbul:v3" | "bulbul:v4-flash" | "ninada:onnx" | "ninada:klatt" | null;
+  activeProvider:
+    | "bulbul:v3"
+    | "bulbul:v4-flash"
+    | "ninada:onnx"
+    | "ninada:klatt"
+    | null;
   engineDetail: string | null;
   speechError: string | null;
   sessionCounter: number;
