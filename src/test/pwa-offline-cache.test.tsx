@@ -758,7 +758,7 @@ describe("Phase 6 Step 7 – Full Offline PWA & Bounded TTS Audio Cache", () => 
       },
     });
     await installPromise;
-    expect(cacheStore.get("railkural-shell-v4")?.has("/contact")).toBe(true);
+    expect(cacheStore.get("railkural-shell-v5")?.has("/contact")).toBe(true);
 
     // Offline navigation to /contact serves the cached /contact response
     setOnlineState(false);
@@ -782,7 +782,7 @@ describe("Phase 6 Step 7 – Full Offline PWA & Bounded TTS Audio Cache", () => 
     expect(await contactRes.text()).toContain("Contact RailKural");
 
     // Uncached navigation with no "/" fallback returns pitch-black 503 offline HTML
-    cacheStore.get("railkural-shell-v4")?.delete("/");
+    cacheStore.get("railkural-shell-v5")?.delete("/");
     let fallbackPromise: Promise<Response> | null = null;
     const uncachedReq = {
       method: "GET",
@@ -1460,10 +1460,10 @@ describe("Phase 6 Step 7 – Full Offline PWA & Bounded TTS Audio Cache", () => 
     await installP;
     expect(skipWaiting).toHaveBeenCalledTimes(1);
     expect(cacheStore.get("railkural-assets-v5")?.has("/assets/index-test123.js")).toBe(true);
-    expect(cacheStore.get("railkural-assets-v4")?.has("/assets/styles-test123.css")).toBe(true);
-    expect(cacheStore.get("railkural-assets-v4")?.has("/favicon.png")).toBe(true);
+    expect(cacheStore.get("railkural-assets-v5")?.has("/assets/styles-test123.css")).toBe(true);
+    expect(cacheStore.get("railkural-assets-v5")?.has("/favicon.png")).toBe(true);
 
-    // Activate deletes obsolete shell-v3 but retains railkural-assets-v3 while 2 windows are open
+    // Activate deletes obsolete shell-v3 but retains railkural-assets-v4 while 2 windows are open
     let activateP: Promise<void> = Promise.resolve();
     swListeners.get("activate")?.({
       waitUntil: (p: Promise<void>) => {
@@ -1499,7 +1499,7 @@ describe("Phase 6 Step 7 – Full Offline PWA & Bounded TTS Audio Cache", () => 
       },
     });
     await cleanupP;
-    expect(cacheStore.has("railkural-assets-v3")).toBe(false);
+    expect(cacheStore.has("railkural-assets-v4")).toBe(false);
 
     // Trailing slash /contact/ resolves to cached /contact offline
     setOnlineState(false);
