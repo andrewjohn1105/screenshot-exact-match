@@ -234,7 +234,9 @@ export function resolveCanonicalTtsSettings(input: {
     languageCode: input.languageCode,
     voice: isLocalVoice ? (input.voice ?? "female") : LOCKED_TTS_CONFIG.voice,
     model: isLocalVoice ? requestedModel! : LOCKED_TTS_CONFIG.model,
-    speaker: isLocalVoice ? (input.speaker ?? "ninada-female") : LOCKED_TTS_CONFIG.speaker,
+    speaker: isLocalVoice
+      ? (input.speaker ?? "ninada-female")
+      : LOCKED_TTS_CONFIG.speaker,
     pace: isLocalVoice ? (input.pace ?? 1) : LOCKED_TTS_CONFIG.pace,
     temperature: isLocalVoice
       ? input.temperature !== undefined
