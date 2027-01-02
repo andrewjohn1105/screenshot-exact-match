@@ -1463,7 +1463,7 @@ describe("Phase 6 Step 7 – Full Offline PWA & Bounded TTS Audio Cache", () => 
     expect(cacheStore.get("railkural-assets-v5")?.has("/assets/styles-test123.css")).toBe(true);
     expect(cacheStore.get("railkural-assets-v5")?.has("/favicon.png")).toBe(true);
 
-    // Activate deletes obsolete shell-v3 but retains railkural-assets-v4 while 2 windows are open
+    // Activate deletes obsolete shell-v4 but retains railkural-assets-v4 while 2 windows are open
     let activateP: Promise<void> = Promise.resolve();
     swListeners.get("activate")?.({
       waitUntil: (p: Promise<void>) => {
