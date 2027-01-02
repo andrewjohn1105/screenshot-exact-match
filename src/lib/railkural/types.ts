@@ -93,7 +93,7 @@ export type AudioSessionPhase =
   | "failed"
   | "cancelled";
 
-export type VoiceEngineMode = "idle" | "sarvam" | "browser-fallback";
+export type VoiceEngineMode = "idle" | "sarvam" | "offline-neural" | "offline-basic" | "browser-fallback";
 
 export interface PlaybackSyncState {
   status: AudioSyncStatus;
@@ -114,7 +114,7 @@ export interface AudioSessionState {
   totalSections: number;
   isPlayingIntro: boolean;
   engineMode: VoiceEngineMode;
-  activeProvider: "bulbul:v3" | "bulbul:v4-flash" | null;
+  activeProvider: "bulbul:v3" | "bulbul:v4-flash" | "ninada:onnx" | "ninada:klatt" | null;
   engineDetail: string | null;
   speechError: string | null;
   sessionCounter: number;
