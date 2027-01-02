@@ -15,4 +15,21 @@ export async function fetchHybridSpeech<Primary extends SpeechProviderAudio, Fal
 ): Promise<
   | { provider: "sarvam"; result: Primary }
   | { provider: "offline-neural"; result: Fallback; primaryError: unknown }
-> {
+> {  throwIfAborted(options.signal);
+  try {
+    return { provider: "sarvam", result: await options.primary() };
+  } catch (primaryError) {
+    if (isAbortError(primaryError) || options.signal?.aborted) {
+      throw new DOMException("Request aborted", "AbortError");
+    }
+    try {
+      throwIfAborted(options.signal);
+      return { provider: "offline-neural", result: await options.fallback(), primaryError };
+    } catch (fallbackError) {
+      if (isAbortError(fallbackError) || options.signal?.aborted) {
+        throw new DOMException("Request aborted", "AbortError");
+      }
+      throw new HybridTtsFallbackError(primaryError, fallbackError);
+    }
+  }
+}
