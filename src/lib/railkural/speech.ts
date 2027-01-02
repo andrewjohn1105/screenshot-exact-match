@@ -35,9 +35,13 @@ export function chooseVoice(
   voices: readonly SpeechSynthesisVoice[],
   lang: string,
   preferred: Voice,
+  options: { localOnly?: boolean } = {},
 ): SpeechSynthesisVoice | undefined {
+  // Hybrid playback must never silently switch to a network-backed browser voice.
+  // localService voices are supplied by the operating system/browser on the device.
+  const candidates = options.localOnly ? voices.filter((voice) => voice.localService) : voices;
   if (isTamilLanguageCode(lang)) {
-    const tamilVoices = getTamilVoices(voices);
+    const tamilVoices = getTamilVoices(candidates);
     if (tamilVoices.length === 0) return undefined;
 
     const exactLocaleVoices = tamilVoices.filter(
@@ -52,7 +56,7 @@ export function chooseVoice(
   }
 
   const baseLang = normalizeLanguageTag(lang).slice(0, 2);
-  const matches = voices.filter((voice) => {
+  const matches = candidates.filter((voice) => {
     const normalized = normalizeLanguageTag(voice.lang);
     return normalized === baseLang || normalized.startsWith(`${baseLang}-`);
   });
@@ -60,7 +64,7 @@ export function chooseVoice(
   return (
     matches.find((voice) => matchesGenderPreference(voice.name, preferred)) ??
     matches[0] ??
-    voices.find((voice) => voice.default)
+    candidates.find((voice) => voice.default)
   );
 }
 

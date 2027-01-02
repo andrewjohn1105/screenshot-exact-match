@@ -367,6 +367,19 @@ describe("speech helpers", () => {
     expect(chooseVoice([enDefault, hiVoice], "hi-IN", "male")?.name).toBe("Google हिन्दी");
   });
 
+  it("can restrict fallback selection to on-device voices only", () => {
+    const remoteDefault = makeVoice("Cloud English", "en-IN", {
+      default: true,
+      localService: false,
+    });
+    const localVoice = makeVoice("Local English", "en-IN", { localService: true });
+
+    expect(chooseVoice([remoteDefault], "en-IN", "female", { localOnly: true })).toBeUndefined();
+    expect(
+      chooseVoice([remoteDefault, localVoice], "en-IN", "female", { localOnly: true })?.name,
+    ).toBe("Local English");
+  });
+
   it("refreshes empty voices by listening for voiceschanged before playback", async () => {
     const { synthesis, setMockVoices } = createMockSynthesis([]);
     const pending = refreshBrowserVoices(synthesis, 200);
@@ -722,6 +735,82 @@ describe("Sarvam + Web Audio PA & ambience synchronization", () => {
     expect(mockAudio.sources[0]?.stop).toHaveBeenCalled();
     expect(mockAudio.sources[1]?.stop).toHaveBeenCalled();
     expect(mockAudio.sources[2]?.stop).toHaveBeenCalled();
+  });
+
+  it("uses installed local voices for an offline cache miss without calling Sarvam", async () => {
+    const taVoice = makeVoice("Local Tamil Female", "ta-IN", { localService: true });
+    const { synthesis, spoken } = createMockSynthesis([taVoice]);
+    Object.defineProperty(window, "speechSynthesis", {
+      configurable: true,
+      writable: true,
+      value: synthesis,
+    });
+    const fetchSpy = vi.fn();
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    const onlineDescriptor = Object.getOwnPropertyDescriptor(window.navigator, "onLine");
+    Object.defineProperty(window.navigator, "onLine", {
+      configurable: true,
+      value: false,
+    });
+
+    try {
+      renderOutput(formWith(["ta"], "female"));
+      fireEvent.click(screen.getByRole("button", { name: "Play" }));
+      await waitFor(() => expect(spoken).toHaveLength(1));
+      expect(spoken[0]?.lang).toBe("ta-IN");
+      expect(spoken[0]?.voice?.localService).toBe(true);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      if (onlineDescriptor) {
+        Object.defineProperty(window.navigator, "onLine", onlineDescriptor);
+      } else {
+        delete (window.navigator as { onLine?: boolean }).onLine;
+      }
+    }
+  });
+
+  it("falls back to local Tamil → Hindi → English voices when Sarvam credits are exhausted", async () => {
+    const taVoice = makeVoice("Local Tamil Female", "ta-IN", { localService: true });
+    const hiVoice = makeVoice("Local Hindi Female", "hi-IN", { localService: true });
+    const enVoice = makeVoice("Local English Female", "en-IN", { localService: true });
+    const { synthesis, spoken } = createMockSynthesis([taVoice, hiVoice, enVoice]);
+    Object.defineProperty(window, "speechSynthesis", {
+      configurable: true,
+      writable: true,
+      value: synthesis,
+    });
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            error: "Voice service quota or credits are exhausted.",
+            code: "SARVAM_QUOTA_EXCEEDED",
+          }),
+          { status: 402, headers: { "Content-Type": "application/json" } },
+        ),
+    ) as unknown as typeof fetch;
+
+    renderOutput(formWith(["en", "hi", "ta"], "female"));
+    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+
+    await waitFor(() => expect(spoken).toHaveLength(1));
+    expect(spoken[0]?.lang).toBe("ta-IN");
+    expect(spoken[0]?.voice?.localService).toBe(true);
+    expect(screen.queryByTestId("speech-error")).not.toBeInTheDocument();
+
+    act(() => spoken[0]?.onend?.({} as SpeechSynthesisEvent));
+    await waitFor(() => expect(spoken).toHaveLength(2));
+    expect(spoken[1]?.lang).toBe("hi-IN");
+    expect(spoken[1]?.voice?.localService).toBe(true);
+
+    act(() => spoken[1]?.onend?.({} as SpeechSynthesisEvent));
+    await waitFor(() => expect(spoken).toHaveLength(3));
+    expect(spoken[2]?.lang).toBe("en-IN");
+    expect(spoken[2]?.voice?.localService).toBe(true);
+
+    act(() => spoken[2]?.onend?.({} as SpeechSynthesisEvent));
+    await waitFor(() => expect(screen.getByText("Ready to speak")).toBeInTheDocument());
+    expect(toast.error).not.toHaveBeenCalledWith("Voice service quota or credits are exhausted.");
   });
 
   it("falls back automatically to browser SpeechSynthesis + Web Audio ambience when /api/tts returns 503", async () => {
