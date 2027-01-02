@@ -69,12 +69,9 @@ import {
   TAMIL_UNAVAILABLE_MESSAGE,
 } from "./speech";
 import { prepareSpeechTextForTts } from "./pronunciation";
-import {
-  FEMALE_AUDITION_CATALOG,
-  fetchSarvamSpeech,
-  SarvamClientError,
-  type SarvamModelId,
-} from "./speech-engine";
+import { fetchOfflineNeuralSpeech } from "./offline-neural-tts";
+import { fetchHybridSpeech, HybridTtsFallbackError } from "./tts-orchestrator";
+import { FEMALE_AUDITION_CATALOG, fetchSarvamSpeech } from "./speech-engine";
 import {
   DEFAULT_AMBIENCE_ENABLED,
   DEFAULT_AMBIENCE_LEVEL,
@@ -2910,7 +2907,8 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       setAudioSession((prev) => ({
         ...prev,
         engineMode: "browser-fallback",
-        engineDetail: fallbackReason ? `Browser speech fallback` : "Browser speech fallback",
+        activeProvider: null,
+        engineDetail: fallbackReason ? "Device Speech · last-resort fallback" : "Device Speech",
       }));
 
       const synthesis = getSpeechSynthesis();
@@ -3082,15 +3080,16 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
           ok: true;
           audioBuffer: AudioBuffer;
           speaker: string;
-          providerModel: SarvamModelId;
+          providerModel: "bulbul:v3" | "bulbul:v4-flash" | "piper:vits";
+          engineMode: "sarvam" | "offline-neural";
           languageCode: string;
           cacheStatus: "hit" | "miss";
+          modelCached?: boolean;
         }
       | {
           ok: false;
-          kind: "speaker-error" | "offline-miss" | "fallback";
+          kind: "fallback";
           message: string;
-          isUnconfigured?: boolean;
           aborted?: boolean;
         };
 
@@ -3101,69 +3100,56 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
       if (!section || audioSessionIdRef.current !== sessionId || abortController.signal.aborted) {
         return { ok: false, kind: "fallback", message: "Playback aborted", aborted: true };
       }
-
       try {
-        const sarvamResult = await fetchSarvamSpeech({
-          text: section.text,
-          languageCode: languageTag(section.id),
-          voice: "female",
-          model: "bulbul:v3",
-          speaker: "simran",
+        const hybridResult = await fetchHybridSpeech({
           signal: abortController.signal,
+          primary: () => fetchSarvamSpeech({
+            text: section.text, languageCode: languageTag(section.id), voice: "female",
+            model: "bulbul:v3", speaker: "simran", signal: abortController.signal,
+          }),
+          fallback: () => fetchOfflineNeuralSpeech({
+            text: section.text, languageCode: languageTag(section.id), voice: "female", signal: abortController.signal,
+            onProgress: (progress) => {
+              if (audioSessionIdRef.current !== sessionId || abortController.signal.aborted) return;
+              setAudioSession((prev) => ({
+                ...prev, engineMode: "offline-neural", activeProvider: "piper:vits",
+                engineDetail: `Downloading ${progress.language.toUpperCase()} offline voice · ${progress.percent}%`,
+              }));
+            },
+          }),
         });
-
         if (audioSessionIdRef.current !== sessionId || abortController.signal.aborted) {
           return { ok: false, kind: "fallback", message: "Playback aborted", aborted: true };
         }
-        if (sarvamResult.cacheKey) {
-          retainSessionCacheKey(sarvamResult.cacheKey);
-        }
-
-        const audioBuffer = await engine.decodeAudio(sarvamResult.audioData);
+        const speechResult = hybridResult.result;
+        if (speechResult.cacheKey) retainSessionCacheKey(speechResult.cacheKey);
+        const audioBuffer = await engine.decodeAudio(speechResult.audioData);
         if (audioSessionIdRef.current !== sessionId || abortController.signal.aborted) {
           return { ok: false, kind: "fallback", message: "Playback aborted", aborted: true };
         }
-
-        const providerModel: SarvamModelId =
-          sarvamResult.provider === "bulbul:v3" ? "bulbul:v3" : "bulbul:v4-flash";
-
+        const engineMode = hybridResult.provider;
+        const providerModel = hybridResult.provider === "sarvam"
+          ? (speechResult.provider === "bulbul:v3" ? "bulbul:v3" : "bulbul:v4-flash")
+          : "piper:vits";
         return {
-          ok: true,
-          audioBuffer,
-          speaker: sarvamResult.speaker,
-          providerModel,
-          languageCode: languageTag(section.id),
-          cacheStatus: sarvamResult.cacheStatus,
+          ok: true, audioBuffer, speaker: speechResult.speaker, providerModel, engineMode,
+          languageCode: languageTag(section.id), cacheStatus: speechResult.cacheStatus,
+          ...(hybridResult.provider === "offline-neural" ? { modelCached: hybridResult.result.modelCached } : {}),
         };
       } catch (error) {
         if (isAbortError(error) || audioSessionIdRef.current !== sessionId) {
           return { ok: false, kind: "fallback", message: "Playback aborted", aborted: true };
         }
-        if (error instanceof SarvamClientError && error.code === "OFFLINE_CACHE_MISS") {
-          return { ok: false, kind: "offline-miss", message: error.message };
-        }
-        if (
-          error instanceof SarvamClientError &&
-          (error.code === "UNSUPPORTED_SPEAKER" || error.status === 400)
-        ) {
-          return { ok: false, kind: "speaker-error", message: error.message };
-        }
-        const reason =
-          error instanceof SarvamClientError
-            ? error.message
-            : error instanceof Error
-              ? error.message
-              : "Sarvam TTS unavailable";
+        const primaryError = error instanceof HybridTtsFallbackError ? error.primaryError : error;
+        const neuralError = error instanceof HybridTtsFallbackError ? error.fallbackError : error;
+        const primaryMessage = primaryError instanceof Error ? primaryError.message : String(primaryError);
+        const neuralMessage = neuralError instanceof Error ? neuralError.message : String(neuralError);
         return {
-          ok: false,
-          kind: "fallback",
-          message: reason,
-          isUnconfigured:
-            error instanceof SarvamClientError && error.code === "SARVAM_UNCONFIGURED",
+          ok: false, kind: "fallback",
+          message: `Sarvam unavailable: ${primaryMessage}. Offline neural voice unavailable: ${neuralMessage}.`,
         };
       }
     };
-
     const getPreparedSection = (sectionIndex: number): Promise<PreparedSection> => {
       let cached = preparedCache.get(sectionIndex);
       if (!cached) {
@@ -3240,28 +3226,10 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
         if (prepared.aborted) {
           return;
         }
-        if (prepared.kind === "speaker-error" || prepared.kind === "offline-miss") {
-          toast.error(prepared.message);
-          engine.stopAll();
-          isPlayingIntroRef.current = false;
-          syncPlaybackStatus("idle", {
-            phase: "failed",
-            activeSectionId: null,
-            activeSectionLabel: null,
-            sectionIndex: -1,
-            isPlayingIntro: false,
-            speechError: prepared.message,
-          });
-          finishActiveAudioEntry("failed", prepared.message);
-          return;
-        }
-        if (!prepared.isUnconfigured) {
-          toast.error(prepared.message);
-        }
         setAudioSession((prev) => ({
           ...prev,
           activeProvider: null,
-          ...(prepared.isUnconfigured ? {} : { speechError: prepared.message }),
+          speechError: prepared.message,
         }));
         await startBrowserFallback(
           entry,
@@ -3275,18 +3243,23 @@ export function RailKuralProvider({ children }: { children: ReactNode }) {
 
       try {
         const sec = entry.script.sections[sectionIndex];
-        engineModeRef.current = "sarvam";
+        engineModeRef.current = prepared.engineMode;
         const audioChainLabel = paEffectsEnabledRef.current
           ? "Classic Railway PA"
           : "Clean Studio Audio";
-        const cacheTag = prepared.cacheStatus === "hit" ? " · Cached offline" : "";
-        const nextEngineDetail = `${audioChainLabel}${cacheTag}`;
+        const providerLabel = prepared.engineMode === "sarvam" ? "Sarvam TTS" : "Offline Neural TTS";
+        const cacheTag = prepared.cacheStatus === "hit"
+          ? " · Cached audio"
+          : prepared.modelCached
+            ? " · Model stored offline"
+            : "";
+        const nextEngineDetail = `${providerLabel} · ${audioChainLabel}${cacheTag}`;
 
         isPlayingIntroRef.current = false;
         syncPlaybackStatus("playing", {
           phase: "playing",
           isPlayingIntro: false,
-          engineMode: "sarvam",
+          engineMode: prepared.engineMode,
           activeProvider: prepared.providerModel,
           engineDetail: nextEngineDetail,
           activeSectionId: sec?.id ?? null,

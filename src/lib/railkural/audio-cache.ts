@@ -17,10 +17,12 @@ export const SARVAM_V4_PACE = 0.94;
 export const SARVAM_SAMPLE_RATE = 24000;
 export const SARVAM_AUDIO_CODEC = "wav";
 
+export type TtsModelId = SarvamModelId | "piper:vits";
+
 export interface TtsSynthesisSettings {
   languageCode: string;
   voice: Voice;
-  model: SarvamModelId;
+  model: TtsModelId;
   speaker: string;
   pace: number;
   temperature: number | null;
@@ -218,19 +220,26 @@ export const LOCKED_TTS_CONFIG = {
 export function resolveCanonicalTtsSettings(input: {
   languageCode: string;
   voice?: Voice | undefined;
-  model?: SarvamModelId | undefined;
+  model?: TtsModelId | undefined;
   speaker?: string | undefined;
+  pace?: number | undefined;
+  temperature?: number | null | undefined;
+  speechSampleRate?: number | undefined;
+  outputAudioCodec?: string | undefined;
+  enablePreprocessing?: boolean | undefined;
 }): TtsSynthesisSettings {
+  const model = input.model ?? LOCKED_TTS_CONFIG.model;
+  const isPiper = model === "piper:vits";
   return {
     languageCode: input.languageCode,
-    voice: LOCKED_TTS_CONFIG.voice,
-    model: LOCKED_TTS_CONFIG.model,
-    speaker: LOCKED_TTS_CONFIG.speaker,
-    pace: LOCKED_TTS_CONFIG.pace,
-    temperature: LOCKED_TTS_CONFIG.temperature,
-    speechSampleRate: LOCKED_TTS_CONFIG.speechSampleRate,
-    outputAudioCodec: LOCKED_TTS_CONFIG.outputAudioCodec,
-    enablePreprocessing: LOCKED_TTS_CONFIG.enablePreprocessing,
+    voice: input.voice ?? LOCKED_TTS_CONFIG.voice,
+    model,
+    speaker: input.speaker ?? LOCKED_TTS_CONFIG.speaker,
+    pace: input.pace ?? (isPiper ? 1 : LOCKED_TTS_CONFIG.pace),
+    temperature: input.temperature !== undefined ? input.temperature : isPiper ? null : LOCKED_TTS_CONFIG.temperature,
+    speechSampleRate: input.speechSampleRate ?? (isPiper ? 22050 : LOCKED_TTS_CONFIG.speechSampleRate),
+    outputAudioCodec: input.outputAudioCodec ?? LOCKED_TTS_CONFIG.outputAudioCodec,
+    enablePreprocessing: input.enablePreprocessing ?? LOCKED_TTS_CONFIG.enablePreprocessing,
   };
 }
 
