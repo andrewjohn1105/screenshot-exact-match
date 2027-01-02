@@ -30,7 +30,7 @@ The model files are not bundled into the application build, so they do not incre
 
 ## Sarvam quota and configuration handling
 
-A Sarvam quota-exhausted response opens a six-hour client-side circuit breaker. Missing configuration or invalid credentials open a 30-minute breaker. During the cooldown, RailKural skips repeated Sarvam requests and continues with the local fallback chain. Cached Sarvam clips remain playable because cache lookup happens before the circuit-breaker check.
+A Sarvam quota-exhausted response opens a six-hour client-side circuit breaker. Invalid credentials open a 30-minute breaker. Missing configuration is reported by the server and falls through without a cooldown. During the cooldown, RailKural skips repeated Sarvam requests and continues with the local fallback chain. Cached Sarvam clips remain playable because cache lookup happens before the circuit-breaker check.
 
 The cooldown is local to the browser session and is not a replacement for fixing the Sarvam account balance or server configuration. No API key is stored in the browser, and the offline neural provider does not require a paid API key.
 
