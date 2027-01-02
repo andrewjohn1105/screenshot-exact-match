@@ -356,7 +356,7 @@ export async function fetchSarvamSpeech({
       if (code === "SARVAM_QUOTA_EXCEEDED") {
         sarvamDisabledUntil = Date.now() + SARVAM_QUOTA_COOLDOWN_MS;
         sarvamDisabledCode = code;
-      } else if (code === "SARVAM_UNCONFIGURED" || code === "SARVAM_AUTH_ERROR") {
+      } else if (code === "SARVAM_AUTH_ERROR") {
         sarvamDisabledUntil = Date.now() + SARVAM_CONFIGURATION_COOLDOWN_MS;
         sarvamDisabledCode = code;
       }
