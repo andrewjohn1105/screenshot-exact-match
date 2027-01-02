@@ -14,17 +14,18 @@ describe("Sarvam optional-provider circuit breaker", () => {
 
   it("stops repeating paid-provider calls after a credits-exhausted response", async () => {
     vi.stubGlobal("navigator", { onLine: true });
-    const fetchImpl = vi.fn(async () =>
-      new Response(
-        JSON.stringify({
-          error: "Voice service quota or credits are exhausted.",
-          code: "SARVAM_QUOTA_EXCEEDED",
-        }),
-        {
-          status: 402,
-          headers: { "Content-Type": "application/json" },
-        },
-      ),
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            error: "Voice service quota or credits are exhausted.",
+            code: "SARVAM_QUOTA_EXCEEDED",
+          }),
+          {
+            status: 402,
+            headers: { "Content-Type": "application/json" },
+          },
+        ),
     );
     const params: SarvamFetchParams = {
       text: "சென்னை செல்லும் ரயில்",
