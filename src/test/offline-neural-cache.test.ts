@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { cache, neuralSynthesis } = vi.hoisted(() => ({
   cache: new Map<string, { audioData: ArrayBuffer; speaker: string; provider: string }>(),
