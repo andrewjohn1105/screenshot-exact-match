@@ -52,9 +52,9 @@ async function synthesizeOfflineNeuralSpeech(options: { text: string; languageCo
     session = await runtime.TtsSession.create({ voiceId: voice.id, fileReader: reader, wasmPaths: { onnxWasm: runtime.ONNX_BASE, piperData: `${runtime.WASM_BASE}.data`, piperWasm: `${runtime.WASM_BASE}.wasm` }, allowLocalModels: true, fallbackStrategy: "cdn" });
     throwIfAborted(options.signal); const audioBlob = await session.predict(spokenText); throwIfAborted(options.signal);
     if (!(audioBlob instanceof Blob) || audioBlob.size < 44) throw new Error("Offline neural TTS returned an invalid WAV audio file.");
-    const header = new Uint8Array(await audioBlob.slice(0, 4).arrayBuffer());
-    if (header[0] !== 82 || header[1] !== 73 || header[2] !== 70 || header[3] !== 70) throw new Error("Offline neural TTS returned audio in an unsupported format.");
-    const audioData = await audioBlob.arrayBuffer(); const modelCached = (await reader.list().catch(() => [])).includes(voice.id);
+    const audioData = await audioBlob.arrayBuffer();
+    const header = new Uint8Array(audioData, 0, 4);
+    if (header[0] !== 82 || header[1] !== 73 || header[2] !== 70 || header[3] !== 70) throw new Error("Offline neural TTS returned audio in an unsupported format."); const modelCached = (await reader.list().catch(() => [])).includes(voice.id);
     let cacheWriteResult: TtsCacheWriteResult | undefined;
     if (cacheActive && cacheKey) cacheWriteResult = await putCachedAudio({ key: cacheKey, language: shortLanguageFromCode(options.languageCode), voicePersona: voice.id, audioData, speaker: voice.id, provider: "piper:vits", settings });
     return { audioData, speaker: voice.id, provider: "piper:vits", cacheStatus: "miss", ...(cacheKey ? { cacheKey } : {}), ...(cacheWriteResult ? { cacheWriteResult } : {}), modelCached, modelBytes: voice.modelBytes };

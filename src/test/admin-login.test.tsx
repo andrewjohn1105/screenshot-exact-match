@@ -239,7 +239,7 @@ describe("/admin/login page", () => {
 
   it("excludes /admin routes and no-store/Set-Cookie responses in public/sw.js", () => {
     const swSource = readFileSync(path.resolve("public/sw.js"), "utf8");
-    expect(swSource).toContain('const SW_VERSION = "v4"');
+    expect(swSource).toContain('const SW_VERSION = "v5"');
     expect(swSource).toContain('url.pathname === "/admin" || url.pathname.startsWith("/admin/")');
     expect(swSource).toContain('cacheControl.includes("no-store")');
     expect(swSource).toContain('response.headers.has("set-cookie")');

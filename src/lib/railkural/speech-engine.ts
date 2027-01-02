@@ -144,6 +144,7 @@ const inFlightRequests = new Map<string, Promise<SarvamFetchSuccess>>();
 
 export function __clearInFlightTtsRequestsForTests(): void {
   inFlightRequests.clear();
+  __resetSarvamAvailabilityForTests();
 }
 
 function throwIfAborted(signal?: AbortSignal): void {

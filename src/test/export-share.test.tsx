@@ -51,6 +51,7 @@ import {
   parseSharePresetParam,
 } from "@/lib/railkural/share";
 import { STORAGE_KEYS } from "@/lib/railkural/storage";
+import { __resetSarvamAvailabilityForTests } from "@/lib/railkural/speech-engine";
 import { RailKuralProvider, useRailKural } from "@/lib/railkural/store";
 import type { AnnouncementForm, HistoryEntry } from "@/lib/railkural/types";
 import { PreferencesPage } from "@/routes/preferences";
@@ -460,6 +461,7 @@ function StoreStateProbe() {
 
 describe("Phase 6 Step 5 — WAV Export, TXT Export & Shareable Preset URLs", () => {
   beforeEach(() => {
+    __resetSarvamAvailabilityForTests();
     window.localStorage.clear();
     window.history.replaceState(null, "", "/");
     mockNavigate.mockClear();
@@ -467,6 +469,7 @@ describe("Phase 6 Step 5 — WAV Export, TXT Export & Shareable Preset URLs", ()
   });
 
   afterEach(() => {
+    __resetSarvamAvailabilityForTests();
     cleanup();
     vi.unstubAllGlobals();
   });

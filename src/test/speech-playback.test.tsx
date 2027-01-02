@@ -608,6 +608,7 @@ describe("Sarvam + Web Audio PA & ambience synchronization", () => {
   const originalFetch = globalThis.fetch;
 
   beforeEach(() => {
+    __resetSarvamAvailabilityForTests();
     vi.spyOn(toast, "error").mockImplementation(() => "");
     vi.spyOn(toast, "success").mockImplementation(() => "");
     Object.defineProperty(window, "SpeechSynthesisUtterance", {
@@ -618,6 +619,7 @@ describe("Sarvam + Web Audio PA & ambience synchronization", () => {
   });
 
   afterEach(() => {
+    __resetSarvamAvailabilityForTests();
     cleanup();
     vi.restoreAllMocks();
     globalThis.fetch = originalFetch;
@@ -1208,6 +1210,7 @@ describe("Announcement Intro Sound (TRAN.mp3)", () => {
   const originalFetch = globalThis.fetch;
 
   beforeEach(() => {
+    __resetSarvamAvailabilityForTests();
     vi.spyOn(toast, "error").mockImplementation(() => "");
     vi.spyOn(toast, "success").mockImplementation(() => "");
     Object.defineProperty(window, "SpeechSynthesisUtterance", {
@@ -1218,6 +1221,7 @@ describe("Announcement Intro Sound (TRAN.mp3)", () => {
   });
 
   afterEach(() => {
+    __resetSarvamAvailabilityForTests();
     cleanup();
     vi.restoreAllMocks();
     globalThis.Audio = originalAudio;
