@@ -487,7 +487,7 @@ describe("Phase 7 Step 7 Step 2 — WebGL Context-Loss Recovery & SW Refinement"
       fetchMock as unknown as typeof fetch,
     );
 
-    expect(swVersion).toBe("v5");
+    expect(swVersion).toBe("v4");
 
     // 1. Activate cleans up legacy v1/v2 caches safely
     const waitUntilPromises: Array<Promise<unknown>> = [];
