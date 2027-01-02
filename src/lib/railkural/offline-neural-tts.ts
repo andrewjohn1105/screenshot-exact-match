@@ -1,7 +1,5 @@
-const NINADA_MODULE_URL =
-  "https://cdn.jsdelivr.net/npm/ninada@5.1.2/dist/index.mjs";
-const ONNX_RUNTIME_SCRIPT_URL =
-  "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.web.min.js";
+const NINADA_MODULE_URL = "https://cdn.jsdelivr.net/npm/ninada@5.1.2/dist/index.mjs";
+const ONNX_RUNTIME_SCRIPT_URL = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.web.min.js";
 const ONNX_RUNTIME_WASM_PATH =
   "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
 
@@ -38,14 +36,8 @@ interface NinadaVoice {
 }
 
 interface NinadaModule {
-  default?: (
-    repo: string,
-    options: Record<string, unknown>,
-  ) => Promise<NinadaVoice>;
-  ninada?: (
-    repo: string,
-    options: Record<string, unknown>,
-  ) => Promise<NinadaVoice>;
+  default?: (repo: string, options: Record<string, unknown>) => Promise<NinadaVoice>;
+  ninada?: (repo: string, options: Record<string, unknown>) => Promise<NinadaVoice>;
 }
 
 interface NeuralProgress {
@@ -71,10 +63,7 @@ export interface OfflineNeuralSynthesisResult {
   modelTier: string;
 }
 
-type NinadaFactory = (
-  repo: string,
-  options: Record<string, unknown>,
-) => Promise<NinadaVoice>;
+type NinadaFactory = (repo: string, options: Record<string, unknown>) => Promise<NinadaVoice>;
 
 let voicePromise: Promise<NinadaVoice> | null = null;
 let synthesisQueue: Promise<void> = Promise.resolve();
@@ -238,9 +227,7 @@ async function synthesizeNow(
   }
 
   const modelTier = result.meta?.tier ?? "unknown";
-  const provider = modelTier.toLowerCase().includes("neural")
-    ? "ninada:onnx"
-    : "ninada:klatt";
+  const provider = modelTier.toLowerCase().includes("neural") ? "ninada:onnx" : "ninada:klatt";
 
   return {
     audioData: result.wav.slice(0),
